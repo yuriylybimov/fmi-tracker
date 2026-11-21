@@ -8,7 +8,7 @@
 -- that, never logged. To keep a refused post from being logged in place of the next confirmed one, a post is confirmed
 -- only when its items left the bags: the count of its item id in the bags (ns.Holdings.bagCounts) at the confirmation
 -- must be at most the count at the hook minus its quantity; older pending posts whose items did not leave are dropped.
--- Weak spot: two posts of the same item pending at once can vouch for each other (the later one's items leaving also
+-- The match waits for the bag update (see below). Weak spot: two posts of the same item pending at once can vouch for each other (the later one's items leaving also
 -- satisfies the older one when its quantity is not larger); rare, the hooks run only on a click or a key press.
 -- Nothing here depends on Sell/Queue.lua, and Queue does not log: this file is the only writer of `ap`.
 local _, ns = ...
@@ -37,10 +37,17 @@ local function idOf(loc)
   return nil
 end
 
+local function prune()
+  local cutoff = ns.now() - PENDING
+  while pending[1] and pending[1].at < cutoff do table.remove(pending, 1) end
+end
+
 -- kind "c": commodity (unit price), "i": item (buyout per unit, like Auctionator and Sell/Queue.lua)
 local function note(kind, loc, duration, qty, price)
+  prune()
   local id = idOf(loc)
-  if not id or type(qty) ~= "number" or qty < 1 then return end
+  if not id then ns.Dbg("ap: no item id"); return end
+  if type(qty) ~= "number" or qty < 1 then return end
   local deposit = 0
   local calc = kind == "c" and C_AuctionHouse.CalculateCommodityDeposit or C_AuctionHouse.CalculateItemDeposit
   local ok, d = pcall(calc, kind == "c" and id or loc, duration, qty)
@@ -60,17 +67,52 @@ if C_AuctionHouse and hooksecurefunc then
   end)
 end
 
-ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
-  ns.safe(function()
-    local cutoff = ns.now() - PENDING
-    while pending[1] and pending[1].at < cutoff do table.remove(pending, 1) end
+-- The event can come before the bag update, so it only marks one confirmation as owed. The match runs on the next
+-- BAG_UPDATE_DELAYED, or after 1 s if no bag event came; the timer retries once more after another second and then gives up.
+local owed, tries, timerSet = 0, 0, false
+
+local function left(p, counts) return (counts[p.id] or 0) <= p.have - p.qty end
+
+-- Pays owed confirmations with the oldest pending post whose items left the bags. Older posts whose items did not leave
+-- are dropped (the game refused them) only when a later post qualifies; otherwise they stay pending.
+local function match()
+  prune()
+  while owed > 0 do
     local counts = ns.Holdings.bagCounts()
-    while pending[1] do
-      local p = table.remove(pending, 1)
-      if (counts[p.id] or 0) <= p.have - p.qty then
-        ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours)
-        return
-      end                              -- its items are still in the bags: the game refused it, drop it
+    local hit
+    for i, p in ipairs(pending) do
+      if left(p, counts) then hit = i; break end
     end
-  end)
+    if not hit then return end
+    local p = pending[hit]
+    for _ = 1, hit do table.remove(pending, 1) end
+    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours)
+    owed = owed - 1
+  end
+  tries = 0
+end
+
+local function onTimer()
+  timerSet = false
+  if owed == 0 then return end
+  ns.safe(match)
+  if owed == 0 then return end
+  if tries == 0 then
+    tries, timerSet = 1, true
+    C_Timer.After(1, onTimer)
+  else
+    owed, tries = 0, 0
+    ns.Dbg("ap: confirmation without a matching post")
+  end
+end
+
+ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
+  owed = owed + 1
+  if not timerSet then
+    timerSet = true
+    C_Timer.After(1, onTimer)
+  end
+end)
+ns.On("BAG_UPDATE_DELAYED", function()
+  if owed > 0 then ns.safe(match) end
 end)

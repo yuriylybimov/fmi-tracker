@@ -46,6 +46,7 @@ class PostLog(unittest.TestCase):
 
     def created(self, auction_id=1):
         self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', auction_id)
+        self.lua.globals().fire('BAG_UPDATE_DELAYED')
 
     def test_a_confirmed_commodity_post_is_one_ap_line(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 200, 1500)')
@@ -115,6 +116,30 @@ class PostLog(unittest.TestCase):
         self.assertEqual([p.split('|')[2:6] for p in self.ap()], [['100', 'Blade of the Bear', '1', '1000']])
         self.created()                                           # nothing pending is left
         self.assertEqual(len(self.ap()), 1)
+
+    def test_the_event_before_the_bag_update_still_logs_the_post(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', 1)      # the bags have not changed yet
+        self.assertEqual(self.ap(), [])
+        self.leave(1, 5)
+        self.lua.globals().fire('BAG_UPDATE_DELAYED')
+        self.assertEqual([p.split('|')[4:6] for p in self.ap()], [['5', '90']])
+        self.lua.execute('run_timers()')                                # the timer finds nothing owed
+        self.assertEqual(len(self.ap()), 1)
+
+    def test_without_a_bag_event_the_timer_matches_the_post(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')
+        self.leave(1, 5)
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', 1)
+        self.lua.execute('run_timers()')
+        self.assertEqual(len(self.ap()), 1)
+
+    def test_a_confirmation_without_any_post_writes_nothing(self):
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', 1)
+        self.lua.execute('run_timers()')                                # first try, then the retry
+        self.lua.execute('run_timers()')
+        self.assertEqual(self.ap(), [])
+        self.assertIn('ap: confirmation without a matching post', self.lua.eval('table.concat(FMITrackerDB.dbg, "\\n")'))
 
 
 if __name__ == '__main__':

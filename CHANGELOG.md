@@ -4,6 +4,11 @@
 
 - The header of `FMITracker.lua` said the addon does not scan the auction house; it has scanned it itself since 0.11.0, working since 0.11.2 (one full scan when the auction house opens; 0.10.0 read AuctionDB's scan answer). Comment only; no change in the game.
 
+## 0.14.3 (22 Nov 2026)
+
+- **A skipped full scan says why.** When the auction house opens less than 15 minutes after the last scan request, one chat line tells when the next scan is possible (off with `/fmit scanmsg off`); `/fmit` shows "next full scan in N min" or "full scan: ready".
+- **"FMI last seen" for stacks.** The live price from an item search used the lot's buyout divided by the stack size, but the game's buyout is already per unit, so stacks looked too cheap. Now it is used as is.
+
 ## 0.14.2 (21 Nov 2026)
 
 - The addon is split into modules; no change in the game.

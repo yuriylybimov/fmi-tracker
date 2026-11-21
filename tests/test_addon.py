@@ -486,10 +486,17 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 3000060; _comm = {[2770] = {{unitPrice = 118, quantity = 20}, {unitPrice = 125, quantity = 300}}}')
         self.g.fire('COMMODITY_SEARCH_RESULTS_UPDATED', 2770)
         self.assertEqual(self.live(2770), (118, 320, 3000060))
-        self.lua.execute('_items = {[2589] = {{buyoutAmount = 600, quantity = 10}, {buyoutAmount = 55, quantity = 1}, {bidAmount = 1, quantity = 1}}}')
+        self.lua.execute('_items = {[2589] = {{buyoutAmount = 60, quantity = 10}, {buyoutAmount = 55, quantity = 1}, {bidAmount = 1, quantity = 1}}}')
         self.lua.execute('_key = {itemID = 2589, itemLevel = 5, itemSuffix = 0, battlePetSpeciesID = 0}')
         self.g.fire('ITEM_SEARCH_RESULTS_UPDATED', self.lua.eval('_key'))
-        self.assertEqual(self.live(2589), (55, 11, 3000060))                 # the lowest per unit; a bid-only lot left out
+        self.assertEqual(self.live(2589), (55, 11, 3000060))                 # the lowest buyout (already per unit); a bid-only lot left out
+
+    def test_live_item_price_is_the_buyout_per_unit(self):
+        # 0.14.3: an item search result's buyoutAmount is already per unit
+        self.lua.execute(self.AH)
+        self.lua.execute('_t = 3000000; _items = {[2589] = {{buyoutAmount = 1500, quantity = 5}}}; _key = {itemID = 2589, itemSuffix = 0, battlePetSpeciesID = 0}')
+        self.g.fire('ITEM_SEARCH_RESULTS_UPDATED', self.lua.eval('_key'))
+        self.assertEqual(self.live(2589), (1500, 5, 3000000))
 
     def test_the_live_price_leads_the_tooltip_and_needs_no_app_data(self):
         self.lua.execute(self.AH)

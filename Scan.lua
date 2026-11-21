@@ -53,7 +53,7 @@ local function ReadItem(itemKey)
   for i = 1, n do
     local r = AH.GetItemSearchResultInfo(itemKey, i)
     if r and r.buyoutAmount and (r.quantity or 0) > 0 then
-      local unit = r.buyoutAmount / r.quantity
+      local unit = r.buyoutAmount                                   -- 0.14.3: already per unit (as in Sell/Book.lua)
       if not low or unit < low then low = unit end
       qty = qty + r.quantity
     end
@@ -199,7 +199,13 @@ local function AskScan()
   local opened = scanOpenAt
   C_Timer.After(WAIT_TIMEOUT, function() if scanState == "waiting" and scanOpenAt == opened then scanState = nil end end)
   if not (AH and AH.ReplicateItems) then return end
-  if now() - (DB.ownScanAt or 0) < 900 then return end              -- the game allows one every 15 min
+  local wait = ns.Scan.nextIn()
+  if wait then                                                      -- the game allows one every 15 min
+    if DB.opt.scanmsg ~= false then
+      print("|cff66ccffFMI Tracker|r: full scan again in " .. wait .. " min (the game allows one every 15 minutes).")
+    end
+    return
+  end
   DB.ownScanAt = now()
   AH.ReplicateItems()
 end
@@ -208,7 +214,14 @@ local function LoadScan()
 end
 FMITracker.live = function(itemId) return DB and DB.live and DB.live[itemId] end
 FMITracker.scan = function(itemId) return SCAN[itemId] end
+-- 0.14.3: minutes until the game allows the next full scan (at least 1), or nil when one may be asked for now
+local function nextIn()
+  local left = 900 - (now() - (DB and DB.ownScanAt or 0))
+  if left <= 0 then return nil end
+  return math.max(1, math.ceil(left / 60))
+end
 ns.Scan = {
+  nextIn = nextIn,
   reading = function() return scanState == "reading" end,
   houseClosed = function() if scanState == "waiting" then scanState = nil end end,
   stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /fmit scan off: stops a read that is running

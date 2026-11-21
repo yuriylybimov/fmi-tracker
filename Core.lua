@@ -1,4 +1,4 @@
--- FMI Tracker 0.14.2
+-- FMI Tracker 0.14.3
 -- Records, per character, what only the game knows and no scan can show:
 --   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
 --   ab  auction purchase  (mail invoice "buyer"): price paid
@@ -40,7 +40,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.14.2"
+local VERSION = "0.14.3"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first

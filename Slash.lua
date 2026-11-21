@@ -76,6 +76,8 @@ SlashCmdList["FMITRACKER"] = function(msg)
   else
     print("  No app data yet: start the Market Intelligence app, then /reload (the addon FMITracker_Data must be enabled).")
   end
+  local wait = ns.Scan.nextIn()
+  print("  " .. (wait and ("next full scan in " .. wait .. " min.") or "full scan: ready."))
   local n = #DB.log
   print("|cff66ccffFMI Tracker " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end

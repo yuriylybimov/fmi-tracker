@@ -49,7 +49,7 @@
 
 ---
 
-### Задача 0: Перевірка в грі (одноразова, код не лишається)
+### Task 0 (Задача 0): Перевірка в грі (одноразова, код не лишається)
 
 **Файли:** змінюється `docs/superpowers/specs/2026-11-21-ah-sell-tab-design.md` (розділ «Результати перевірки»).
 
@@ -71,7 +71,7 @@
   `LIFO = false` — у задачі 3 товари теж ідуть «−1 мідяк»; якщо пошук без кліку не працює — зупинитись і
   повернутись до власника (дизайн тоді змінюється).
 
-### Задача 1: Модулі без змін поведінки (0.14.2)
+### Task 1 (Задача 1): Модулі без змін поведінки (0.14.2)
 
 **Файли:**
 - Створити: `Core.lua`, `Holdings.lua`, `Ledger.lua`, `Save.lua`, `Scan.lua`, `Disenchant.lua`, `Tooltip.lua`,
@@ -100,7 +100,7 @@
   аукціону, кнопка збереження біля пошти.
 - [ ] **Крок 6:** коміт `0.14.2: the addon in modules, no change in the game`.
 
-### Задача 2: Дані застосунку, формат 2 (репозиторій `wowresearchmarket`)
+### Task 2 (Задача 2): Дані застосунку, формат 2 (репозиторій `wowresearchmarket`)
 
 Виконується у вікні, погодженому з власником (там працює інша сесія); одна версія застосунку.
 
@@ -123,7 +123,7 @@
   (usual price, house faction); tracker keeps ap lines`; на Mac — за правилами бандла.
 - [ ] **Крок 4:** після перезапуску застосунку `Data.lua` у `_forever_` має `["v"] = 2` і `["faction"] = "Horde"`.
 
-### Задача 3: Ціна й попередження — чисті функції
+### Task 3 (Задача 3): Ціна й попередження — чисті функції
 
 **Файли:** створити `Sell/Price.lua` (у `.toc` після `Tooltip.lua`); тест `tests/test_sell_price.py`.
 
@@ -167,7 +167,7 @@
   **і** його ціна < `BAIT_GAP` × ціна наступного рівня.
 - [ ] **Крок 4:** усі тести зелені. Коміт `Sell: price and warnings as pure functions`.
 
-### Задача 4: Пороги на твоїх продажах (репозиторій `wowresearchmarket`, скрипт)
+### Task 4 (Задача 4): Пороги на твоїх продажах (репозиторій `wowresearchmarket`, скрипт)
 
 **Файли:** створити `scripts/sell_rules_check.py`; без змін коду застосунку (скрипт лише читає базу).
 
@@ -181,7 +181,7 @@
 - [ ] **Крок 3:** запуск на Mac (власник) на справжній базі; результат і рішення про пороги — у дизайн (розділ
   «Результати перевірки»). Поріг, що спрацьовує на більшості продажів, змінюється в `ns.Sell.T` до релізу.
 
-### Задача 5: Книга лотів із живого аукціону
+### Task 5 (Задача 5): Книга лотів із живого аукціону
 
 **Файли:** створити `Sell/Book.lua`; змінити `tests/run_tracker.py` (фейк `C_AuctionHouse`: `MakeItemKey`,
 `SendSearchQuery`, `GetCommoditySearchResultsQuantity`, `GetNumCommoditySearchResults`,
@@ -201,7 +201,7 @@
   `err="closed"`).
 - [ ] **Крок 2–4:** реалізація; тести зелені; коміт `Sell: order book of one item from the live auction house`.
 
-### Задача 6: Черга продажу
+### Task 6 (Задача 6): Черга продажу
 
 **Файли:** створити `Sell/Queue.lua`; тест `tests/test_sell_queue.py`.
 
@@ -234,7 +234,7 @@
 - [ ] **Крок 2–4:** реалізація (депозит — `C_AuctionHouse.CalculateCommodityDeposit` / `CalculateItemDeposit`);
   тести зелені; коміт `Sell: the queue from Watch items in bags to Post or Skip`.
 
-### Задача 7: Рядок `ap` для кожного виставлення
+### Task 7 (Задача 7): Рядок `ap` для кожного виставлення
 
 Не залежить від задач 3–6: можна паралельно з ними.
 
@@ -252,7 +252,7 @@
   `test_a_post_the_game_refused_is_not_logged`, `test_retail_hours_are_12_24_48_and_forever_2_8_24`.
 - [ ] **Крок 2–4:** реалізація; тести зелені; коміт `Post: every auction you post is an ap line (deposit, price, duration)`.
 
-### Задача 8: Екран — вкладка FMI
+### Task 8 (Задача 8): Екран — вкладка FMI
 
 **Файли:** створити `Libs/LibStub/LibStub.lua`, `Libs/LibAHTab/LibAHTab.lua` (+ `LICENSE` кожної, з
 `github.com/Auctionator/LibAHTab`), `Locale.lua`, `Sell/UI.lua`, `Bindings.xml`; змінити `FMITracker.toc`
@@ -278,7 +278,7 @@
 - [ ] **Крок 5:** у грі (власник), Forever і Retail: вкладка, скан, Post/Skip на товарі й спорядженні, клавіші, бій і
   сумки після аукціону без помилки блокування; знімок екрана вкладки для перевірки вигляду.
 
-### Задача 9: Реліз 0.15.0
+### Task 9 (Задача 9): Реліз 0.15.0
 
 **Файли:** змінити `CHANGELOG.md`, `README.md` (розділ «Selling from Watch», рядок «never posts» → що саме і як),
 `FMITracker.toc` (`## Version: 0.15.0`), заголовок `Core.lua`.

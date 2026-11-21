@@ -1,0 +1,356 @@
+-- FMI Tracker: Sell from Watch, the queue: Watch items in the character's bags, one card at a time, Post or Skip.
+-- ns.Queue.Build() -> entries {itemKey, itemId, name, qty, locations = {ItemLocation, ...}, commodity, variantName|nil}:
+--   a commodity is one entry for all its stacks; any other item (and a variant) is one entry per bag slot; ordered by
+--   what it brings (quantity x usual, else market price) from the most, and never re-sorted after the scan.
+-- ns.Queue.Start(): builds the queue and asks ns.Book for every entry in order; State() -> state, {done, total}.
+-- States: "idle" (no Start yet), "scanning", "ready" (the card can be posted), "refreshing" (the card's book is older
+--   than 60 s and is asked again), "error" (its book failed: skip it), "gone" (the items left the bags: skip it),
+--   "done" (after the last entry), "closed" (the auction house closed: a new Start is needed).
+-- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
+-- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Summary(), Entries(), onChange(fn).
+-- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
+-- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
+local _, ns = ...
+local Q = {}
+ns.Queue = Q
+local S = ns.Sell
+
+local FRESH = 60                       -- seconds a book stays good when its card opens
+local entries, idx, state, progress, gen = {}, 0, "idle", { done = 0, total = 0 }, 0
+local card, faction
+local listeners = {}
+
+local function num(x) if type(x) == "number" then return x end return nil end
+local function edition() return (WOW_PROJECT_ID == 18) and "forever" or "retail" end
+
+-- The auctioneer's side: Alliance, Horde, or Neutral for the goblin auction houses.
+local function houseFaction()
+  local f = UnitFactionGroup and UnitFactionGroup("npc")
+  if f == "Alliance" or f == "Horde" then return f end
+  return "Neutral"
+end
+
+local function notify()
+  for _, fn in ipairs(listeners) do ns.safe(fn, state) end
+end
+
+local function setState(s)
+  state = s
+  if card then card.state = s end
+  notify()
+end
+
+-- What the app knows of an entry for the auction house that is open: {usual, perDay, market, otherHouse}.
+local function appFor(entry, fac)
+  local d = ns.appData()
+  local v = num(d.v) or 1
+  if v >= 2 and d.faction ~= fac then return { otherHouse = true } end
+  if entry.variant then                -- a variant is priced by its full name only, never like the plain item
+    local row = type(d.vn) == "table" and entry.variantName and d.vn[entry.variantName]
+    if type(row) ~= "table" then return {} end
+    return { usual = v >= 2 and num(row[4]) or nil, market = num(row[1]) }
+  end
+  local row = type(d.items) == "table" and d.items[entry.itemId]
+  if type(row) ~= "table" then return {} end
+  return { usual = v >= 2 and num(row[7]) or nil, perDay = num(row[5]), market = num(row[1]) }
+end
+
+local function vendorOf(itemId)
+  local DB = ns.DB()
+  local e = DB and type(DB.sell) == "table" and DB.sell[itemId]
+  local v = type(e) == "table" and num(e[1])
+  if v and v > 0 then return v end
+  return nil
+end
+
+-- true: a commodity, false: an item, nil: cannot be sold here (bound, or the auction house does not know it).
+local function sellable(loc, info)
+  local bound = info.isBound
+  if C_Item and C_Item.IsBound then
+    local ok, b = pcall(C_Item.IsBound, loc)
+    if ok then bound = b end
+  end
+  if bound then return nil end
+  local ok, st = pcall(C_AuctionHouse.GetItemCommodityStatus, loc)
+  local E = Enum.ItemCommodityStatus
+  if not ok or st == nil or st == E.Unknown then return nil end
+  return st == E.Commodity
+end
+
+-- A variant's full name ("Blade of the Bear"): GetItemInfo(link), else the name in the link itself.
+local function itemNameOf(id, link, variant)
+  local fromLink = link and link:match("|h%[(.-)%]|h")
+  if variant then
+    local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local ok, name = false, nil
+    if fn then ok, name = pcall(fn, link) end
+    if ok and type(name) == "string" and name ~= "" then return name end
+    return fromLink
+  end
+  local name = ns.itemName(id)
+  if name == "" then name = fromLink or "" end
+  return name
+end
+
+-- fn(itemId, location, info, commodity, variant) for every Watch item in the bags that can be sold.
+local function eachSellable(fn)
+  local watch = ns.appData().watch
+  if type(watch) ~= "table" then return end
+  ns.Holdings.bagSlots(function(bag, slot, info)
+    local id = info.itemID
+    if not watch[id] then return end
+    local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
+    local commodity = sellable(loc, info)
+    if commodity == nil then return end
+    fn(id, loc, info, commodity, ns.isVariant(info.hyperlink))
+  end)
+end
+
+local function keyOf(loc, id)
+  local AH = C_AuctionHouse
+  local ok, key = pcall(AH.GetItemKeyFromItem, loc)
+  if ok and type(key) == "table" then return key end
+  return AH.MakeItemKey(id)
+end
+
+function Q.Build()
+  local fac = houseFaction()
+  local out, byId = {}, {}
+  eachSellable(function(id, loc, info, commodity, variant)
+    local n = info.stackCount or 1
+    local grouped = commodity and not variant
+    local e = grouped and byId[id]
+    if e then
+      e.qty = e.qty + n
+      e.locations[#e.locations + 1] = loc
+      return
+    end
+    local name = itemNameOf(id, info.hyperlink, variant)
+    e = { itemKey = keyOf(loc, id), itemId = id, name = name or "", qty = n, locations = { loc }, commodity = commodity,
+          variant = variant, variantName = variant and name or nil, link = info.hyperlink, order = #out + 1 }
+    out[#out + 1] = e
+    if grouped then byId[id] = e end
+  end)
+  for _, e in ipairs(out) do
+    local app = appFor(e, fac)
+    e.worth = e.qty * (app.usual or app.market or 0)
+  end
+  table.sort(out, function(a, b)
+    if a.worth ~= b.worth then return a.worth > b.worth end
+    return a.order < b.order
+  end)
+  return out
+end
+
+local function indexOf(list, v)
+  for i, x in ipairs(list) do if x == v then return i end end
+  return #list
+end
+
+local function depositOf(c)
+  local AH, e = C_AuctionHouse, c.entry
+  local ok, d
+  if e.commodity then
+    ok, d = pcall(AH.CalculateCommodityDeposit, e.itemId, c.durationIndex, c.qty)
+  else
+    ok, d = pcall(AH.CalculateItemDeposit, e.locations[1], c.durationIndex, c.qty)
+  end
+  if ok then return num(d) end
+  return nil
+end
+
+-- Duration (unless the player chose one), deposit, what we get and the warnings, from price and quantity.
+local function recompute(c)
+  if not c.durationSet then
+    c.duration = S.Duration(S.HoursToSell(c.book, c.price, c.qty, c.perDay), c.edition)
+  end
+  c.durationIndex = indexOf(S.Durations(c.edition), c.duration)
+  c.deposit = depositOf(c)
+  c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
+  c.warnings = S.Warnings(c)
+end
+
+local function makeCard(e)
+  local app, d = appFor(e, faction), ns.appData()
+  local c = {
+    entry = e, book = e.book, err = e.err, edition = edition(), qty = e.qty, cut = S.Cut(faction),
+    usual = app.usual, perDay = (not e.variant) and app.perDay or nil, otherHouse = app.otherHouse,
+    vendor = vendorOf(e.itemId), state = state,
+  }
+  if num(d.at) then c.dataAge = ns.now() - d.at end
+  for _, lv in ipairs(e.book and e.book.levels or {}) do
+    if lv.own then
+      c.ownUnits = (c.ownUnits or 0) + (lv.units or 0)
+      c.ownPrice = c.ownPrice or lv.price
+    end
+  end
+  c.proposal = S.Propose(e.book, { usual = c.usual, edition = c.edition })
+  c.price = c.proposal.price
+  recompute(c)
+  return c
+end
+
+local onBook                           -- set below (open and onBook call each other)
+
+local function request(e)
+  local my = gen
+  ns.Book.Request(e.itemKey, function(book, err) onBook(my, e, book, err) end, e.commodity)
+end
+
+local function show()
+  local e = entries[idx]
+  card = makeCard(e)
+  setState(e.book and "ready" or "error")
+end
+
+-- The entry i becomes the card; past the last one the queue is done.
+local function open(i)
+  idx = i
+  local e = entries[i]
+  if not e then
+    card = nil
+    return setState("done")
+  end
+  if e.book and ns.now() - (e.book.at or 0) > FRESH then
+    card = makeCard(e)
+    setState("refreshing")
+    return request(e)
+  end
+  show()
+end
+
+local function close()
+  if state == "idle" or state == "closed" then return end
+  gen = gen + 1                        -- callbacks of this queue are ignored from now on
+  card = nil
+  setState("closed")
+  ns.Book.Cancel("closed")
+end
+
+onBook = function(my, e, book, err)
+  if my ~= gen then return end
+  if err == "closed" then return close() end
+  e.book, e.err = book, (not book) and (err or "unavailable") or nil
+  if state == "scanning" then
+    progress.done = progress.done + 1
+    if progress.done >= progress.total then return open(1) end
+    return notify()
+  end
+  if state == "refreshing" and entries[idx] == e then show() end
+end
+
+function Q.Start()
+  local waiting = state == "scanning" or state == "refreshing"
+  gen = gen + 1
+  if waiting then ns.Book.Cancel("restart") end
+  faction = houseFaction()
+  entries, idx, card = Q.Build(), 0, nil
+  progress = { done = 0, total = #entries }
+  if #entries == 0 then return setState("done") end
+  setState("scanning")
+  for _, e in ipairs(entries) do request(e) end
+end
+
+function Q.Current() return card end
+function Q.Entries() return entries end
+function Q.State() return state, { done = progress.done, total = progress.total } end
+function Q.onChange(fn) listeners[#listeners + 1] = fn end
+
+function Q.Set(field, value)
+  if state ~= "ready" or not card then return false end
+  if field == "price" then
+    card.price = num(value)
+  elseif field == "qty" then
+    local n = tonumber(value)
+    if not n then return false end
+    card.qty = math.max(1, math.min(card.entry.qty, math.floor(n)))
+  elseif field == "duration" then
+    local h = tonumber(value)
+    if not h then return false end
+    card.duration, card.durationSet = S.Duration(h, card.edition), true
+  else
+    return false
+  end
+  recompute(card)
+  notify()
+  return true
+end
+
+-- The location to post from when the bags still hold what the card posts, else nil. A commodity is looked up again
+-- (stacks may have moved); an item must still be the same thing in its slot.
+local function stillInBags(c)
+  local e = c.entry
+  if e.commodity and not e.variant then
+    local total, first = 0, nil
+    eachSellable(function(id, loc, info, commodity, variant)
+      if id == e.itemId and commodity and not variant then
+        total = total + (info.stackCount or 1)
+        first = first or loc
+      end
+    end)
+    if total >= c.qty then return first end
+    return nil
+  end
+  local loc = e.locations[1]
+  local bag, slot = loc:GetBagAndSlot()
+  local info = C_Container.GetContainerItemInfo(bag, slot)
+  if info and info.itemID == e.itemId and info.hyperlink == e.link and (info.stackCount or 1) >= c.qty then return loc end
+  return nil
+end
+
+-- One post with the card's numbers, then the next entry. fromKey: the key binding, which never posts on a blocking
+-- warning (only a click on "Post anyway" does). Returns true when the game's Post call was made, else false and why.
+function Q.Post(fromKey)
+  if state ~= "ready" or not card then return false, state end
+  local c = card
+  if not S.ValidPrice(c.price, c.edition) then return false, "price" end
+  if fromKey then
+    for _, w in ipairs(c.warnings or {}) do
+      if S.Blocking(w.code) then return false, "blocking" end
+    end
+  end
+  local loc = stillInBags(c)
+  if not loc then
+    setState("gone")
+    return false, "gone"
+  end
+  local AH, ok, err = C_AuctionHouse, nil, nil
+  if c.entry.commodity then
+    ok, err = pcall(AH.PostCommodity, loc, c.durationIndex, c.qty, c.price)
+  else
+    ok, err = pcall(AH.PostItem, loc, c.durationIndex, c.qty, nil, c.price * c.qty)
+  end
+  if not ok then
+    c.err = tostring(err)
+    notify()
+    return false, "error"
+  end
+  c.entry.result = { state = "posted", price = c.price, qty = c.qty, deposit = c.deposit, net = c.net,
+                     duration = c.duration }
+  open(idx + 1)
+  return true
+end
+
+function Q.Skip()
+  if not card then return false end
+  entries[idx].result = { state = "skipped" }
+  open(idx + 1)
+  return true
+end
+
+function Q.Summary()
+  local s = { posted = 0, gold = 0, deposit = 0, skipped = 0 }
+  for _, e in ipairs(entries) do
+    local r = e.result
+    if r and r.state == "posted" then
+      s.posted = s.posted + 1
+      s.gold = s.gold + (r.net or 0)
+      s.deposit = s.deposit + (r.deposit or 0)
+    elseif r and r.state == "skipped" then
+      s.skipped = s.skipped + 1
+    end
+  end
+  return s
+end
+
+ns.On("AUCTION_HOUSE_CLOSED", function() ns.safe(close) end)

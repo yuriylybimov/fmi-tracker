@@ -28,7 +28,8 @@ _timers = {}
 function GetServerTime() return _t end
 function GetTime() return _t end
 function UnitFullName() return "Orakh", "Gorehowl" end
-function UnitFactionGroup() return "Horde", "Horde" end
+_npc = "Horde"      -- the auctioneer's side (UnitFactionGroup("npc")); nil = a neutral auction house
+function UnitFactionGroup(unit) if unit == "npc" then return _npc, _npc end return "Horde", "Horde" end
 function UnitName() return "Orakh" end
 function GetNormalizedRealmName() return "Realm" end
 function UnitLevel() return 12 end
@@ -47,11 +48,19 @@ C_Item = {
     if type(x) == "string" and x:find("item:2589") then return 2589 end
     return nil end,
   GetItemNameByID = function(id) return ({[2770]="Copper Ore",[2589]="Linen Cloth"})[id] end,
-  GetItemInfo = function(id) return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, ({[2770]=10,[2589]=13})[id] or 0 end,
+  GetItemInfo = function(id) return (type(id) == "string" and _names[id]) or "n", "l", 1, 1, 1, "c", "s", 20, "", 0, ({[2770]=10,[2589]=13})[id] or 0 end,
 }
+_names = {}         -- link -> full item name (GetItemInfo of a variant's link)
+-- Slot-level bags (Sell/Queue.lua): _slots[bag][slot] = {id, n, link, bound, ilvl, suffix}. A bag listed here is read
+-- from _slots; the others (bag 0 by default) from _bags / _bank as before.
+_slots = {}
 C_Container = {
-  GetContainerNumSlots = function(bag) if bag == 0 then return 40 end if _bank[bag] then return 40 end return 0 end,
+  GetContainerNumSlots = function(bag) if bag == 0 or _slots[bag] then return 40 end if _bank[bag] then return 40 end return 0 end,
   GetContainerItemInfo = function(bag, slot)
+    if _slots[bag] then
+      local s = _slots[bag][slot]
+      return s and { itemID = s.id, stackCount = s.n or 1, hyperlink = s.link or _links[s.id], isBound = s.bound or false }
+    end
     local src = bag == 0 and _bags or _bank[bag]
     local i = 0
     for id, n in pairs(src or {}) do i = i + 1; if i == slot then return { itemID = id, stackCount = n, hyperlink = _links[id] } end end
@@ -111,12 +120,55 @@ C_AuctionHouse.MakeItemKey = function(id, lvl, suffix, pet)
 end
 C_AuctionHouse.SendSearchQuery = function(key, sorts, separate) _ah.sent[#_ah.sent + 1] = { key = key, sorts = sorts, separate = separate } end
 C_AuctionHouse.IsThrottledMessageSystemReady = function() return _ah.ready end
-C_AuctionHouse.GetItemCommodityStatus = function(id) return _ah.status[id] or 1 end
 C_AuctionHouse.GetNumCommoditySearchResults = function(id) return #(_ah.commodity[id] or {}) end
 C_AuctionHouse.GetCommoditySearchResultInfo = function(id, i) return (_ah.commodity[id] or {})[i] end
 C_AuctionHouse.HasFullCommoditySearchResults = function(id) return false end
 C_AuctionHouse.GetNumItemSearchResults = function(key) return #(_ah.items[ah_key(key)] or {}) end
 C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return (_ah.items[ah_key(key)] or {})[i] end
+-- The sell side (Sell/Queue.lua): item locations, binding, item keys, deposits and the two Post calls (recorded in _ah.posts).
+ItemLocation = {}
+ItemLocation.__index = ItemLocation
+function ItemLocation:CreateFromBagAndSlot(bag, slot) return setmetatable({ bagID = bag, slotIndex = slot }, ItemLocation) end
+function ItemLocation:GetBagAndSlot() return self.bagID, self.slotIndex end
+function ItemLocation:IsValid() return true end
+function slot_of(loc) local b, s = loc:GetBagAndSlot(); return _slots[b] and _slots[b][s] end
+C_Item.IsBound = function(loc) local s = slot_of(loc); return (s and s.bound) or false end
+C_Item.DoesItemExist = function(loc) return slot_of(loc) ~= nil end
+C_Item.GetItemLink = function(loc) local s = slot_of(loc); return s and (s.link or _links[s.id]) end
+C_AuctionHouse.GetItemCommodityStatus = function(x)
+  local id = x
+  if type(x) == "table" then local s = slot_of(x); id = s and s.id end
+  return _ah.status[id] or 1
+end
+C_AuctionHouse.GetItemKeyFromItem = function(loc)
+  local s = slot_of(loc)
+  return s and C_AuctionHouse.MakeItemKey(s.id, s.ilvl or 0, s.suffix or 0, 0)
+end
+_ah.posts, _ah.deposits = {}, {}
+_ah.deposit = function(duration, qty) return duration * 10 * qty end        -- copper: 10 per unit per duration step
+C_AuctionHouse.CalculateCommodityDeposit = function(id, duration, qty)
+  _ah.deposits[#_ah.deposits + 1] = { kind = "c", id = id, duration = duration, qty = qty }
+  return _ah.deposit(duration, qty)
+end
+C_AuctionHouse.CalculateItemDeposit = function(loc, duration, qty)
+  _ah.deposits[#_ah.deposits + 1] = { kind = "i", loc = loc, duration = duration, qty = qty }
+  return _ah.deposit(duration, qty)
+end
+C_AuctionHouse.PostCommodity = function(loc, duration, qty, unitPrice)
+  _ah.posts[#_ah.posts + 1] = { kind = "c", loc = loc, duration = duration, qty = qty, unitPrice = unitPrice }
+end
+C_AuctionHouse.PostItem = function(loc, duration, qty, bid, buyout)
+  _ah.posts[#_ah.posts + 1] = { kind = "i", loc = loc, duration = duration, qty = qty, bid = bid, buyout = buyout }
+end
+-- answers every search the addon sent and still sends (each answer lets Book send the next one)
+_ah.answered = 0
+function ah_answer_all()
+  while _ah.answered < #_ah.sent do
+    _ah.answered = _ah.answered + 1
+    local k = _ah.sent[_ah.answered].key
+    if _ah.status[k.itemID] == 2 then ah_commodity_results(k.itemID) else ah_item_results(k) end
+  end
+end
 function ah_commodity_results(id) fire("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
 function ah_item_results(key) fire("ITEM_SEARCH_RESULTS_UPDATED", key) end
 function ah_ready() _ah.ready = true; fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end

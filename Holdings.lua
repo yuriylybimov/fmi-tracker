@@ -24,6 +24,7 @@ local function bagGroups()
     out.bank = { -1, -3 }
     for id = nb + 2, nb + 1 + (NUM_BANKBAGSLOTS or 7) do out.bank[#out.bank + 1] = id end
   end
+  for _, ids in pairs(out) do table.sort(ids) end          -- a fixed walking order (pairs over Enum has none)
   return out
 end
 
@@ -32,20 +33,30 @@ local function addTo(into, id, n, link)
   into[key] = (into[key] or 0) + n
 end
 
-local function countBags(ids)
-  -- returns the items and the number of slots the client answered for (0 slots = the client gave no reading)
-  local out, C, total = {}, C_Container, 0
-  if not C then return out, 0 end
+-- fn(bag, slot, info) for every filled slot of the containers; returns the number of slots the client answered for
+local function eachSlot(ids, fn)
+  local C, total = C_Container, 0
+  if not C then return 0 end
   for _, bag in ipairs(ids) do
     local slots = C.GetContainerNumSlots(bag) or 0
     total = total + slots
     for slot = 1, slots do
       local info = C.GetContainerItemInfo(bag, slot)
-      if info and info.itemID then addTo(out, info.itemID, info.stackCount or 1, info.hyperlink) end
+      if info and info.itemID then fn(bag, slot, info) end
     end
   end
+  return total
+end
+
+local function countBags(ids)
+  -- returns the items and the number of slots the client answered for (0 slots = the client gave no reading)
+  local out = {}
+  local total = eachSlot(ids, function(_, _, info) addTo(out, info.itemID, info.stackCount or 1, info.hyperlink) end)
   return out, total
 end
+
+-- Every filled slot of the character's bags (backpack, bags, reagent bag; never the bank): fn(bag, slot, info).
+local function bagSlots(fn) eachSlot(bagGroups().bags, fn) end
 
 -- The bank of the modern client (WoW Forever, Retail): tabs the player bought, asked from the game as BagBrother does
 -- (C_Bank.FetchPurchasedBankTabData(Enum.BankType.Character / .Account), each tab is a container with its own bag id).
@@ -171,7 +182,7 @@ local function bagCounts()
   return counts
 end
 
-ns.Holdings = { bagCounts = bagCounts, schedule = ScheduleHoldings, mailItems = ScanMailItems }
+ns.Holdings = { bagCounts = bagCounts, bagSlots = bagSlots, schedule = ScheduleHoldings, mailItems = ScanMailItems }
 
 ns.On("PLAYER_ENTERING_WORLD", function() safe(ScheduleHoldings) end)
 ns.On("PLAYER_LOGOUT", function()

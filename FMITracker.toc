@@ -16,4 +16,5 @@ Disenchant.lua
 Tooltip.lua
 Sell/Price.lua
 Sell/Book.lua
+Sell/Queue.lua
 Slash.lua

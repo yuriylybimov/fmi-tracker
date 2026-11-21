@@ -40,11 +40,16 @@ class PostLog(unittest.TestCase):
     def ap(self):
         return [ln for ln in self.lines() if ln.split('|')[1] == 'ap']
 
+    def leave(self, slot, n):
+        """The game took n units of the stack out of the bag (it does so after a post it accepted)."""
+        self.lua.execute('_slots[1][%d].n = _slots[1][%d].n - %d' % (slot, slot, n))
+
     def created(self, auction_id=1):
         self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', auction_id)
 
     def test_a_confirmed_commodity_post_is_one_ap_line(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 200, 1500)')
+        self.leave(1, 200)
         self.assertEqual(self.ap(), [])                          # nothing before the game confirms
         self.created()
         parts = self.ap()[0].split('|')
@@ -57,6 +62,7 @@ class PostLog(unittest.TestCase):
     def test_a_post_through_the_blizzard_window_is_logged_too(self):
         # the Blizzard window calls the same C_AuctionHouse function; no FMI code is involved
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 1, 20, 90)')
+        self.leave(1, 20)
         self.created()
         self.assertEqual(self.ap()[0].split('|')[2:8], ['2770', 'Copper Ore', '20', '90', '200', '2'])
 
@@ -66,6 +72,7 @@ class PostLog(unittest.TestCase):
         self.created()                                           # an unrelated later event finds nothing pending
         self.assertEqual(self.ap(), [])
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 7, 80)')
+        self.leave(1, 7)
         self.created()                                           # the refused one is gone: this is the new post
         self.assertEqual([p.split('|')[4] for p in self.ap()], ['7'])
 
@@ -76,13 +83,16 @@ class PostLog(unittest.TestCase):
             hours[name] = []
             for d in (1, 2, 3):
                 self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), %d, 1, 100)' % d)
+                self.leave(1, 1)
                 self.created()
                 hours[name].append(int(self.ap()[-1].split('|')[7]))
         self.assertEqual(hours, {'forever': [2, 8, 24], 'retail': [12, 24, 48]})
 
     def test_two_posts_are_confirmed_in_order(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 10, 111)')
+        self.leave(1, 10)
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 20, 222)')
+        self.leave(1, 20)
         self.created(1)
         self.assertEqual([p.split('|')[4:6] for p in self.ap()], [['10', '111']])
         self.created(2)
@@ -90,11 +100,21 @@ class PostLog(unittest.TestCase):
 
     def test_the_ap_line_of_an_item_uses_the_buyout_per_unit(self):
         self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 1, 4000, 5000)')
+        self.leave(2, 1)
         self.created()
         parts = self.ap()[0].split('|')
         self.assertEqual(parts[2:8], ['100', 'Blade of the Bear', '1', '5000', '30', '24'])
         d = self.lua.eval('_ah.deposits[#_ah.deposits].kind')
         self.assertEqual(d, 'i')
+
+    def test_a_refused_post_is_not_logged_in_place_of_the_next(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')      # A: refused
+        self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 2, 1, 900, 1000)')   # B: accepted
+        self.leave(2, 1)                                         # only B's item left the bag
+        self.created()
+        self.assertEqual([p.split('|')[2:6] for p in self.ap()], [['100', 'Blade of the Bear', '1', '1000']])
+        self.created()                                           # nothing pending is left
+        self.assertEqual(len(self.ap()), 1)
 
 
 if __name__ == '__main__':

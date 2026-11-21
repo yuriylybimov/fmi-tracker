@@ -5,8 +5,11 @@
 -- own window alike) and kept as a pending post. Each AUCTION_HOUSE_AUCTION_CREATED confirms the oldest pending post
 -- (first in, first out). The hook cannot see the call's return value, so it cannot tell a post that waits for the game's
 -- confirmation dialog from one the game turned down: every pending post lives for PENDING seconds and is dropped after
--- that, never logged. A post the game refuses can therefore be confirmed by mistake only when a later post is confirmed
--- inside that window (then the refused one is logged first): rare, and the hooks run only on a click or a key press.
+-- that, never logged. To keep a refused post from being logged in place of the next confirmed one, a post is confirmed
+-- only when its items left the bags: the count of its item id in the bags (ns.Holdings.bagCounts) at the confirmation
+-- must be at most the count at the hook minus its quantity; older pending posts whose items did not leave are dropped.
+-- Weak spot: two posts of the same item pending at once can vouch for each other (the later one's items leaving also
+-- satisfies the older one when its quantity is not larger); rare, the hooks run only on a click or a key press.
 -- Nothing here depends on Sell/Queue.lua, and Queue does not log: this file is the only writer of `ap`.
 local _, ns = ...
 local PENDING = 60                     -- seconds a post waits for its confirmation
@@ -43,7 +46,8 @@ local function note(kind, loc, duration, qty, price)
   local ok, d = pcall(calc, kind == "c" and id or loc, duration, qty)
   if ok and type(d) == "number" then deposit = d end
   local hours = ns.Sell.Durations(edition())[duration] or 0
-  pending[#pending + 1] = { at = ns.now(), id = id, name = nameOf(loc, id), qty = qty, price = price or 0,
+  local have = ns.Holdings.bagCounts()[id] or 0
+  pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
     deposit = deposit, hours = hours }
 end
 
@@ -60,7 +64,13 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
   ns.safe(function()
     local cutoff = ns.now() - PENDING
     while pending[1] and pending[1].at < cutoff do table.remove(pending, 1) end
-    local p = table.remove(pending, 1)
-    if p then ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours) end
+    local counts = ns.Holdings.bagCounts()
+    while pending[1] do
+      local p = table.remove(pending, 1)
+      if (counts[p.id] or 0) <= p.have - p.qty then
+        ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours)
+        return
+      end                              -- its items are still in the bags: the game refused it, drop it
+    end
   end)
 end)

@@ -10,8 +10,10 @@ except ImportError:                                  # lupa is optional (pip ins
     R = None
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ['Core.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Sell/Queue.lua', 'Post.lua', 'Slash.lua']
-ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1'}
+LIBS = ['Libs/LibStub/LibStub.lua', 'Libs/LibAHTab/LibAHTab.lua']   # embedded, loaded first
+MODULES = LIBS + ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Sell/Queue.lua', 'Sell/UI.lua', 'Post.lua', 'Slash.lua']
+ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1',
+                   'BINDING_HEADER_FMITRACKER', 'BINDING_NAME_FMITRACKER_POST', 'BINDING_NAME_FMITRACKER_SKIP'}
 
 
 def toc_lua():
@@ -25,7 +27,8 @@ class Toc(unittest.TestCase):
                    if p.relative_to(ROOT).parts[0] not in ('tests', 'Libs') and '.git' not in p.parts}
         listed = toc_lua()
         self.assertEqual(len(listed), len(set(listed)), 'a file is listed twice')
-        self.assertEqual(on_disk, set(listed))
+        self.assertEqual(on_disk, {n for n in listed if not n.startswith('Libs/')})
+        self.assertEqual([n for n in listed if n.startswith('Libs/')], LIBS)
 
     def test_the_modules_load_in_the_order_the_handlers_rely_on(self):
         self.assertEqual(toc_lua(), MODULES)

@@ -253,6 +253,7 @@ FMITracker.addLines = AddLines
 FMITracker.isVariant = isVariant
 FMITracker.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, hideMin = hideMin, agoText = agoText, last = function() return lastTip end }
+ns.coins = coins                             -- the Sell screen shows money the same way
 
 ns.On("PLAYER_LOGIN", function()
   safe(HookTooltips)

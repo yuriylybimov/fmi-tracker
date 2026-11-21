@@ -13,7 +13,12 @@ def toc_files():
     return [ln.strip() for ln in lines if ln.strip().endswith('.lua') and not ln.lstrip().startswith('#')]
 
 
-SOURCES = {name: (ROOT / name).read_text(encoding='utf-8') for name in toc_files()}
+def lib_files():
+    """The embedded libraries (Libs/...) of the .toc: the real ones ship, the tests run the addon on the fake below."""
+    return [n for n in toc_files() if n.startswith('Libs/')]
+
+
+SOURCES = {name: (ROOT / name).read_text(encoding='utf-8') for name in toc_files() if not name.startswith('Libs/')}
 SRC = '\n'.join(SOURCES.values())          # every file, for tests that look for a text in the addon
 
 PRELUDE = r'''
@@ -89,17 +94,93 @@ function ReloadUI() _reloads = _reloads + 1 end
 function InCombatLockdown() return _combat end
 function IsInInstance() return _instance, _instance and "party" or "none" end
 UIParent = {}
-local function widget()
-  return setmetatable({}, { __index = function(t, k)
-    if k == "CreateFontString" then return function() return widget() end end
-    return function() end end })
+-- A widget remembers what the screen tests read: text (every text ever set is also in _texts), shown, enabled, focus,
+-- highlight lock, text and vertex colour, its scripts (in _h; OnEvent of the addon frame goes to _scripts) and its
+-- parent. Show/Hide run OnShow/OnHide when the state changes. Any other method does nothing.
+_texts = {}
+local M, WMT = {}, {}
+WMT.__index = function(t, k)
+  local m = M[k]
+  if m ~= nil then return m end
+  if type(k) == "string" and k:sub(1, 1) == "_" then return nil end     -- the fake's own fields: unset is nil
+  return function() end
 end
-function CreateFrame()
-  local o = widget()
-  o.RegisterEvent = function(self, e) _events[e] = true end
-  o.SetScript = function(self, name, fn) if name == "OnEvent" then _scripts[name] = fn else rawset(self, "_" .. name, fn) end end
-  return o
+local function widget(kind, parent, template)
+  return setmetatable({ _kind = kind or "Frame", _parent = parent, _template = template, _shown = true, _enabled = true,
+                        _h = {} }, WMT)
 end
+function is_widget(x) return type(x) == "table" and getmetatable(x) == WMT end
+function M.CreateFontString(self, name, layer, template) return widget("FontString", self, template) end
+function M.CreateTexture(self, name, layer, template) return widget("Texture", self, template) end
+function M.SetText(self, t)
+  self._text = t
+  if t ~= nil and tostring(t) ~= "" then _texts[#_texts + 1] = tostring(t) end
+end
+function M.SetFormattedText(self, f, ...) M.SetText(self, f:format(...)) end
+function M.GetText(self) return self._text end
+function M.Show(self) local was = self._shown; self._shown = true; if not was and self._h.OnShow then self._h.OnShow(self) end end
+function M.Hide(self) local was = self._shown; self._shown = false; if was and self._h.OnHide then self._h.OnHide(self) end end
+function M.SetShown(self, b) if b then self:Show() else self:Hide() end end
+function M.IsShown(self) return self._shown end
+function M.IsVisible(self)
+  if not self._shown then return false end
+  if is_widget(self._parent) then return self._parent:IsVisible() end
+  return true
+end
+function M.Enable(self) self._enabled = true end
+function M.Disable(self) self._enabled = false end
+function M.SetEnabled(self, b) self._enabled = b and true or false end
+function M.IsEnabled(self) return self._enabled end
+function M.SetScript(self, name, fn) if name == "OnEvent" then _scripts[name] = fn else self._h[name] = fn end end
+function M.GetScript(self, name) return self._h[name] end
+function M.HookScript(self, name, fn)
+  local old = self._h[name]
+  self._h[name] = function(...) if old then old(...) end fn(...) end
+end
+function M.RegisterEvent(self, e) _events[e] = true end
+function M.SetTextColor(self, r, g, b) self._color = { r, g, b } end
+function M.SetVertexColor(self, r, g, b) self._vertex = { r, g, b } end
+function M.GetNormalTexture(self) self._normal = self._normal or widget("Texture", self); return self._normal end
+function M.GetFontString(self) self._fs = self._fs or widget("FontString", self); return self._fs end
+function M.IsObjectType(self, t) return t == "Frame" or t == self._kind end
+function M.GetObjectType(self) return self._kind end
+function M.GetParent(self) return self._parent end
+function M.HasFocus(self) return self._focus or false end
+function M.SetFocus(self) self._focus = true end
+function M.ClearFocus(self)
+  local had = self._focus
+  self._focus = false
+  if had and self._h.OnEditFocusLost then self._h.OnEditFocusLost(self) end
+end
+function M.LockHighlight(self) self._locked = true end
+function M.UnlockHighlight(self) self._locked = false end
+function M.GetID(self) return self._id end
+function M.SetID(self, id) self._id = id end
+function CreateFrame(kind, name, parent, template) return widget(kind, parent, template) end
+-- a click, a key or a typed text the way the game delivers them to a widget's scripts
+function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end
+function type_in(box, text) box._focus = true; box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
+-- LibStub with a fake LibAHTab (the real ones ship in Libs/ and are checked in test_sell_ui.py): the tabs made in _ahtabs
+_ahtabs = {}
+local fakeTab = { ids = {} }
+function fakeTab:CreateTab(id, frame, text)
+  assert(not self.ids[id], "The tab id already exists")
+  local b = widget("Button", AuctionHouseFrame)
+  b._text = text
+  self.ids[id] = b
+  _ahtabs[#_ahtabs + 1] = { id = id, frame = frame, text = text, button = b }
+  frame:Hide()
+  b._h.OnClick = function() self:SetSelected(id) end
+end
+function fakeTab:DoesIDExist(id) return self.ids[id] ~= nil end
+function fakeTab:GetButton(id) return self.ids[id] end
+function fakeTab:SetSelected(id) for _, t in ipairs(_ahtabs) do if t.id == id then t.frame:Show() end end end
+LibStub = setmetatable({ libs = { ["LibAHTab-1-0"] = fakeTab } }, { __call = function(self, major, silent)
+  local lib = self.libs[major]
+  if not lib and not silent then error("Cannot find a library instance of " .. tostring(major)) end
+  return lib
+end })
+Enum.PlayerInteractionType = { Auctioneer = 21, Merchant = 5 }
 function hooksecurefunc(a, b, c)
   local t, name, fn = _G, a, b
   if type(a) == "table" then t, name, fn = a, b, c end

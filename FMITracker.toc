@@ -7,7 +7,10 @@
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: FMITrackerDB
 
+Libs/LibStub/LibStub.lua
+Libs/LibAHTab/LibAHTab.lua
 Core.lua
+Locale.lua
 Holdings.lua
 Ledger.lua
 Save.lua
@@ -17,5 +20,6 @@ Tooltip.lua
 Sell/Price.lua
 Sell/Book.lua
 Sell/Queue.lua
+Sell/UI.lua
 Post.lua
 Slash.lua

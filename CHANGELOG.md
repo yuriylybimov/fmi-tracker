@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Sell from Watch: the FMI tab at the auction house.** The Watch items in your bags as a queue, one card at a time: the auction's price levels, the app's usual price and the vendor price in one line, quantity, price and duration, deposit and what you get, one warning (the others behind "i"), Post and Skip. The tab never scans by itself (the Scan button does). Key bindings "FMI: Post" and "FMI: Skip" (no keys by default); the Post key does nothing on a card that would sell below the vendor price or your minimum, a click on "Post anyway" does. When the auction house stops answering a search, the tab stops and asks you to log out and back in. Texts in `Locale.lua`; the tab is made with LibAHTab (`Libs/`), so the bags stay untainted.
 - **Posted auctions are recorded.** Every auction you post is one `ap` line in the log (item, quantity, price per unit, deposit, duration), written after the game confirms it, from the default window or ours (`Post.lua`).
 - The header of `FMITracker.lua` said the addon does not scan the auction house; it has scanned it itself since 0.11.0, working since 0.11.2 (one full scan when the auction house opens; 0.10.0 read AuctionDB's scan answer). Comment only; no change in the game.
 

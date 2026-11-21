@@ -70,7 +70,14 @@ class SellBook(unittest.TestCase):
         out = self.lua.eval('(function() local b, o = _got[1].book, {} for _, l in ipairs(b.levels) do '
                             'o[#o + 1] = l.price .. "/" .. l.units .. "/" .. tostring(l.own) end '
                             'return b.commodity, table.concat(o, " ") end)()')
-        self.assertEqual(out, (False, '4500/2/true 5000/1/false'))
+        self.assertEqual(out, (False, '5000/1/false 9000/2/true'))      # buyoutAmount is per unit
+
+    def test_item_buyout_is_a_unit_price(self):
+        self.run_('local key = C_AuctionHouse.MakeItemKey(7); '
+                  '_ah.items[ah_key(key)] = { { buyoutAmount = 1500, quantity = 5, containsOwnerItem = false } }; '
+                  'ask(key, false, "i"); ah_item_results(key)')
+        self.assertEqual(self.lua.eval('_got[1].book.levels[1].price'), 1500)   # a stack of 5 at 1500 each
+        self.assertEqual(self.lua.eval('_got[1].book.levels[1].units'), 5)
 
     def test_requests_wait_for_the_throttle(self):
         self.run_('''

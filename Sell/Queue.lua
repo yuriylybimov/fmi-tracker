@@ -5,7 +5,9 @@
 -- ns.Queue.Start(): builds the queue and asks ns.Book for every entry in order; State() -> state, {done, total}.
 -- States: "idle" (no Start yet), "scanning", "ready" (the card can be posted), "refreshing" (the card's book is older
 --   than 60 s and is asked again), "error" (its book failed: skip it), "gone" (the items left the bags: skip it),
---   "done" (after the last entry), "closed" (the auction house closed: a new Start is needed).
+--   "confirm" (the game asked the player to confirm the post in its own dialog: the card waits for
+--   AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (after the last entry), "closed" (the auction house closed: a new
+--   Start is needed).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
@@ -144,7 +146,7 @@ end
 
 local function indexOf(list, v)
   for i, x in ipairs(list) do if x == v then return i end end
-  return #list
+  return nil
 end
 
 local function depositOf(c)
@@ -186,6 +188,13 @@ local function makeCard(e)
   end
   c.proposal = S.Propose(e.book, { usual = c.usual, edition = c.edition })
   c.price = c.proposal.price
+  -- what the player typed on this entry stays when its book is asked again
+  local ed = e.edits
+  if ed then
+    if ed.price then c.price = ed.price[1] end
+    if ed.qty then c.qty = math.max(1, math.min(e.qty, ed.qty)) end
+    if ed.duration then c.duration, c.durationSet = ed.duration, true end
+  end
   recompute(c)
   return c
 end
@@ -203,6 +212,14 @@ local function show()
   setState(e.book and "ready" or "error")
 end
 
+local function stale(e) return e.book and ns.now() - (e.book.at or 0) > FRESH end
+
+local function refresh(e)
+  card = makeCard(e)
+  setState("refreshing")
+  request(e)
+end
+
 -- The entry i becomes the card; past the last one the queue is done.
 local function open(i)
   idx = i
@@ -211,11 +228,7 @@ local function open(i)
     card = nil
     return setState("done")
   end
-  if e.book and ns.now() - (e.book.at or 0) > FRESH then
-    card = makeCard(e)
-    setState("refreshing")
-    return request(e)
-  end
+  if stale(e) then return refresh(e) end
   show()
 end
 
@@ -258,16 +271,21 @@ function Q.onChange(fn) listeners[#listeners + 1] = fn end
 
 function Q.Set(field, value)
   if state ~= "ready" or not card then return false end
+  local e = card.entry
+  e.edits = e.edits or {}
   if field == "price" then
     card.price = num(value)
+    e.edits.price = { card.price }                 -- boxed: a cleared price (nil) is an edit too
   elseif field == "qty" then
     local n = tonumber(value)
     if not n then return false end
-    card.qty = math.max(1, math.min(card.entry.qty, math.floor(n)))
+    card.qty = math.max(1, math.min(e.qty, math.floor(n)))
+    e.edits.qty = card.qty
   elseif field == "duration" then
     local h = tonumber(value)
     if not h then return false end
     card.duration, card.durationSet = S.Duration(h, card.edition), true
+    e.edits.duration = card.duration
   else
     return false
   end
@@ -298,8 +316,29 @@ local function stillInBags(c)
   return nil
 end
 
+local function recordPosted(c)
+  c.entry.result = { state = "posted", price = c.price, qty = c.qty, deposit = c.deposit, net = c.net,
+                     duration = c.duration }
+  open(idx + 1)
+end
+
+-- The game wants the player to confirm (price far from the usual one, etc.): Blizzard's sell frames keep the pending
+-- post for their own dialog, as Auctionator does. Each frame and method is checked: another client may lack them.
+local function cachePending(c, loc, durationIndex)
+  local F = AuctionHouseFrame
+  local frame = F and (c.entry.commodity and F.CommoditiesSellFrame or F.ItemSellFrame)
+  if not (frame and frame.CachePendingPost) then return end
+  if c.entry.commodity then
+    pcall(frame.CachePendingPost, frame, loc, durationIndex, c.qty, c.price)
+  else
+    pcall(frame.CachePendingPost, frame, loc, durationIndex, c.qty, nil, c.price)
+  end
+end
+
 -- One post with the card's numbers, then the next entry. fromKey: the key binding, which never posts on a blocking
--- warning (only a click on "Post anyway" does). Returns true when the game's Post call was made, else false and why.
+-- warning (only a click on "Post anyway" does). Returns true when the game's Post call was made, else false and why
+-- ("price", "blocking", "duration", "refresh": the book was older than 60 s and is asked again, "gone", "error").
+-- When the game asks for a confirmation the card waits in "confirm" until AUCTION_HOUSE_AUCTION_CREATED.
 function Q.Post(fromKey)
   if state ~= "ready" or not card then return false, state end
   local c = card
@@ -309,31 +348,41 @@ function Q.Post(fromKey)
       if S.Blocking(w.code) then return false, "blocking" end
     end
   end
+  local durationIndex = indexOf(S.Durations(c.edition), c.duration)
+  if not durationIndex then return false, "duration" end
+  if stale(c.entry) then
+    refresh(c.entry)
+    return false, "refresh"
+  end
   local loc = stillInBags(c)
   if not loc then
     setState("gone")
     return false, "gone"
   end
-  local AH, ok, err = C_AuctionHouse, nil, nil
+  local AH, ok, res = C_AuctionHouse, nil, nil
   if c.entry.commodity then
-    ok, err = pcall(AH.PostCommodity, loc, c.durationIndex, c.qty, c.price)
+    ok, res = pcall(AH.PostCommodity, loc, durationIndex, c.qty, c.price)
   else
-    ok, err = pcall(AH.PostItem, loc, c.durationIndex, c.qty, nil, c.price)        -- buyout per unit, as Auctionator
+    ok, res = pcall(AH.PostItem, loc, durationIndex, c.qty, nil, c.price)        -- buyout per unit, as Auctionator
   end
   if not ok then
-    c.err = tostring(err)
+    c.err = tostring(res)
     notify()
     return false, "error"
   end
-  c.entry.result = { state = "posted", price = c.price, qty = c.qty, deposit = c.deposit, net = c.net,
-                     duration = c.duration }
-  open(idx + 1)
+  if res == true then                                -- needsConfirmation
+    cachePending(c, loc, durationIndex)
+    setState("confirm")
+    return true
+  end
+  recordPosted(c)
   return true
 end
 
 -- The screen opens entry i (a click on its row): only once the scan is over and while the queue is open.
 function Q.Open(i)
-  if not card or not entries[i] then return false end
+  local e = entries[i]
+  if not card or not e or (e.result and e.result.state == "posted") then return false end
   open(i)
   return true
 end
@@ -361,3 +410,7 @@ function Q.Summary()
 end
 
 ns.On("AUCTION_HOUSE_CLOSED", function() ns.safe(close) end)
+-- the player confirmed a post that waited in "confirm" (any other auction created leaves the queue alone)
+ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
+  ns.safe(function() if state == "confirm" and card then recordPosted(card) end end)
+end)

@@ -148,7 +148,7 @@ class SellQueue(unittest.TestCase):
 
     def test_post_item_buyout_is_per_unit(self):
         self.run_('FMITrackerAppData.watch[7] = true; FMITrackerAppData.items[7] = { 1500, 1500, 1, 1, nil, 0, 1500 }; '
-                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(7))] = { { buyoutAmount = 3002, quantity = 2 } }')
+                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(7))] = { { buyoutAmount = 1501, quantity = 2 } }')
         self.put(0, 1, 'id = 7, n = 5')                           # not a commodity: a stack of 5 in one slot
         self.scan()
         self.assertEqual(self.ev('ns.Queue.Current().price'), 1500)
@@ -181,6 +181,96 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 200)
         self.run_('fire("AUCTION_HOUSE_CLOSED")')
         self.assertEqual(self.ev('ns.Queue.Open(1)'), False)          # ignored when closed
+
+    def frames(self):
+        """Blizzard's two sell frames with CachePendingPost, recorded in _cached."""
+        self.run_('_cached = {}; local function f(kind) return { CachePendingPost = function(self, ...) '
+                  '_cached[#_cached + 1] = { kind = kind, n = select("#", ...), ... } end } end; '
+                  'AuctionHouseFrame = { CommoditiesSellFrame = f("c"), ItemSellFrame = f("i") }')
+
+    def test_post_needing_confirmation_waits_for_the_auction_created_event(self):
+        self.frames()
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.scan()
+        self.run_('_ah.needsConfirm = true')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.state(), 'confirm')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2770)         # not advanced
+        self.assertEqual(self.ev('ns.Queue.Summary().posted'), 0)                  # not recorded yet
+        c = self.ev('_cached[1]')
+        self.assertEqual((c.kind, c[2], c[3], c[4]), ('c', 3, 20, 600))           # loc, duration index, qty, unit
+        self.assertEqual(self.ev('table.concat({_cached[1][1]:GetBagAndSlot()}, ",")'), '0,1')
+        self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)                 # no second post while it waits
+        self.assertEqual(self.posts(), 1)
+        self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 12345)')                  # the player confirmed in the dialog
+        self.assertEqual(self.ev('ns.Queue.Summary().posted'), 1)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.state(), 'ready')
+        self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 12346)')                  # a later one does not post again
+        self.assertEqual(self.ev('ns.Queue.Summary().posted'), 1)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+
+    def test_post_item_needing_confirmation_caches_it_in_the_item_frame(self):
+        self.frames()
+        self.run_('FMITrackerAppData.watch[7] = true; '
+                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(7))] = { { buyoutAmount = 1501, quantity = 2 } }')
+        self.put(0, 1, 'id = 7, n = 5')
+        self.scan()
+        self.run_('_ah.needsConfirm = true')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        c = self.ev('_cached[1]')
+        self.assertEqual((c.kind, c.n, c[2], c[3], c[4], c[5]), ('i', 5, 3, 5, None, 1500))
+
+    def test_post_needing_confirmation_without_the_frames_still_waits(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.scan()
+        self.run_('_ah.needsConfirm = true')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.state(), 'confirm')
+
+    def test_skip_from_confirm(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.scan()
+        self.run_('_ah.needsConfirm = true; ns.Queue.Post(false)')
+        self.assertEqual(self.state(), 'confirm')
+        self.assertEqual(self.ev('ns.Queue.Skip()'), True)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        s = self.ev('ns.Queue.Summary()')
+        self.assertEqual((s.posted, s.skipped), (0, 1))
+        self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 1)')                     # too late for the skipped card
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.ev('ns.Queue.Summary().posted'), 0)
+
+    def test_post_with_an_old_book_refreshes_instead(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.scan()
+        self.run_('ns.Queue.Set("price", 650); ns.Queue.Set("qty", 12)')
+        self.run_('_t = _t + 61; _ah.commodity[2770] = { { unitPrice = 590, quantity = 5 } }')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'refresh'))
+        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(self.ev('_ah.sent[#_ah.sent].key.itemID'), 2770)
+        self.assertEqual(self.posts(), 0)
+        self.run_('ah_answer_all()')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.state, c.proposal.price, c.price, c.qty), ('ready', 590, 650, 12))   # the player's numbers stay
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+
+    def test_post_refuses_a_duration_the_house_does_not_have(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.scan()
+        self.run_('ns.Queue.Current().duration = 5')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'duration'))
+        self.assertEqual(self.posts(), 0)
+
+    def test_open_refuses_an_entry_already_posted(self):
+        self.commodity(11, 300, 300, (0, 1, 10))
+        self.commodity(12, 200, 200, (0, 2, 10))
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.ev('ns.Queue.Open(1)'), False)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 12)
 
     def test_post_by_key_does_nothing_on_a_blocking_warning(self):
         self.commodity(2589, 50, 5, (0, 1, 10))

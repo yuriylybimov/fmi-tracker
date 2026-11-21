@@ -154,11 +154,14 @@ C_AuctionHouse.CalculateItemDeposit = function(loc, duration, qty)
   _ah.deposits[#_ah.deposits + 1] = { kind = "i", loc = loc, duration = duration, qty = qty }
   return _ah.deposit(duration, qty)
 end
+-- both return needsConfirmation (the game then shows its own warning dialog); tests set _ah.needsConfirm
 C_AuctionHouse.PostCommodity = function(loc, duration, qty, unitPrice)
   _ah.posts[#_ah.posts + 1] = { kind = "c", loc = loc, duration = duration, qty = qty, unitPrice = unitPrice }
+  return _ah.needsConfirm or false
 end
-C_AuctionHouse.PostItem = function(loc, duration, qty, bid, buyout)
+C_AuctionHouse.PostItem = function(loc, duration, qty, bid, buyout)                  -- buyout per unit
   _ah.posts[#_ah.posts + 1] = { kind = "i", loc = loc, duration = duration, qty = qty, bid = bid, buyout = buyout }
+  return _ah.needsConfirm or false
 end
 -- answers every search the addon sent and still sends (each answer lets Book send the next one)
 _ah.answered = 0

@@ -60,8 +60,9 @@ local function readItems(key)
   for i = 1, AH.GetNumItemSearchResults(key) or 0 do
     local r = AH.GetItemSearchResultInfo(key, i)
     local q = r and r.quantity or 0
-    if r and r.buyoutAmount and r.buyoutAmount > 0 and q > 0 then      -- bid-only lots have no buyout
-      rows[#rows + 1] = { price = math.floor(r.buyoutAmount / q), units = q, own = r.containsOwnerItem == true }
+    -- buyoutAmount is the price of ONE unit (as Auctionator reads it); bid-only lots have no buyout
+    if r and r.buyoutAmount and r.buyoutAmount > 0 and q > 0 then
+      rows[#rows + 1] = { price = r.buyoutAmount, units = q, own = r.containsOwnerItem == true }
     end
   end
   return rows

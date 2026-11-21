@@ -264,6 +264,17 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'duration'))
         self.assertEqual(self.posts(), 0)
 
+    def test_open_is_refused_while_confirming(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.scan()
+        self.run_('_ah.needsConfirm = true; ns.Queue.Post(false)')
+        self.assertEqual(self.state(), 'confirm')
+        self.assertEqual(self.ev('ns.Queue.Open(2)'), False)                       # the game's dialog is pending
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2770)
+        self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 1)')
+        self.assertEqual(self.ev('ns.Queue.Summary().posted'), 1)
+
     def test_open_refuses_an_entry_already_posted(self):
         self.commodity(11, 300, 300, (0, 1, 10))
         self.commodity(12, 200, 200, (0, 2, 10))

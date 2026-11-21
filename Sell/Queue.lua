@@ -379,10 +379,11 @@ function Q.Post(fromKey)
   return true
 end
 
--- The screen opens entry i (a click on its row): only once the scan is over and while the queue is open.
+-- The screen opens entry i (a click on its row): only once the scan is over and while the queue is open; never while
+-- a post waits for the game's dialog ("confirm": Skip is the way out) nor for an entry already posted.
 function Q.Open(i)
   local e = entries[i]
-  if not card or not e or (e.result and e.result.state == "posted") then return false end
+  if not card or state == "confirm" or not e or (e.result and e.result.state == "posted") then return false end
   open(i)
   return true
 end

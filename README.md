@@ -8,6 +8,7 @@ Works on Retail (Interface 120105) and WoW Forever (16001): both use the modern 
 
 ## What it records
 - **Auction sales and purchases**, from the mail invoices ("Auction successful", "Auction won"): price, auction house cut, deposit. Needs the mailbox to be opened (you open it anyway to collect the gold). Each mail is recorded once.
+- **Auctions you post**, one line each after the game confirms it: item, quantity, price per unit, deposit and duration (also when you post through the default auction house window).
 - **Vendor sales and purchases**, from the change of your bags while a merchant window is open.
 - **Repairs, flights, trainers**: the money spent right after the action.
 - **Professions** of each character (skill line ids), so a reader can tell which crafts the player can make.

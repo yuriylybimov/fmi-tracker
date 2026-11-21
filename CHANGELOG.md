@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Posted auctions are recorded.** Every auction you post is one `ap` line in the log (item, quantity, price per unit, deposit, duration), written after the game confirms it, from the default window or ours (`Post.lua`).
 - The header of `FMITracker.lua` said the addon does not scan the auction house; it has scanned it itself since 0.11.0, working since 0.11.2 (one full scan when the auction house opens; 0.10.0 read AuctionDB's scan answer). Comment only; no change in the game.
 
 ## 0.14.3 (22 Nov 2026)

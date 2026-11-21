@@ -1,0 +1,101 @@
+"""Every auction the character posts is one `ap` line (Post.lua): written after the game confirms it. Copper."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import run_tracker as R
+except ImportError:                                  # lupa is optional (pip install lupa)
+    R = None
+
+SWORD = '|cff1eff00|Hitem:100::::::1001::::::::::|h[Blade of the Bear]|h|r'
+
+
+@unittest.skipIf(R is None, 'lupa is not installed')
+class PostLog(unittest.TestCase):
+    def setUp(self):
+        self.lua = R.LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(R.PRELUDE)
+        self.lua.execute('FMITrackerDB = nil')
+        R.load_addon(self.lua)
+        g = self.lua.globals()
+        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('PLAYER_LOGIN')
+        # the item calls the hook reads at post time (the fake client has no GetItemID / GetItemName)
+        self.lua.execute('''
+            FMITrackerDB.log = {}
+            C_Item.GetItemID = function(loc) local s = slot_of(loc); return s and s.id end
+            C_Item.GetItemName = function(loc) local s = slot_of(loc); return s and s.name end
+            _slots[1] = { [1] = { id = 2770, n = 200, name = "Copper Ore" },
+                          [2] = { id = 100, n = 1, name = "Blade of the Bear", link = %r } }
+        ''' % SWORD.replace("'", ''))
+
+    def loc(self, slot):
+        return self.lua.eval('ItemLocation:CreateFromBagAndSlot(1, %d)' % slot)
+
+    def lines(self):
+        return [self.lua.eval('FMITrackerDB.log[%d]' % i) for i in range(1, int(self.lua.eval('#FMITrackerDB.log')) + 1)]
+
+    def ap(self):
+        return [ln for ln in self.lines() if ln.split('|')[1] == 'ap']
+
+    def created(self, auction_id=1):
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', auction_id)
+
+    def test_a_confirmed_commodity_post_is_one_ap_line(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 200, 1500)')
+        self.assertEqual(self.ap(), [])                          # nothing before the game confirms
+        self.created()
+        parts = self.ap()[0].split('|')
+        self.assertEqual(len(self.ap()), 1)
+        # ts|ap|itemId|name|qty|unitPrice|deposit|hours|character ; Forever 3 = 24 h; deposit fake = 10 * duration * qty
+        self.assertEqual(parts[1:8], ['ap', '2770', 'Copper Ore', '200', '1500', '6000', '24'])
+        self.created(2)                                          # a stray second event adds nothing
+        self.assertEqual(len(self.ap()), 1)
+
+    def test_a_post_through_the_blizzard_window_is_logged_too(self):
+        # the Blizzard window calls the same C_AuctionHouse function; no FMI code is involved
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 1, 20, 90)')
+        self.created()
+        self.assertEqual(self.ap()[0].split('|')[2:8], ['2770', 'Copper Ore', '20', '90', '200', '2'])
+
+    def test_a_post_the_game_refused_is_not_logged(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')
+        self.lua.execute('_t = _t + 61')                        # no AUCTION_HOUSE_AUCTION_CREATED came
+        self.created()                                           # an unrelated later event finds nothing pending
+        self.assertEqual(self.ap(), [])
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 7, 80)')
+        self.created()                                           # the refused one is gone: this is the new post
+        self.assertEqual([p.split('|')[4] for p in self.ap()], ['7'])
+
+    def test_retail_hours_are_12_24_48_and_forever_2_8_24(self):
+        hours = {}
+        for project, name in ((18, 'forever'), (1, 'retail')):
+            self.lua.execute('WOW_PROJECT_ID = %d' % project)
+            hours[name] = []
+            for d in (1, 2, 3):
+                self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), %d, 1, 100)' % d)
+                self.created()
+                hours[name].append(int(self.ap()[-1].split('|')[7]))
+        self.assertEqual(hours, {'forever': [2, 8, 24], 'retail': [12, 24, 48]})
+
+    def test_two_posts_are_confirmed_in_order(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 10, 111)')
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 20, 222)')
+        self.created(1)
+        self.assertEqual([p.split('|')[4:6] for p in self.ap()], [['10', '111']])
+        self.created(2)
+        self.assertEqual([p.split('|')[4:6] for p in self.ap()], [['10', '111'], ['20', '222']])
+
+    def test_the_ap_line_of_an_item_uses_the_buyout_per_unit(self):
+        self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 1, 4000, 5000)')
+        self.created()
+        parts = self.ap()[0].split('|')
+        self.assertEqual(parts[2:8], ['100', 'Blade of the Bear', '1', '5000', '30', '24'])
+        d = self.lua.eval('_ah.deposits[#_ah.deposits].kind')
+        self.assertEqual(d, 'i')
+
+
+if __name__ == '__main__':
+    unittest.main()

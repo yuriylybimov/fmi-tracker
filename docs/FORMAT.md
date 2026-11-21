@@ -39,7 +39,9 @@ not certain, nothing is written.
 | `vb` | vendor purchase | units | copper paid | 0 | 0 |
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
+| `ap` | auction posted by the character | units | price per unit | deposit | duration in hours |
 
+* `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. A post the game turns down writes nothing (a pending post is dropped after 60 s).
 * `itemId` is 0 when the game gave no id (a sale mail has the item *name* only); resolve the name yourself, and only when it belongs to exactly one item.
 * `qty` 0 means the game gave no quantity: do not guess one.
 * The sale's unit price after the cut is `(a - b) / qty`.

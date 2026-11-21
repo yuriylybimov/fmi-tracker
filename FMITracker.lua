@@ -1,4 +1,4 @@
--- FMI Tracker 0.13.0
+-- FMI Tracker 0.14.1
 -- Records, per character, what only the game knows and no scan can show:
 --   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
 --   ab  auction purchase  (mail invoice "buyer"): price paid
@@ -7,7 +7,9 @@
 -- and, per character, what it holds: FMITrackerDB.chars[name] = {bags, bank, mail = {[itemId] = count}, money, ...};
 -- the account (warband) bank is FMITrackerDB.account. A key "v<itemId>" is a VARIANT (bonus ids, enchant, gems, suffix):
 -- never priced like the plain item.
--- It never buys, sells, posts, cancels, opens or takes mail, and it does not scan the auction house.
+-- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
+-- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /fmit scan off), kept as
+-- FMITrackerDB.scan (the latest scan only), see "full scan of the auction house" below.
 -- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character"
 --   as: a = price (copper, all units), b = AH cut, c = deposit returned
 --   ab: a = price paid (all units)

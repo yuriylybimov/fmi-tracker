@@ -93,7 +93,7 @@ class SellPrice(unittest.TestCase):
 
     def test_thresholds(self):
         self.assertEqual(self.call('local ns = ... local T = ns.Sell.T return T.MIN_USUAL, T.CHEAP, T.HIGH, T.STALE_H, T.BAIT_UNITS, T.BAIT_GAP'),
-                         (0.70, 0.30, 2.0, 6, 0.05, 0.80))
+                         (0.70, 0.15, 2.0, 6, 0.05, 0.80))
 
     def test_hours_to_sell_counts_cheaper_units_first(self):
         h = self.call('local ns = ... return ns.Sell.HoursToSell(%s, 600, 40, 300)' % self.BOOK)
@@ -119,8 +119,9 @@ class SellPrice(unittest.TestCase):
 
     def test_cheap_and_high_against_usual(self):
         base = 'qty=1, usual=1000, cut=0.05, deposit=0, '
-        self.assertIn('cheap', self.codes(base + 'price=690'))
-        self.assertNotIn('cheap', self.codes(base + 'price=701'))
+        self.assertEqual(self.codes(base + 'price=850'), ['cheap'])
+        self.assertEqual(self.codes(base + 'price=851'), [])
+        self.assertEqual(self.codes(base + 'price=690'), ['below_min'])
         self.assertIn('high', self.codes(base + 'price=2000'))
         self.assertNotIn('high', self.codes(base + 'price=1999'))
 
@@ -145,7 +146,9 @@ class SellPrice(unittest.TestCase):
 
     def test_warnings_come_most_important_first(self):
         card = ('price=21, qty=1, vendor=25, usual=1000, cut=0.05, deposit=0, dataAge=7*3600, ownUnits=5, ownPrice=21')
-        self.assertEqual(self.codes(card), ['vendor', 'below_min', 'cheap', 'own', 'stale'])
+        self.assertEqual(self.codes(card), ['vendor', 'below_min', 'own', 'stale'])
+        self.assertEqual(self.codes('price=800, qty=1, usual=1000, cut=0.05, deposit=0, ownUnits=5, dataAge=7*3600'),
+                         ['cheap', 'own', 'stale'])
         self.assertEqual(self.codes('price=3000, qty=1, usual=1000, cut=0.05, deposit=0, ownUnits=5, dataAge=7*3600'),
                          ['high', 'own', 'stale'])
 

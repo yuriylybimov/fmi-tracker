@@ -4,7 +4,7 @@ ns.Sell = ns.Sell or {}
 local S = ns.Sell
 
 -- Thresholds (copper, hours, shares).
-S.T = { MIN_USUAL = 0.70, CHEAP = 0.30, HIGH = 2.0, STALE_H = 6, BAIT_UNITS = 0.05, BAIT_GAP = 0.80 }
+S.T = { MIN_USUAL = 0.70, CHEAP = 0.15, HIGH = 2.0, STALE_H = 6, BAIT_UNITS = 0.05, BAIT_GAP = 0.80 }
 -- true: a new commodity lot goes behind the equal price (matching the lowest price is enough); an in-game check decides.
 S.LIFO = true
 
@@ -126,10 +126,12 @@ function S.Warnings(card)
   if vendor and vendor > 0 and vendor * qty >= net then
     add({ code = "vendor", vendor = vendor, net = net })
   end
-  if usual and price < floor then
+  local belowMin = usual and price < floor
+  if belowMin then
     add({ code = "below_min", floor = floor, usual = usual, vendor = vendor })
   end
-  if usual and price <= (1 - T.CHEAP) * usual + EPS then
+  -- "cheap" is the soft warning (you could wait); below_min wins, never both for one card.
+  if usual and not belowMin and price <= (1 - T.CHEAP) * usual + EPS then
     add({ code = "cheap", usual = usual, pct = math.floor((1 - price / usual) * 100 + 0.5) })
   end
   if classify(card.book) == "bait" then

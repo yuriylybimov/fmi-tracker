@@ -132,7 +132,7 @@ class SellQueue(unittest.TestCase):
         self.assertEqual((c.usual, c.perDay, c.price), (9000, None, 7999))   # the Eagle's 1c lot is another item
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
         p = self.ev('_ah.posts[1]')
-        self.assertEqual((p.kind, p.qty, p.bid, p.buyout), ('i', 1, None, 7999))
+        self.assertEqual((p.kind, p.qty, p.bid, p.buyout), ('i', 1, None, 7999))   # buyout per unit
         self.assertEqual(self.ev('table.concat({_ah.posts[1].loc:GetBagAndSlot()}, ",")'), '0,2')
         self.assertEqual(self.ev('ns.Queue.Current().entry.variantName'), 'Blade of the Eagle')
 
@@ -145,6 +145,42 @@ class SellQueue(unittest.TestCase):
         self.scan()
         c = self.ev('ns.Queue.Current()')
         self.assertEqual((c.entry.variantName, c.usual, c.perDay), ('Blade of the Bear', 9000, None))
+
+    def test_post_item_buyout_is_per_unit(self):
+        self.run_('FMITrackerAppData.watch[7] = true; FMITrackerAppData.items[7] = { 1500, 1500, 1, 1, nil, 0, 1500 }; '
+                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(7))] = { { buyoutAmount = 3002, quantity = 2 } }')
+        self.put(0, 1, 'id = 7, n = 5')                           # not a commodity: a stack of 5 in one slot
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 1500)
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        p = self.ev('_ah.posts[1]')
+        self.assertEqual((p.kind, p.qty, p.bid, p.buyout), ('i', 5, None, 1500))
+        self.assertEqual(self.ev('_ah.deposits[#_ah.deposits].qty'), 5)   # deposit: quantity, no price
+
+    def test_open_makes_another_entry_current(self):
+        self.commodity(11, 300, 300, (0, 1, 10))
+        self.commodity(12, 200, 200, (0, 2, 10))
+        self.commodity(13, 100, 100, (0, 3, 10))
+        self.run_('ns.Queue.Start()')
+        self.assertEqual(self.ev('ns.Queue.Open(3)'), False)          # ignored while scanning
+        self.run_('ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)
+        n = self.ev('_changes')
+        self.assertEqual(self.ev('ns.Queue.Open(3)'), True)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 13)
+        self.assertEqual(self.state(), 'ready')
+        self.assertGreater(self.ev('_changes'), n)
+        self.assertEqual(self.ev('ns.Queue.Open(9)'), False)          # no such entry
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 13)
+        self.run_('_t = _t + 61')
+        self.assertEqual(self.ev('ns.Queue.Open(2)'), True)           # the 60 s rule applies
+        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(self.ev('_ah.sent[#_ah.sent].key.itemID'), 12)
+        self.run_('ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)       # posts 12, then the next after it
+        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 200)
+        self.run_('fire("AUCTION_HOUSE_CLOSED")')
+        self.assertEqual(self.ev('ns.Queue.Open(1)'), False)          # ignored when closed
 
     def test_post_by_key_does_nothing_on_a_blocking_warning(self):
         self.commodity(2589, 50, 5, (0, 1, 10))

@@ -7,7 +7,7 @@
 --   than 60 s and is asked again), "error" (its book failed: skip it), "gone" (the items left the bags: skip it),
 --   "done" (after the last entry), "closed" (the auction house closed: a new Start is needed).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
--- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Summary(), Entries(), onChange(fn).
+-- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
 local _, ns = ...
@@ -318,7 +318,7 @@ function Q.Post(fromKey)
   if c.entry.commodity then
     ok, err = pcall(AH.PostCommodity, loc, c.durationIndex, c.qty, c.price)
   else
-    ok, err = pcall(AH.PostItem, loc, c.durationIndex, c.qty, nil, c.price * c.qty)
+    ok, err = pcall(AH.PostItem, loc, c.durationIndex, c.qty, nil, c.price)        -- buyout per unit, as Auctionator
   end
   if not ok then
     c.err = tostring(err)
@@ -328,6 +328,13 @@ function Q.Post(fromKey)
   c.entry.result = { state = "posted", price = c.price, qty = c.qty, deposit = c.deposit, net = c.net,
                      duration = c.duration }
   open(idx + 1)
+  return true
+end
+
+-- The screen opens entry i (a click on its row): only once the scan is over and while the queue is open.
+function Q.Open(i)
+  if not card or not entries[i] then return false end
+  open(i)
   return true
 end
 

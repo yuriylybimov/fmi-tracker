@@ -1,0 +1,223 @@
+-- FMI Tracker 0.14.2
+-- Records, per character, what only the game knows and no scan can show:
+--   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
+--   ab  auction purchase  (mail invoice "buyer"): price paid
+--   vs  vendor sale, vb vendor purchase (bag change while a merchant is open)
+--   rp  repair, tx flight, tr class trainer, tp profession trainer (money spent right after the action)
+-- and, per character, what it holds: FMITrackerDB.chars[name] = {bags, bank, mail = {[itemId] = count}, money, ...};
+-- the account (warband) bank is FMITrackerDB.account. A key "v<itemId>" is a VARIANT (bonus ids, enchant, gems, suffix):
+-- never priced like the plain item.
+-- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
+-- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /fmit scan off), kept as
+-- FMITrackerDB.scan (the latest scan only), see "full scan of the auction house" below.
+-- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character"
+--   as: a = price (copper, all units), b = AH cut, c = deposit returned
+--   ab: a = price paid (all units)
+--   vs: a = copper received (all units)   vb: a = copper paid (all units)
+--   rp / tx / tr / tp: a = copper paid (tr before 0.3.0 is any trainer)
+-- The file is written by the game on /reload or logout. Money is in copper, time is server time (UTC epoch).
+-- 0.4.0: after a mailbox or a merchant closes with new entries, a small plate offers to save them for the app; its button
+-- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /fmit save, /fmit prompt.
+-- 0.5.0: reads FMITrackerAppData (the addon FMITracker_Data, written by the Market Intelligence app into the AddOns folder)
+-- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /fmit tooltip off|on.
+-- 0.6.0: remembers the auction prices the game shows you while the auction house is open (search results and an item's
+-- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
+-- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
+-- merchant window while something is unsaved. /fmit reminder button|popup|off (popup at most every 30 min).
+-- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
+-- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
+-- vendors do not buy it. "since" is when that price was first seen, "checked" the last time. The app uses it instead of
+-- its client tables, which are older than the hotfixes (Iron Grenade 5s -> 1s 25c on 10 Nov 2026).
+-- 0.13.0: FMITrackerDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
+-- app checks its chances against your results); "FMI disenchant" in tooltips from the app's data.
+-- 0.14.2: the addon is split into modules, one file per job, listed in FMITracker.toc in the order they load:
+--   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Ledger (auction
+--   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
+--   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/fmit).
+--   Every file starts "local _, ns = ..." (the game gives each file the addon's name and ONE table shared by all of them).
+--   A module listens to an event with ns.On(event, fn); the handlers of one event run in the order they subscribed: the
+--   .toc order, then the order in the file. No change in the game.
+
+local _, ns = ...
+
+local VERSION = "0.14.2"
+FMITrackerDB = FMITrackerDB or {}
+local DB
+local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
+local char = "?"
+local f = CreateFrame("Frame")
+ns.VERSION = VERSION
+ns.host = nil              -- the window that is open: "mail", "merchant", "ah" or nil (set by the module that handles its event)
+
+function ns.DB() return DB end
+function ns.char() return char end
+-- A module that keeps DB in a local asks to be given it the moment the saved data is read (ADDON_LOADED): ns.bindDB(function(d) DB = d end)
+local dbUsers = {}
+function ns.bindDB(fn)
+  dbUsers[#dbUsers + 1] = fn
+  if DB then fn(DB) end
+end
+
+local function now() return (GetServerTime and GetServerTime()) or time() end
+ns.now = now
+
+local function charKey()
+  local name, realm = UnitFullName("player")
+  name = name or UnitName("player") or "?"
+  if WOW_PROJECT_ID == 18 then                       -- Forever: the second value is the surname
+    return (realm and realm ~= "") and (name .. " " .. realm) or name
+  end
+  return name .. "-" .. (GetNormalizedRealmName() or realm or "")
+end
+
+local function clean(s)
+  s = tostring(s or "")
+  s = s:gsub("[|\r\n]", " ")
+  return s
+end
+
+local function trim()
+  local log = DB.log
+  if #log <= MAX_LOG then return end
+  local keep, from = {}, #log - MAX_LOG + 1000
+  for i = from, #log do keep[#keep + 1] = log[i] end
+  DB.log = keep
+end
+
+local newN = 0                 -- entries logged since the game last wrote the file (this session)
+function ns.unsaved() return newN end
+-- one more entry waits for the next write (the log and the disenchant records): refresh the save button
+function ns.Noted()
+  newN = newN + 1
+  if ns.afterLog then ns.afterLog() end        -- set by Save.lua
+end
+local function Log(kind, itemId, name, qty, a, b, c)
+  ns.Noted()
+  local log = DB.log
+  log[#log + 1] = table.concat({
+    now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }, "|")
+  if #log > MAX_LOG + 1000 then trim() end
+end
+ns.Log, ns.clean = Log, clean
+
+local function Dbg(msg)
+  -- a short rolling diagnostic trail, kept in the saved file so a missing entry can be explained afterwards
+  if not DB then return end
+  local d = DB.dbg or {}
+  DB.dbg = d
+  d[#d + 1] = now() .. "|" .. tostring(msg)
+  while #d > 80 do table.remove(d, 1) end
+end
+
+local function itemName(id)
+  local fn = C_Item and C_Item.GetItemNameByID
+  if fn then local ok, n = pcall(fn, id); if ok and n then return n end end
+  if GetItemInfo then local ok, n = pcall(GetItemInfo, id); if ok and n then return n end end
+  return ""
+end
+
+-- 0.12.0: the client's own vendor price of an item, kept only when the item is loaded (GetItemInfo answers with its name)
+local function NoteSell(id)
+  if not DB or type(id) ~= "number" or id <= 0 then return end
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not fn then return end
+  local ok, name, _, _, _, _, _, _, _, _, _, price = pcall(fn, id)
+  if not ok or not name or type(price) ~= "number" or price < 0 then return end
+  DB.sell = DB.sell or {}
+  local e, t = DB.sell[id], now()
+  if e and e[1] == price then e[3] = t else DB.sell[id] = { price, t, t } end
+end
+
+local function NoteSells(items)
+  for id in pairs(items or {}) do if type(id) == "number" then NoteSell(id) end end
+end
+
+local function itemIdOf(x)
+  if not x then return nil end
+  local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if not fn then return nil end
+  local ok, id = pcall(fn, x)
+  if ok and type(id) == "number" then return id end
+  return nil
+end
+ns.Dbg, ns.itemName, ns.NoteSell, ns.NoteSells, ns.itemIdOf = Dbg, itemName, NoteSell, NoteSells, itemIdOf
+
+local PLAIN_BONUS = { [3524] = true }                              -- bonus ids that do not change the item
+local function isVariant(link)
+  if not link then return false end
+  local body = link:match("item:([^|]*)")
+  if not body then return false end
+  local f = {}
+  for part in (body .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+  for i = 2, 7 do local v = tonumber(f[i]); if v and v ~= 0 then return true end end
+  -- 0.11.10: a bonus id makes a variant, except the default ones every plain copy carries (3524: the link of a
+  -- recipe's Gold Bar was "item:3577::::::::42:1491:::1:3524" and lost its price)
+  for i = 1, tonumber(f[13]) or 0 do
+    local b = tonumber(f[13 + i])
+    if b and not PLAIN_BONUS[b] then return true end
+  end
+  return false
+end
+
+ns.isVariant = isVariant
+
+-- ---------------------------------------------------------------- events
+local warned = false
+local function safe(fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok and not warned then
+    warned = true
+    print("|cffff8844FMI Tracker|r: " .. tostring(err) .. " (shown once)")
+  end
+end
+
+ns.safe = safe
+
+local function appData() return type(FMITrackerAppData) == "table" and FMITrackerAppData or {} end
+ns.appData = appData
+
+-- The addon's one frame gets every event; the modules subscribe with ns.On(event, fn). The handlers of one event run in
+-- the order they subscribed (the .toc order, then the order in the file) and are called as fn(...) with the event's own
+-- arguments. A handler is NOT wrapped in pcall: a module wraps what must not stop the others in ns.safe, as before.
+-- An event the client does not have is skipped quietly (it was a pcall for some of them before).
+local handlers = {}
+function ns.On(event, fn)
+  local list = handlers[event]
+  if not list then
+    list = {}
+    handlers[event] = list
+    pcall(f.RegisterEvent, f, event)
+  end
+  list[#list + 1] = fn
+end
+
+f:SetScript("OnEvent", function(_, event, ...)
+  if event == "ADDON_LOADED" then
+    if (...) ~= "FMITracker" then return end
+  elseif not DB then
+    return
+  end
+  local list = handlers[event]
+  if list then for i = 1, #list do list[i](...) end end
+end)
+
+FMITracker = { version = VERSION }          -- the test hooks are added by the modules that own them
+
+ns.On("ADDON_LOADED", function()
+  FMITrackerDB = FMITrackerDB or {}
+  DB = FMITrackerDB
+  for _, fn in ipairs(dbUsers) do fn(DB) end
+  DB.version, DB.log, DB.seen, DB.chars = VERSION, DB.log or {}, DB.seen or {}, DB.chars or {}
+  DB.opt = DB.opt or {}
+  if DB.opt.save == nil then DB.opt.save = (DB.opt.prompt == false) and "off" or "button" end   -- 0.7.0: quiet by default
+  DB.live = DB.live or {}
+end)
+
+ns.On("PLAYER_LOGIN", function()
+  char = charKey()
+  local level = UnitLevel("player")
+  -- update the character, never replace it: bank and mail are only read when opened and must survive a new login
+  local me = DB.chars[char] or {}
+  DB.chars[char] = me
+  me.level, me.class, me.seen, me.forever = level, select(2, UnitClass("player")), now(), (WOW_PROJECT_ID == 18) or nil
+end)

@@ -1,0 +1,229 @@
+-- FMI Tracker: the auction prices you see and the full scan of the auction house. Part of the 0.14.2 module split.
+local _, ns = ...
+local DB
+ns.bindDB(function(d) DB = d end)
+local now, safe = ns.now, ns.safe
+local NoteSell = ns.NoteSell
+
+-- ---------------------------------------------------------------- live auction prices you see (0.6.0)
+-- While the auction house is open the game hands addons what it shows the player: the browse / search list (lowest
+-- price and quantity per item) and the lots of one item. FMI Tracker keeps the newest reading per plain item in
+-- FMITrackerDB.live[itemId] = {lowest copper per unit, quantity listed, time}. It never sends a search itself.
+-- Variants (suffix, pet species) are not kept. The oldest readings go first past MAX_LIVE.
+local MAX_LIVE = 3000
+local liveN = 0
+local function trimLive()
+  local all = {}
+  for id, v in pairs(DB.live) do all[#all + 1] = { id, v[3] or 0 } end
+  table.sort(all, function(a, b) return a[2] > b[2] end)
+  for i = MAX_LIVE + 1, #all do DB.live[all[i][1]] = nil end
+  liveN = math.min(#all, MAX_LIVE)
+end
+local function Seen(itemId, unit, qty)
+  if not DB or not itemId or not unit or unit <= 0 then return end
+  if not DB.live[itemId] then liveN = liveN + 1 end
+  DB.live[itemId] = { math.floor(unit), math.floor(qty or 0), now() }
+  NoteSell(itemId)
+  if liveN > MAX_LIVE + 200 then trimLive() end
+end
+local function plainKey(key)
+  return type(key) == "table" and key.itemID and (key.itemSuffix or 0) == 0 and (key.battlePetSpeciesID or 0) == 0
+end
+local function ReadBrowse(results)
+  local AH = C_AuctionHouse
+  results = results or (AH and AH.GetBrowseResults and AH.GetBrowseResults())
+  for _, r in ipairs(results or {}) do
+    if plainKey(r.itemKey) and r.minPrice then Seen(r.itemKey.itemID, r.minPrice, r.totalQuantity) end
+  end
+end
+local function ReadCommodity(itemId)
+  local AH = C_AuctionHouse
+  if not (AH and itemId and AH.GetNumCommoditySearchResults) then return end
+  local n = AH.GetNumCommoditySearchResults(itemId) or 0
+  if n < 1 then return end
+  local first = AH.GetCommoditySearchResultInfo(itemId, 1)
+  local qty = AH.GetCommoditySearchResultsQuantity and AH.GetCommoditySearchResultsQuantity(itemId)
+  if not qty then qty = 0; for i = 1, n do local r = AH.GetCommoditySearchResultInfo(itemId, i); qty = qty + ((r and r.quantity) or 0) end end
+  if first and first.unitPrice then Seen(itemId, first.unitPrice, qty) end
+end
+local function ReadItem(itemKey)
+  local AH = C_AuctionHouse
+  if not (AH and plainKey(itemKey) and AH.GetNumItemSearchResults) then return end
+  local n, low, qty = AH.GetNumItemSearchResults(itemKey) or 0, nil, 0
+  for i = 1, n do
+    local r = AH.GetItemSearchResultInfo(itemKey, i)
+    if r and r.buyoutAmount and (r.quantity or 0) > 0 then
+      local unit = r.buyoutAmount / r.quantity
+      if not low or unit < low then low = unit end
+      qty = qty + r.quantity
+    end
+  end
+  if low then Seen(itemKey.itemID, low, qty) end
+end
+
+-- ---------------------------------------------------------------- full scan of the auction house (0.10.0, 0.11.0)
+-- When the auction house opens, one full scan of it is asked for (C_AuctionHouse.ReplicateItems, at most every 15 min,
+-- the game's own limit) unless AuctionDB (AHDB) is loaded: it asks for the same scan itself and both read the one answer.
+-- REPLICATE_ITEM_LIST_UPDATE says the list is there. It is read in chunks so the game does not stall: per plain item the
+-- lowest buyout per unit, the units listed and the real price (the price at 15% of the listed units, cheapest first, so a
+-- few bait lots cannot fake it). Kept in FMITrackerDB.scan (the latest scan only), so it also survives a /reload; the
+-- app's data wins whenever it is newer. Nothing is ever bought or posted.
+local SCAN, scanAt, scanGen = {}, nil, 0
+local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "waiting", "reading"; Save.lua asks ns.Scan.reading()
+-- 0.11.2: FMI Tracker scans on its own, whatever else is installed. When the auction house opens it asks for the full
+-- scan (at most every 15 min, the game's limit) and waits for the answer. The game sends REPLICATE_ITEM_LIST_UPDATE once
+-- with the data and then thousands of times while it loads item info: only the first one after opening is read (0.11.0
+-- started over on every one of them and stalled the game). The list is shared: if another addon asked first, its
+-- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
+-- need an item link each), paused in combat. /fmit scan off switches it off.
+local SCAN_BATCH = 1000
+local REAL_SHARE = 0.15
+local WAIT_TIMEOUT = 60
+local function ahdbLoaded()
+  local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  return fn and fn("AuctionDB") and true or false
+end
+local function scanOn() return not (DB and DB.opt and DB.opt.scan == "off") end
+local classOf = {}
+local function gearItem(itemId)
+  local c = classOf[itemId]
+  if c == nil then
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    c = (fn and select(6, fn(itemId))) or 0
+    classOf[itemId] = c
+  end
+  return c == 2 or c == 4
+end
+local function busy() return InCombatLockdown and InCombatLockdown() end
+-- per item: lowest unit price, units listed, real price (the price at 15% of the listed units, cheapest first)
+local function summarise(prices, counts)
+  local order = {}
+  for k = 1, #prices do order[k] = k end
+  table.sort(order, function(x, y) return prices[x] < prices[y] end)
+  local total = 0
+  for k = 1, #counts do total = total + counts[k] end
+  local want, run, real = total * REAL_SHARE, 0, prices[order[#order]]
+  for _, k in ipairs(order) do
+    run = run + counts[k]
+    if run >= want then real = prices[k]; break end
+  end
+  return math.floor(prices[order[1]] + 0.5), total, math.floor(real + 0.5)
+end
+local SCAN_MS = 20                                                    -- work per frame, in milliseconds (0.11.5: 8; 0.11.8: 20, the read of 215,000 Forever lots was cut at 45%)
+local function ReadReplicate()
+  local AH = C_AuctionHouse
+  if not (AH and AH.GetNumReplicateItems and AH.GetReplicateItemInfo) then scanState = nil return end
+  local n = AH.GetNumReplicateItems() or 0
+  if n < 1 then scanState = nil return end
+  scanGen = scanGen + 1
+  local gen, i = scanGen, 0
+  local started = GetTime and GetTime() or 0
+  local clock = debugprofilestop                                      -- ms; nil outside the game (tests): fixed batches
+  local ids, unit, cnt, nl, missing = {}, {}, {}, 0, 0                -- flat: one entry per lot
+  -- 0.11.8: the game drops the list when the window closes, so the read needs the window open: say it when it starts
+  -- (like AuctionDB's "full scan started") and again when it is done
+  if not (DB and DB.opt and DB.opt.scanmsg == false) then
+    print("|cff66ccffFMI Tracker|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")
+  end
+  local function cut()
+    scanState = nil
+    if not (DB and DB.opt and DB.opt.scanmsg == false) then
+      print("|cff66ccffFMI Tracker|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
+            "%): not saved. Keep the auction house open until this line says it is read.")
+    end
+  end
+  local function step()
+    if gen ~= scanGen then return end
+    -- 0.11.5: closing the window does not stop the read while the game still holds the list (AuctionDB reads on too);
+    -- only a list that is gone or shrank cuts it, and a cut scan is never saved
+    if ns.host ~= "ah" and (AH.GetNumReplicateItems() or 0) ~= n then cut() return end
+    if busy() then C_Timer.After(1, step) return end                -- never during combat
+    -- 0.11.5: as many lots as fit in SCAN_MS of this frame (AuctionDB's whole read takes about a second)
+    local stop = clock and (clock() + SCAN_MS) or nil
+    local last = stop and (n - 1) or (math.min(n, i + SCAN_BATCH) - 1)
+    local idx = i
+    while idx <= last do
+      local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemId = AH.GetReplicateItemInfo(idx)
+      if not itemId then
+        missing = missing + 1
+      elseif buyout and buyout > 0 and count and count > 0 and not gearItem(itemId) then
+        nl = nl + 1
+        ids[nl], unit[nl], cnt[nl] = itemId, buyout / count, count
+      end
+      idx = idx + 1
+      if stop and idx % 200 == 0 and clock() > stop then break end
+    end
+    i = idx
+    if i < n then C_Timer.After(0, step) return end
+    if missing > n * 0.05 then cut() return end                       -- the list emptied under us
+    local byP, byC = {}, {}
+    for k = 1, nl do
+      local id = ids[k]
+      local p = byP[id]
+      if not p then p = {}; byP[id] = p; byC[id] = {} end
+      p[#p + 1] = unit[k]
+      byC[id][#byC[id] + 1] = cnt[k]
+    end
+    local t = now()
+    SCAN = {}
+    for id, p in pairs(byP) do
+      local low, units, real = summarise(p, byC[id])
+      SCAN[id] = { low, units, t, real }
+    end
+    scanAt, scanState = t, nil
+    -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
+    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse } end
+    -- 0.11.4: one line when it is done, like AuctionDB's (the owner likes to know the auction house can be closed)
+    if not (DB and DB.opt and DB.opt.scanmsg == false) then
+      local items = 0
+      for _ in pairs(SCAN) do items = items + 1 end
+      local secs = (GetTime and GetTime() or started) - started
+      print(string.format("|cff66ccffFMI Tracker|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app). The app gets it at the next save.",
+        nl, items, secs))
+    end
+  end
+  step()
+end
+-- the first list event after the auction house opened (or after our own request) is the data; the rest are not
+local function OnReplicate()
+  if scanState ~= "waiting" or not scanOn() then return end
+  scanState = "reading"
+  ReadReplicate()
+end
+local function AskScan()
+  if not (DB and scanOn()) then return end
+  -- the auctioneer's side, as AuctionDB reads it: Alliance, Horde, or Neutral for the goblin auction houses
+  scanHouse = (UnitFactionGroup and UnitFactionGroup("npc")) or "Neutral"
+  local AH = C_AuctionHouse
+  scanState, scanOpenAt = "waiting", now()
+  local opened = scanOpenAt
+  C_Timer.After(WAIT_TIMEOUT, function() if scanState == "waiting" and scanOpenAt == opened then scanState = nil end end)
+  if not (AH and AH.ReplicateItems) then return end
+  if now() - (DB.ownScanAt or 0) < 900 then return end              -- the game allows one every 15 min
+  DB.ownScanAt = now()
+  AH.ReplicateItems()
+end
+local function LoadScan()
+  if DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" then SCAN, scanAt = DB.scan.items, DB.scan.at end
+end
+FMITracker.live = function(itemId) return DB and DB.live and DB.live[itemId] end
+FMITracker.scan = function(itemId) return SCAN[itemId] end
+ns.Scan = {
+  reading = function() return scanState == "reading" end,
+  houseClosed = function() if scanState == "waiting" then scanState = nil end end,
+  stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /fmit scan off: stops a read that is running
+  item = function(itemId) return SCAN[itemId] end,
+  at = function() return scanAt end,
+  ahdbLoaded = ahdbLoaded,
+}
+
+ns.On("ADDON_LOADED", function()
+  LoadScan()
+  for _ in pairs(DB.live) do liveN = liveN + 1 end
+end)
+ns.On("AUCTION_HOUSE_SHOW", function() safe(AskScan) end)
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() safe(ReadBrowse) end)
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(results) safe(ReadBrowse, results) end)
+ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemId) safe(ReadCommodity, itemId) end)
+ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey) safe(ReadItem, itemKey) end)
+ns.On("REPLICATE_ITEM_LIST_UPDATE", function() safe(OnReplicate) end)

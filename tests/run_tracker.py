@@ -1,11 +1,20 @@
-"""Runs FMITracker.lua in Lua (lupa) against a tiny fake of the WoW API and prints the log it writes.
+"""Runs the addon (the .lua files of FMITracker.toc, in its order) in Lua (lupa) against a tiny fake of the WoW API.
 Not a replacement for the game: it checks the logic of the addon (mail invoices, vendor diffs, expenses, dedupe)."""
 import sys
 from pathlib import Path
 from lupa import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = (ROOT / 'FMITracker.lua').read_text(encoding='utf-8')
+
+
+def toc_files():
+    """The Lua files of the addon in the order the game loads them (the lines of FMITracker.toc that end in .lua)."""
+    lines = (ROOT / 'FMITracker.toc').read_text(encoding='utf-8').splitlines()
+    return [ln.strip() for ln in lines if ln.strip().endswith('.lua') and not ln.lstrip().startswith('#')]
+
+
+SOURCES = {name: (ROOT / name).read_text(encoding='utf-8') for name in toc_files()}
+SRC = '\n'.join(SOURCES.values())          # every file, for tests that look for a text in the addon
 
 PRELUDE = r'''
 WOW_PROJECT_ID = 18
@@ -93,12 +102,22 @@ function run_timers() local t = _timers; _timers = {}; for _, fn in ipairs(t) do
 function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 '''
 
+def load_addon(lua):
+    """Runs every file of the .toc as the game does: one chunk per file, called with ("FMITracker", ns), one shared ns.
+    Returns ns (the table the files share)."""
+    ns = lua.table()
+    run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("FMITracker", ns) end')
+    for name, src in SOURCES.items():
+        run(src, name, ns)
+    return ns
+
+
 def boot():
     lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(PRELUDE)
     g = lua.globals()
     lua.execute('FMITrackerDB = nil')
-    lua.execute(SRC.replace('local ADDON = ...', ''))
+    load_addon(lua)
     g.fire('ADDON_LOADED', 'FMITracker')
     g.fire('PLAYER_LOGIN')
     return lua, g

@@ -4,6 +4,10 @@
 
 - The header of `FMITracker.lua` said the addon does not scan the auction house; it has scanned it itself since 0.11.0, working since 0.11.2 (one full scan when the auction house opens; 0.10.0 read AuctionDB's scan answer). Comment only; no change in the game.
 
+## 0.14.2 (21 Nov 2026)
+
+- The addon is split into modules; no change in the game.
+
 ## 0.14.1 (16 Nov 2026)
 
 - **Disenchant records on Forever.** 0.13.0 recorded nothing there (two disenchants on 16 Nov left no record). Now:

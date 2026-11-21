@@ -1,4 +1,4 @@
-"""Runs the addon (FMITracker.lua) in Lua against a fake of the WoW API: the logic of the addon, not the game."""
+"""Runs the addon (the files of FMITracker.toc) in Lua against a fake of the WoW API: the logic of the addon, not the game."""
 import sys
 import unittest
 from pathlib import Path
@@ -183,7 +183,7 @@ class Addon(unittest.TestCase):
 
     def reload(self):
         """A /reload: the addon runs again with the saved FMITrackerDB (and a fresh per-session mail cache)."""
-        self.lua.execute(R.SRC.replace('local ADDON = ...', ''))
+        R.load_addon(self.lua)
         self.g.fire('ADDON_LOADED', 'FMITracker')
         self.g.fire('PLAYER_LOGIN')
 
@@ -789,7 +789,7 @@ class Addon(unittest.TestCase):
                     'function tip() local t = {n = 0}; t.AddDoubleLine = function(self) self.n = self.n + 1 end; '
                     '  t.AddLine = t.AddDoubleLine; t.GetItem = function() return "x", nil end; return t end')
         lua.execute('FMITrackerDB = nil')
-        lua.execute(R.SRC.replace('local ADDON = ...', ''))
+        R.load_addon(lua)
         g = lua.globals()
         g.fire('ADDON_LOADED', 'FMITracker')
         g.fire('PLAYER_LOGIN')

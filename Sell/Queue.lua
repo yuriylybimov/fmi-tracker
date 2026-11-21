@@ -7,7 +7,8 @@
 --   than 60 s and is asked again), "error" (its book failed: skip it), "gone" (the items left the bags: skip it),
 --   "confirm" (the game asked the player to confirm the post in its own dialog: the card waits for
 --   AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (after the last entry), "closed" (the auction house closed: a new
---   Start is needed).
+--   Start is needed), "stuck" (a search timed out: the game's auction house stops answering until a relog, so every other
+--   search is cancelled; Post, Skip and Open are refused, a new Start is allowed).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
@@ -240,9 +241,19 @@ local function close()
   ns.Book.Cancel("closed")
 end
 
+-- A search the server did not answer leaves IsThrottledMessageSystemReady() false and the auction house stuck until the
+-- player logs out (measured in the game, 22 Nov): stop at the first timeout and send nothing more.
+local function stuck()
+  gen = gen + 1                        -- the cancelled requests below are ignored
+  card = nil
+  setState("stuck")
+  ns.Book.Cancel("stuck")
+end
+
 onBook = function(my, e, book, err)
   if my ~= gen then return end
   if err == "closed" then return close() end
+  if err == "timeout" then return stuck() end
   e.book, e.err = book, (not book) and (err or "unavailable") or nil
   if state == "scanning" then
     progress.done = progress.done + 1
@@ -383,13 +394,13 @@ end
 -- a post waits for the game's dialog ("confirm": Skip is the way out) nor for an entry already posted.
 function Q.Open(i)
   local e = entries[i]
-  if not card or state == "confirm" or not e or (e.result and e.result.state == "posted") then return false end
+  if not card or state == "confirm" or state == "stuck" or not e or (e.result and e.result.state == "posted") then return false end
   open(i)
   return true
 end
 
 function Q.Skip()
-  if not card then return false end
+  if not card or state == "stuck" then return false end
   entries[idx].result = { state = "skipped" }
   open(idx + 1)
   return true

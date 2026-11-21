@@ -416,15 +416,53 @@ class SellQueue(unittest.TestCase):
     def test_a_failed_book_is_skippable(self):
         self.commodity(2770, 600, 600, (0, 1, 20))
         self.commodity(2589, 50, 50, (0, 2, 10))
-        self.run_('ns.Queue.Start(); run_timers(); ah_answer_all()')   # the first search times out
+        # the first item's book fails ("unavailable"; a timeout stops the whole queue, see below)
+        self.run_('local request, n = ns.Book.Request, 0; ns.Book.Request = function(key, cb, c) n = n + 1; '
+                  'if n == 1 then return cb(nil, "unavailable") end return request(key, cb, c) end')
+        self.run_('ns.Queue.Start(); ah_answer_all()')
         self.assertEqual(self.state(), 'error')
         c = self.ev('ns.Queue.Current()')
-        self.assertEqual((c.entry.itemId, c.err, c.state), (2770, 'timeout', 'error'))
+        self.assertEqual((c.entry.itemId, c.err, c.state), (2770, 'unavailable', 'error'))
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.assertEqual(self.posts(), 0)
         self.assertEqual(self.ev('ns.Queue.Skip()'), True)
         self.assertEqual(self.state(), 'ready')
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+
+    def test_a_timeout_stops_the_scan_and_says_stuck(self):
+        # a search the server does not answer leaves the auction house stuck until relog: no more searches
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.commodity(3001, 10, 10, (0, 3, 10))
+        self.run_('_seen = {}; ns.Queue.onChange(function(s) _seen[#_seen + 1] = s end)')
+        self.run_('ns.Queue.Start()')
+        self.assertEqual(self.ev('#_ah.sent'), 1)
+        self.run_('_ah.ready = false; run_timers()')               # the first search times out
+        self.assertEqual(self.state(), 'stuck')
+        self.assertIsNone(self.ev('ns.Queue.Current()'))
+        self.assertEqual(self.ev('_seen[#_seen]'), 'stuck')
+        self.run_('ah_ready(); run_timers(); ah_answer_all(); run_timers()')
+        self.assertEqual(self.ev('#_ah.sent'), 1)                  # the other two are never asked
+        self.assertEqual(self.state(), 'stuck')
+        self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
+        self.assertEqual(self.ev('ns.Queue.Skip()'), False)
+        self.assertEqual(self.ev('ns.Queue.Open(2)'), False)
+        self.assertEqual(self.posts(), 0)
+        self.run_('ns.Queue.Start()')                              # after a relog the player scans again
+        self.assertEqual(self.state(), 'scanning')
+        self.assertEqual(self.ev('#_ah.sent'), 2)
+        self.run_('ah_answer_all()')
+        self.assertEqual(self.state(), 'ready')
+
+    def test_a_timeout_while_refreshing_is_stuck_too(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.scan()
+        self.run_('_t = _t + 61; ns.Queue.Skip()')                 # the next card's book is old: asked again
+        self.assertEqual(self.state(), 'refreshing')
+        self.run_('run_timers()')
+        self.assertEqual(self.state(), 'stuck')
+        self.assertEqual(self.ev('ns.Queue.Skip()'), False)
 
     def test_set_price_and_duration_recompute_deposit_and_warnings(self):
         self.commodity(2770, 600, 600, (0, 1, 20))

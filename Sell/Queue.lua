@@ -10,6 +10,7 @@
 --   Start is needed), "stuck" (a search timed out: the game's auction house stops answering until a relog, so every other
 --   search is cancelled; Post, Skip and Open are refused, a new Start is allowed).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
+-- entry.summary = {price, warn = the first warning's code}: kept for every entry whose book came, for its row.
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
@@ -171,6 +172,8 @@ local function recompute(c)
   c.deposit = depositOf(c)
   c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
   c.warnings = S.Warnings(c)
+  -- what the entry's row shows: the price and the most important warning
+  c.entry.summary = { price = c.price, warn = c.warnings[1] and c.warnings[1].code or nil }
 end
 
 local function makeCard(e)
@@ -255,6 +258,7 @@ onBook = function(my, e, book, err)
   if err == "closed" then return close() end
   if err == "timeout" then return stuck() end
   e.book, e.err = book, (not book) and (err or "unavailable") or nil
+  if book then makeCard(e) end         -- the entry's summary for its row (the card itself is made when it opens)
   if state == "scanning" then
     progress.done = progress.done + 1
     if progress.done >= progress.total then return open(1) end

@@ -16,6 +16,8 @@ local coins = ns.coins
 local TAB_ID = "FMITrackerSell"
 local ROWS, ROW_H = 8, 18
 local SKIPPABLE = { ready = true, confirm = true, gone = true, error = true, refreshing = true }
+local SCANNABLE = { idle = true, done = true, closed = true, stuck = true }   -- a scan never drops a running queue
+local GREY = "|cff9d9d9d"
 local ui                                  -- the widgets, made once when the auction house first opens
 local offset, lastCur = 0, nil            -- the list's scroll position, and the entry the list last followed
 
@@ -80,6 +82,9 @@ local function markOf(e, c, state)
     return ""
   end
   if e.err then return L.markFail end
+  local sm = e.summary
+  if sm and sm.warn then return L.markWarn end
+  if sm and sm.price then return L.markOk end
   return ""
 end
 
@@ -95,7 +100,10 @@ local function drawRows(entries, c, state)
     row:SetShown(e ~= nil)
     if e then
       local isCur = c ~= nil and e == c.entry
-      local price = (e.result and e.result.price) or (isCur and c.price) or nil
+      local price
+      if e.result then price = e.result.price
+      elseif isCur then price = c.price
+      else price = e.summary and e.summary.price end
       row.index = offset + i
       row.name:SetText(e.name)
       row.qty:SetText(L.qty:format(e.qty))
@@ -119,6 +127,8 @@ local function drawCard(c, state)
   if c.vendor then parts[#parts + 1] = L.vendor:format(coins(c.vendor)) end
   local hours = S.HoursToSell(c.book, c.price, c.qty, c.perDay)
   if hours then parts[#parts + 1] = L.sells:format(math.ceil(hours)) end
+  local v = tonumber(ns.appData().v)
+  if not v or v < 2 then parts[#parts + 1] = GREY .. L.oldFormat .. "|r" end     -- the app writes no usual price yet
   ui.data:SetText(table.concat(parts, L.sep))
 
   local levels = c.book and c.book.levels or {}
@@ -205,11 +215,10 @@ local function redraw()
   ui.scan:SetShown(not noApp)
   if state == "scanning" then
     ui.scan:SetText(L.scanning:format(progress.done, progress.total))
-    ui.scan:Disable()
   else
     ui.scan:SetText(L.scan)
-    ui.scan:Enable()
   end
+  ui.scan:SetEnabled(SCANNABLE[state] == true)
 
   local showList = not noApp and state ~= "stuck" and #entries > 0
   ui.list:SetShown(showList)
@@ -281,7 +290,9 @@ local function build(frame)
   u.scan = button(frame, 120)
   u.scan:SetPoint("TOPRIGHT", -6, -2)
   u.scan:SetText(L.scan)
-  u.scan:SetScript("OnClick", function() ns.safe(Q.Start) end)
+  u.scan:SetScript("OnClick", function()
+    if SCANNABLE[(Q.State())] then ns.safe(Q.Start) end
+  end)
   u.bags = text(frame, "GameFontHighlight", "RIGHT")
   u.bags:SetPoint("RIGHT", u.scan, "LEFT", -12, 0)
   u.message = text(frame, "GameFontHighlight")

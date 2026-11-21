@@ -242,12 +242,16 @@ class SellUI(unittest.TestCase):
         self.run_('click(FMITracker.sellUI().skip)')                                           # the next card
         self.run_('_ah.needsConfirm = false; _slots[0][2] = nil; click(FMITracker.sellUI().post)')   # gone
         self.run_('click(FMITracker.sellUI().skip)')                                           # done: the summary
-        self.run_('FMITrackerAppData.faction = "Alliance"; click(FMITracker.sellUI().scan); ah_answer_all()')  # other house
+        self.run_('FMITrackerAppData.faction = "Alliance"; click(FMITracker.sellUI().scan); ah_answer_all(); '
+                  'click(FMITracker.sellUI().skip)')                                             # other house
         self.run_('_slots[0][2] = { id = 2589, n = 10 }; _ah.commodity[2589] = {}; FMITrackerAppData.faction = "Horde"; '
                   'FMITrackerAppData.items[2589] = nil; '
                   'click(FMITracker.sellUI().scan); ah_answer_all(); click(FMITracker.sellUI().skip)')  # no lots, no price
         self.run_('_ah.commodity[2589] = { { unitPrice = 5, quantity = 2 }, { unitPrice = 50, quantity = 500 } }; '
+                  'click(FMITracker.sellUI().skip); '
                   'click(FMITracker.sellUI().scan); ah_answer_all(); click(FMITracker.sellUI().skip)')  # bait
+        self.run_('FMITrackerAppData.v = 1')                                                   # format 1
+        self.run_('_t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all(); FMITrackerAppData.v = 2')
         self.run_('click(FMITracker.sellUI().post)')                                           # posted
         self.run_('click(FMITracker.sellUI().scan); run_timers()')                             # stuck
         names = ['Copper Ore', 'Linen Cloth']
@@ -264,7 +268,7 @@ class SellUI(unittest.TestCase):
                 left.append(t)
         self.assertEqual(left, [])
         shown = ''.join(texts)
-        for key in ('noData', 'watchEmpty', 'noneInBags', 'scanning', 'confirm', 'gone', 'summary', 'stuck',
+        for key in ('noData', 'watchEmpty', 'noneInBags', 'scanning', 'confirm', 'gone', 'summary', 'stuck', 'oldFormat',
                     'otherHouse', 'noLots', 'noPrice', 'postAnyway', 'markPosted', 'markSkipped'):
             self.assertIn(self.L(key).split('%')[0], shown, key)
         for code in ('vendor', 'below_min', 'cheap', 'bait', 'slow', 'high', 'own', 'stale'):
@@ -327,6 +331,71 @@ class SellUI(unittest.TestCase):
         self.run_('FMITracker.sellUI().frame:Show(); FMITracker.sellPost()')
         self.assertEqual(self.ev('#_ah.posts'), 1)
         self.assertEqual(self.state(), 'done')
+
+    def test_every_row_shows_its_price_and_mark_after_the_scan(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))                    # no warning
+        self.commodity(2589, 500, [(300, 100)], (0, 2, 10))                    # 40% under the usual: below_min
+        self.commodity(3001, 10, [(10, 100)], (0, 3, 10))
+        self.open_tab()
+        self.scan()
+        u = self.ui()
+        names = [self.ev('ns.Queue.Entries()[%d].itemId' % i) for i in (1, 2, 3)]
+        self.assertEqual(names, [2770, 2589, 3001])
+        self.assertEqual([u.rows[i].price._text for i in (1, 2, 3)],
+                         [self.ev('ns.coins(%d)' % p) for p in (600, 300, 10)])
+        self.assertEqual([u.rows[i].mark._text for i in (1, 2, 3)],
+                         [self.L('markOk'), self.L('markWarn'), self.L('markOk')])
+        self.assertEqual(self.ev('ns.Queue.Entries()[2].summary.warn'), 'below_min')
+        self.run_('ns.Queue.Set("price", 50)')                                 # the card's edit shows in its row
+        self.assertEqual(u.rows[1].mark._text, self.L('markWarn'))
+        self.run_('click(FMITracker.sellUI().skip)')
+        self.assertEqual(u.rows[1].price._text, '')                             # skipped: no price
+        self.assertEqual(u.rows[1].mark._text, self.L('markSkipped'))
+        self.assertEqual(u.rows[3].price._text, self.ev('ns.coins(10)'))
+
+    def test_scan_cannot_restart_a_running_queue(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
+        self.commodity(3001, 10, [(10, 100)], (0, 3, 10))
+        self.open_tab()
+        scan = self.ui().scan
+        self.assertTrue(scan._enabled)                                          # idle
+        self.run_('click(FMITracker.sellUI().scan)')
+        self.assertFalse(scan._enabled)                                         # scanning
+        self.run_('ah_answer_all()')
+        for setup, st in (('', 'ready'), ('_ah.needsConfirm = true; click(FMITracker.sellUI().post)', 'confirm'),
+                          ('click(FMITracker.sellUI().skip); _slots[0][2] = nil; click(FMITracker.sellUI().post)', 'gone')):
+            self.run_(setup)
+            self.assertEqual(self.state(), st)
+            self.assertFalse(scan._enabled, st)
+            sent = self.ev('#_ah.sent')
+            self.run_('FMITracker.sellUI().scan._h.OnClick(FMITracker.sellUI().scan)')   # even a stray click
+            self.assertEqual((self.state(), self.ev('#_ah.sent')), (st, sent))
+        self.run_('_t = _t + 61; click(FMITracker.sellUI().skip)')     # the last card's book is old: asked again
+        self.assertEqual(self.state(), 'refreshing')
+        self.assertFalse(scan._enabled)
+        self.run_('ah_answer_all(); click(FMITracker.sellUI().skip)')
+        self.assertEqual(self.state(), 'done')
+        self.assertTrue(scan._enabled)                                          # done: scan again
+        self.run_('click(FMITracker.sellUI().scan); run_timers()')
+        self.assertEqual(self.state(), 'stuck')
+        self.assertTrue(scan._enabled)
+
+    def test_format_1_data_says_update_the_app(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.run_('FMITrackerAppData.v = nil; FMITrackerAppData.faction = nil')
+        self.open_tab()
+        self.scan()
+        u = self.ui()
+        self.assertIsNone(self.ev('ns.Queue.Current().usual'))
+        note = '|cff9d9d9d' + self.L('oldFormat') + '|r'
+        self.assertTrue(u.data._text.endswith(note), u.data._text)
+        self.assertEqual(u.data._text, self.L('vendor') % self.ev('ns.coins(10)') + self.L('sep') + note)
+        self.run_('FMITrackerAppData.v = 1; _t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all()')
+        self.assertTrue(u.data._text.endswith(note))
+        self.run_('FMITrackerAppData.v = 2; FMITrackerAppData.faction = "Horde"; _t = _t + 61; '
+                  'click(FMITracker.sellUI().post); ah_answer_all()')
+        self.assertNotIn(self.L('oldFormat'), u.data._text)
 
     # ---------------------------------------------------------------- the rest of the screen
 

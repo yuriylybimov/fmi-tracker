@@ -48,6 +48,7 @@ L.confirm = "Confirm the post in the game's dialog, or skip it."
 L.gone = "These items are no longer in your bags: skip them."
 L.failed = "The auction house gave no prices for this item: skip it."
 L.noPrice = "No price to propose: type one."
+L.oldFormat = "No usual price yet: update the app."
 L.summary = "Done: %d posted, you get %s (deposits %s), %d skipped."
 
 -- the warnings of a card (Sell/Price.lua codes), the most important one shown, the rest behind "i"

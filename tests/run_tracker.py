@@ -99,6 +99,27 @@ end
 SlashCmdList = {}
 function fire(ev, ...) _scripts.OnEvent(nil, ev, ...) end
 function run_timers() local t = _timers; _timers = {}; for _, fn in ipairs(t) do fn() end end
+-- Minimal fake of the search side of C_AuctionHouse (Sell/Book.lua). Tests fill _ah.commodity[itemID] = {rows} and
+-- _ah.items[ah_key(itemKey)] = {rows}, then call ah_commodity_results(itemID) / ah_item_results(itemKey) to fire the event.
+Enum.AuctionHouseSortOrder = { Price = 0 }
+Enum.ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 }
+_ah = { sent = {}, ready = true, commodity = {}, items = {}, status = {} }
+function ah_key(k) return table.concat({ k.itemID or 0, k.itemLevel or 0, k.itemSuffix or 0, k.battlePetSpeciesID or 0 }, ":") end
+C_AuctionHouse = C_AuctionHouse or {}
+C_AuctionHouse.MakeItemKey = function(id, lvl, suffix, pet)
+  return { itemID = id, itemLevel = lvl or 0, itemSuffix = suffix or 0, battlePetSpeciesID = pet or 0 }
+end
+C_AuctionHouse.SendSearchQuery = function(key, sorts, separate) _ah.sent[#_ah.sent + 1] = { key = key, sorts = sorts, separate = separate } end
+C_AuctionHouse.IsThrottledMessageSystemReady = function() return _ah.ready end
+C_AuctionHouse.GetItemCommodityStatus = function(id) return _ah.status[id] or 1 end
+C_AuctionHouse.GetNumCommoditySearchResults = function(id) return #(_ah.commodity[id] or {}) end
+C_AuctionHouse.GetCommoditySearchResultInfo = function(id, i) return (_ah.commodity[id] or {})[i] end
+C_AuctionHouse.HasFullCommoditySearchResults = function(id) return false end
+C_AuctionHouse.GetNumItemSearchResults = function(key) return #(_ah.items[ah_key(key)] or {}) end
+C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return (_ah.items[ah_key(key)] or {})[i] end
+function ah_commodity_results(id) fire("COMMODITY_SEARCH_RESULTS_UPDATED", id) end
+function ah_item_results(key) fire("ITEM_SEARCH_RESULTS_UPDATED", key) end
+function ah_ready() _ah.ready = true; fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY") end
 function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 '''
 

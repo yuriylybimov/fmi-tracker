@@ -15,4 +15,5 @@ Scan.lua
 Disenchant.lua
 Tooltip.lua
 Sell/Price.lua
+Sell/Book.lua
 Slash.lua

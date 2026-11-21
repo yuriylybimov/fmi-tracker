@@ -10,7 +10,7 @@ except ImportError:                                  # lupa is optional (pip ins
     R = None
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ['Core.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Sell/Price.lua', 'Slash.lua']
+MODULES = ['Core.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Slash.lua']
 ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1'}
 
 

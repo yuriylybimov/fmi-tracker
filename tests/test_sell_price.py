@@ -112,6 +112,10 @@ class SellPrice(unittest.TestCase):
         self.assertNotIn('vendor', self.codes('price=500, qty=1, vendor=25, cut=0.05, deposit=0'))
         self.assertNotIn('vendor', self.codes('price=500, qty=1, cut=0.05, deposit=0'))
 
+    def test_the_vendor_warning_carries_the_vendor_total(self):
+        w = self.call('local ns = ... return ns.Sell.Warnings({price=21, qty=4, vendor=25, cut=0.05, deposit=0})[1]')
+        self.assertEqual((w.code, w.vendor, w.vendorTotal, w.net), ('vendor', 25, 100, 79))
+
     def test_below_min_uses_the_higher_of_vendor_and_70_percent_of_usual(self):
         self.assertIn('below_min', self.codes('price=690, qty=1, usual=1000, vendor=100, cut=0.05, deposit=0'))
         self.assertNotIn('below_min', self.codes('price=700, qty=1, usual=1000, vendor=100, cut=0.05, deposit=0'))

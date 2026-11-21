@@ -454,6 +454,21 @@ class SellQueue(unittest.TestCase):
         self.run_('ah_answer_all()')
         self.assertEqual(self.state(), 'ready')
 
+    def test_stuck_survives_closing_and_blocks_a_new_scan_while_not_ready(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.run_('ns.Queue.Start(); _ah.ready = false; run_timers()')
+        self.assertEqual(self.state(), 'stuck')
+        self.run_('fire("AUCTION_HOUSE_CLOSED")')                  # closing does not clear it: only a relog does
+        self.assertEqual(self.state(), 'stuck')
+        self.run_('ns.Queue.Start()')                              # the next visit, the game still not ready
+        self.assertEqual(self.state(), 'stuck')
+        self.assertEqual(self.ev('#_ah.sent'), 1)
+        self.run_('_ah.ready = true; ns.Queue.Start()')            # ready again (after a relog): scan as usual
+        self.assertEqual(self.state(), 'scanning')
+        self.assertEqual(self.ev('#_ah.sent'), 2)
+        self.run_('fire("AUCTION_HOUSE_CLOSED")')
+        self.assertEqual(self.state(), 'closed')                    # the flag was cleared
+
     def test_a_timeout_while_refreshing_is_stuck_too(self):
         self.commodity(2770, 600, 600, (0, 1, 20))
         self.commodity(2589, 50, 50, (0, 2, 10))

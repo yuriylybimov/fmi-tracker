@@ -1,6 +1,6 @@
 ## Interface: 16001, 120105
 ## Title: FMI Tracker
-## Notes: Records what only the game knows (auction mail invoices, vendor trades, repairs, flights, trainers) and shows in item tooltips the auction prices you see (live) and prices and demand from the Market Intelligence app. Never searches, buys or posts.
+## Notes: Records what only the game knows (auction mail invoices, vendor trades, repairs, flights, trainers), shows in item tooltips the auction prices you see (live) and prices and demand from the Market Intelligence app, and sells your Watch items from its FMI tab at the auction house, one click per post. Never buys.
 ## Author: Market Intelligence (personal)
 ## Version: 0.14.3
 ## Category: Auction & Economy

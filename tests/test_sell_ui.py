@@ -259,7 +259,9 @@ class SellUI(unittest.TestCase):
         self.assertGreater(len(texts), 40)
         left = []
         for t in texts:
-            s = re.sub('\x01.*?\x02', '', t, flags=re.S)
+            s, n = t, 1
+            while n:                                     # a marked text may hold another one (inner first)
+                s, n = re.subn('\x01[^\x01\x02]*\x02', '', s)
             s = re.sub(r'\|T.*?\|t', '', s)
             s = re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', s)
             for n in names:
@@ -397,6 +399,99 @@ class SellUI(unittest.TestCase):
                   'click(FMITracker.sellUI().post); ah_answer_all()')
         self.assertNotIn(self.L('oldFormat'), u.data._text)
 
+    def boxes(self):
+        u = self.ui()
+        return (u.qty._text, u.gold._text, u.silver._text, u.copper._text)
+
+    def card_boxes(self):
+        """What the boxes must show for the current card."""
+        p, q = self.ev('ns.Queue.Current().price'), self.ev('ns.Queue.Current().qty')
+        g, si = p // 10000, p // 100 % 100
+        return (str(q), str(g) if g else '', str(si) if g or si else '', str(p % 100))
+
+    def test_typed_price_does_not_carry_to_the_next_card(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 40))                   # the queue's order: 2770, 2589, 3001
+        self.commodity(2589, 500, [(500, 100)], (0, 2, 30))
+        self.commodity(3001, 400, [(400, 100)], (0, 3, 20))
+        self.open_tab()
+        self.scan()
+        self.run_('type_in(FMITracker.sellUI().silver, "9"); type_in(FMITracker.sellUI().qty, "7")')   # focus stays
+        self.assertEqual((self.ev('ns.Queue.Current().price'), self.ev('ns.Queue.Current().qty')), (900, 7))
+        self.run_('click(FMITracker.sellUI().skip)')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.boxes(), ('30', '', '5', '0'))
+        self.assertEqual(self.boxes(), self.card_boxes())
+        self.assertFalse(self.ev('FMITracker.sellUI().silver:HasFocus()'))
+        self.run_('type_in(FMITracker.sellUI().silver, "8"); type_in(FMITracker.sellUI().qty, "500")')
+        self.run_('click(FMITracker.sellUI().post)')                               # sends the clamped 30 at 8s
+        p = self.ev('_ah.posts[1]')
+        self.assertEqual((p.qty, p.unitPrice), (30, 800))
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 3001)
+        self.assertEqual(self.boxes(), ('20', '', '4', '0'))
+        self.assertEqual(self.boxes(), self.card_boxes())
+
+    def test_typing_while_refreshing_is_undone_when_ready(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        self.scan()
+        self.run_('_t = _t + 61; click(FMITracker.sellUI().post)')                 # an old book: asked again
+        self.assertEqual(self.state(), 'refreshing')
+        # a box the game still let the player type into: Set refuses it while refreshing
+        self.run_('local b = FMITracker.sellUI().silver; b._focus = true; b._text = "9"; '
+                  'b._h.OnTextChanged(b, true)')
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 600)
+        self.run_('ah_answer_all()')
+        self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.boxes(), self.card_boxes())
+        self.assertEqual(self.boxes(), ('20', '', '6', '0'))
+
+    def test_boxes_disabled_unless_ready(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
+        self.open_tab()
+        self.scan()
+        names = ('qty', 'gold', 'silver', 'copper')
+        enabled = lambda: [bool(self.ev('FMITracker.sellUI().%s._enabled' % n)) for n in names]
+        self.assertEqual(enabled(), [True] * 4)
+        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().post)')
+        self.assertEqual(self.state(), 'confirm')
+        self.assertEqual(enabled(), [False] * 4)
+        self.run_('_ah.needsConfirm = false; click(FMITracker.sellUI().skip); _t = _t + 61; '
+                  'click(FMITracker.sellUI().post)')
+        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(enabled(), [False] * 4)
+        self.run_('ah_answer_all()')
+        self.assertEqual(enabled(), [True] * 4)
+        self.run_('_slots[0][2] = nil; click(FMITracker.sellUI().post)')
+        self.assertEqual(self.state(), 'gone')
+        self.assertEqual(enabled(), [False] * 4)
+
+    def test_retail_hides_the_copper_box_and_gold_takes_7_digits(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        self.scan()
+        u = self.ui()
+        self.assertTrue(self.shown(u.copper))
+        self.assertEqual(u.gold._max, 7)
+        self.run_('WOW_PROJECT_ID = 1; _t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Current().edition'), 'retail')
+        self.assertFalse(self.shown(u.copper))
+        self.assertFalse(self.shown(u.coppericon))
+        self.run_('FMITracker.sellUI().copper._text = "55"; type_in(FMITracker.sellUI().silver, "7")')
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 700)               # the hidden copper box counts 0
+        self.assertTrue(u.post._enabled)
+
+    def test_a_negative_summary_says_you_lose(self):
+        # vendor-priced junk posted anyway: the deposit is more than the sale
+        self.commodity(2589, 1, [(1, 100)], (0, 1, 10))
+        self.open_tab()
+        self.scan()
+        self.run_('click(FMITracker.sellUI().post)')
+        s = self.ev('ns.Queue.Summary()')
+        self.assertLess(s.gold, 0)
+        self.assertEqual(self.ui().message._text, self.L('summary') % (
+            1, self.L('youLose') % self.ev('ns.coins(%d)' % -s.gold), self.ev('ns.coins(%d)' % s.deposit), 0))
+
     # ---------------------------------------------------------------- the rest of the screen
 
     def test_typing_qty_and_choosing_a_duration_go_to_the_queue(self):
@@ -445,7 +540,7 @@ class SellUI(unittest.TestCase):
         self.assertEqual(r2.price._text, self.ev('ns.coins(50)'))
         self.assertEqual(self.state(), 'done')
         s = self.ev('ns.Queue.Summary()')
-        self.assertEqual(u.message._text, self.L('summary') % (1, self.ev('ns.coins(%d)' % s.gold),
+        self.assertEqual(u.message._text, self.L('summary') % (1, self.L('youGet') % self.ev('ns.coins(%d)' % s.gold),
                                                               self.ev('ns.coins(%d)' % s.deposit), 0))
 
     def test_many_rows_scroll_with_the_wheel_and_follow_the_card(self):

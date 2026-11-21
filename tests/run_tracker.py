@@ -152,6 +152,7 @@ function M.ClearFocus(self)
   self._focus = false
   if had and self._h.OnEditFocusLost then self._h.OnEditFocusLost(self) end
 end
+function M.SetMaxLetters(self, n) self._max = n end
 function M.LockHighlight(self) self._locked = true end
 function M.UnlockHighlight(self) self._locked = false end
 function M.GetID(self) return self._id end

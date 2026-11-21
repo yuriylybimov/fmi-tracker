@@ -124,7 +124,7 @@ function S.Warnings(card)
   local net = S.Net(price, qty, card.cut, card.deposit)
   local floor = math.max(vendor or 0, usual and T.MIN_USUAL * usual or 0)
   if vendor and vendor > 0 and vendor * qty >= net then
-    add({ code = "vendor", vendor = vendor, net = net })
+    add({ code = "vendor", vendor = vendor, vendorTotal = vendor * qty, net = net })
   end
   local belowMin = usual and price < floor
   if belowMin then

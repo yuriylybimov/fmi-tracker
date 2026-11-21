@@ -8,7 +8,8 @@
 --   "confirm" (the game asked the player to confirm the post in its own dialog: the card waits for
 --   AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (after the last entry), "closed" (the auction house closed: a new
 --   Start is needed), "stuck" (a search timed out: the game's auction house stops answering until a relog, so every other
---   search is cancelled; Post, Skip and Open are refused, a new Start is allowed).
+--   search is cancelled; Post, Skip and Open are refused). Stuck lasts the session: closing the auction house keeps it,
+--   and a new Start sends nothing while IsThrottledMessageSystemReady() is false (a ready system clears it).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
 -- entry.summary = {price, warn = the first warning's code}: kept for every entry whose book came, for its row.
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
@@ -22,6 +23,7 @@ local S = ns.Sell
 local FRESH = 60                       -- seconds a book stays good when its card opens
 local entries, idx, state, progress, gen = {}, 0, "idle", { done = 0, total = 0 }, 0
 local card, faction
+local wasStuck = false                 -- a search timed out this session (until /reload or a relog)
 local listeners = {}
 
 local function num(x) if type(x) == "number" then return x end return nil end
@@ -240,7 +242,7 @@ local function close()
   if state == "idle" or state == "closed" then return end
   gen = gen + 1                        -- callbacks of this queue are ignored from now on
   card = nil
-  setState("closed")
+  setState(wasStuck and "stuck" or "closed")
   ns.Book.Cancel("closed")
 end
 
@@ -248,6 +250,7 @@ end
 -- player logs out (measured in the game, 22 Nov): stop at the first timeout and send nothing more.
 local function stuck()
   gen = gen + 1                        -- the cancelled requests below are ignored
+  wasStuck = true
   card = nil
   setState("stuck")
   ns.Book.Cancel("stuck")
@@ -268,6 +271,14 @@ onBook = function(my, e, book, err)
 end
 
 function Q.Start()
+  if wasStuck then
+    local AH = C_AuctionHouse
+    if not (AH and AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()) then
+      card = nil
+      return setState("stuck")
+    end
+    wasStuck = false
+  end
   local waiting = state == "scanning" or state == "refreshing"
   gen = gen + 1
   if waiting then ns.Book.Cancel("restart") end

@@ -20,6 +20,9 @@ local SCANNABLE = { idle = true, done = true, closed = true, stuck = true }   --
 local GREY = "|cff9d9d9d"
 local ui                                  -- the widgets, made once when the auction house first opens
 local offset, lastCur = 0, nil            -- the list's scroll position, and the entry the list last followed
+local shownEntry, shownState              -- the card the boxes were last filled from, and its state then
+local drawing = false                     -- a redraw is running (ClearFocus inside it asks for another)
+local BOXES = { "qty", "gold", "silver", "copper" }
 
 BINDING_HEADER_FMITRACKER = L.bindHeader
 BINDING_NAME_FMITRACKER_POST = L.bindPost
@@ -48,7 +51,7 @@ end
 local function warnText(w, c)
   local t, code = L.warn[w.code], w.code
   if not t then return "" end
-  if code == "vendor" then return t:format(coins((w.vendor or 0) * (c.qty or 1)), coins(w.net or 0)) end
+  if code == "vendor" then return t:format(coins(w.vendorTotal or 0), coins(w.net or 0)) end
   if code == "below_min" then return t:format(coins(w.floor)) end
   if code == "cheap" then return t:format(w.pct or 0, coins(w.usual)) end
   if code == "bait" then return t:format(coins(w.price), coins(w.next)) end
@@ -143,8 +146,23 @@ local function drawCard(c, state)
     ui.levels:SetText(L.auctionNow .. "  " .. table.concat(t, "   "))
   end
 
-  if not ui.qty:HasFocus() then ui.qty:SetText(tostring(c.qty or "")) end
-  if not anyFocus() then
+  -- The boxes always show what Post sends: on another card, outside "ready" and on the way back to it, what was typed
+  -- is dropped and the card's numbers are shown again; the player types only while the card is ready.
+  local ready = state == "ready"
+  local reset = c.entry ~= shownEntry or not ready or shownState ~= "ready"
+  shownEntry, shownState = c.entry, state
+  for _, k in ipairs(BOXES) do
+    local b = ui[k]
+    if reset and b:HasFocus() then b:ClearFocus() end
+    b:SetEnabled(ready)
+  end
+  local retail = c.edition == "retail"               -- whole silver only: no copper box
+  ui.copper:SetShown(not retail)
+  ui.coppericon:SetShown(not retail)
+  ui.forHours:ClearAllPoints()
+  ui.forHours:SetPoint("LEFT", retail and ui.silvericon or ui.coppericon, "RIGHT", 10, 0)
+  if reset or not ui.qty:HasFocus() then ui.qty:SetText(tostring(c.qty or "")) end
+  if reset or not anyFocus() then
     local p = c.price
     if p then
       local g, s = math.floor(p / 10000), math.floor(p / 100) % 100
@@ -194,8 +212,7 @@ local function drawCard(c, state)
   ui.skip:SetEnabled(SKIPPABLE[state] == true)
 end
 
-local function redraw()
-  if not (ui and ui.frame:IsVisible()) then return end
+local function draw()
   local state, progress = Q.State()
   local d, c = ns.appData(), Q.Current()
   local entries = (state == "idle" or state == "closed") and Q.Build() or Q.Entries()
@@ -207,7 +224,8 @@ local function redraw()
   elseif #entries == 0 then msg = L.noneInBags
   elseif state == "done" then
     local s = Q.Summary()
-    msg = L.summary:format(s.posted, coins(s.gold), coins(s.deposit), s.skipped)
+    local got = s.gold >= 0 and L.youGet:format(coins(s.gold)) or L.youLose:format(coins(-s.gold))
+    msg = L.summary:format(s.posted, got, coins(s.deposit), s.skipped)
   end
 
   ui.bags:SetShown(not noApp)
@@ -230,12 +248,28 @@ local function redraw()
   if msg then ui.message:SetText(msg) end
 
   ui.card:SetShown(c ~= nil and not noApp)
-  if c and not noApp then drawCard(c, state) end
+  if c and not noApp then drawCard(c, state) else shownEntry, shownState = nil, nil end
+end
+
+local function redraw()
+  if drawing or not (ui and ui.frame:IsVisible()) then return end
+  drawing = true
+  local ok, err = pcall(draw)
+  drawing = false
+  if not ok then error(err, 0) end
+end
+
+-- a click on Post or Skip first ends any typing, so the card's own numbers are what gets posted
+local function endTyping()
+  for _, k in ipairs(BOXES) do
+    if ui[k]:HasFocus() then ui[k]:ClearFocus() end
+  end
 end
 
 -- what the three money boxes say, in copper; all empty: no price
 local function readPrice()
-  local g, s, c = ui.gold:GetText() or "", ui.silver:GetText() or "", ui.copper:GetText() or ""
+  local g, s = ui.gold:GetText() or "", ui.silver:GetText() or ""
+  local c = ui.copper:IsShown() and (ui.copper:GetText() or "") or ""
   if g == "" and s == "" and c == "" then return nil end
   return (tonumber(g) or 0) * 10000 + (tonumber(s) or 0) * 100 + (tonumber(c) or 0)
 end
@@ -358,16 +392,19 @@ local function build(frame)
   at:SetPoint("LEFT", u.qty, "RIGHT", 8, 0)
   at:SetText(L.at)
   local function onPrice() Q.Set("price", readPrice()) end
-  u.gold = box(card, 50, 6, onPrice)
+  u.gold = box(card, 56, 7, onPrice)
   u.gold:SetPoint("LEFT", at, "RIGHT", 10, 0)
   local gi = coinIcon(card, "Interface\\MoneyFrame\\UI-GoldIcon", u.gold)
   u.silver = box(card, 26, 2, onPrice)
   u.silver:SetPoint("LEFT", gi, "RIGHT", 8, 0)
   local si = coinIcon(card, "Interface\\MoneyFrame\\UI-SilverIcon", u.silver)
+  u.silvericon = si
   u.copper = box(card, 26, 2, onPrice)
   u.copper:SetPoint("LEFT", si, "RIGHT", 8, 0)
   local ci = coinIcon(card, "Interface\\MoneyFrame\\UI-CopperIcon", u.copper)
+  u.coppericon = ci
   local forHours = text(card)
+  u.forHours = forHours
   forHours:SetPoint("LEFT", ci, "RIGHT", 10, 0)
   forHours:SetText(L.forHours)
   local prev = forHours
@@ -405,11 +442,11 @@ local function build(frame)
   u.skip = button(card, 90, 24)
   u.skip:SetPoint("BOTTOMRIGHT", -8, 8)
   u.skip:SetText(L.skip)
-  u.skip:SetScript("OnClick", function() ns.safe(Q.Skip) end)
+  u.skip:SetScript("OnClick", function() ns.safe(endTyping); ns.safe(Q.Skip) end)
   u.post = button(card, 120, 24)
   u.post:SetPoint("RIGHT", u.skip, "LEFT", -8, 0)
   u.post:SetText(L.post)
-  u.post:SetScript("OnClick", function() ns.safe(Q.Post, false) end)       -- a click may post on any warning
+  u.post:SetScript("OnClick", function() ns.safe(endTyping); ns.safe(Q.Post, false) end)       -- a click may post on any warning
   return u
 end
 

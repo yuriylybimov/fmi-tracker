@@ -8,8 +8,10 @@
 --          % of the usual, "!" (a tooltip with every warning), what you get or the row's state, [Post] [Skip];
 --          a click on the price or the quantity edits it in place (Enter or leaving the box applies, Esc cancels);
 --          posted and skipped rows are dimmed; the mouse wheel scrolls
---   lots:  the auction's lots of the hovered row (else the card's, else the first open row): Price, Available,
---          % usual, yours; a click on a level sets that row's price beside it
+--   the key's row (the first open row, top-down: what the Post / Skip keys act on) is always marked; the row under
+--          the mouse has a lighter highlight that goes when the mouse leaves
+--   lots:  the auction's lots of the row under the mouse, else of the key's row: Price, Available, % usual, yours;
+--          a click on a level sets that row's price beside it
 --   one sentence instead of the list when there is nothing to do (no app data, empty Watch, none in the bags, the
 --   auction house not answering); one summary line under the list when every row is done
 -- The tab does not scan by itself: the Scan button starts the queue. Post on a row: Open(i) and Post in the same click.
@@ -27,8 +29,9 @@ local SCANNABLE = { idle = true, done = true, closed = true, stuck = true }   --
 local ROW_STATE = { gone = true, error = true, confirm = true, refreshing = true }   -- the card's states a row shows
 local ui                                  -- the widgets, made once when the auction house first opens
 local offset, lastCur = 0, nil            -- the list's scroll position, and the entry the list last followed
-local hovered                             -- the entry whose row the mouse was last on (its lots are shown)
-local edit                                -- the edit in place: {entry, kind = "price" | "qty"} or nil
+local hovered                             -- the entry whose row the mouse is on (its lots are shown)
+local waiting = false                     -- a key was pressed while the game's confirmation dialog is pending
+local edit                                -- the edit in place: {entry, kind = "price" | "qty", snap} or nil
 local cancelling = false                  -- the boxes lose focus because the edit is dropped: nothing is applied
 local drawing = false                     -- a redraw is running (ClearFocus inside it asks for another)
 local PRICE_BOXES, ALL_BOXES = { "gold", "silver", "copper" }, { "qty", "gold", "silver", "copper" }
@@ -136,7 +139,8 @@ local function readPrice()
 end
 
 local function applyEdit()
-  if not edit then return end
+  local c = Q.Current()
+  if not (edit and c and c.entry == edit.entry) then return end      -- only ever on the card it was opened for
   if edit.kind == "qty" then Q.Set("qty", ui.edit.qty:GetText()) else Q.Set("price", readPrice()) end
 end
 
@@ -187,22 +191,21 @@ end
 
 -- ---------------------------------------------------------------- drawing
 
--- The entry whose lots are shown: the hovered row while it is open, else the card's, else the first open row.
-local function selected(entries, c)
+-- The entry whose lots are shown: the hovered row while it is open, else the key's row.
+local function selected(entries, target)
   if hovered and not hovered.result and indexOf(entries, hovered) then return hovered end
-  if c and indexOf(entries, c.entry) then return c.entry end
-  local i = Q.Next()
-  return i and entries[i] or nil
+  return target
 end
 
-local function drawRow(row, e, c, state, scanned, sel)
+local function drawRow(row, e, c, state, scanned, target)
   local isCur = c ~= nil and e == c.entry
   local r, sm = e.result, e.summary
   row.icon:SetTexture(iconOf(e.itemId))
   row.name:SetText(e.name)
   row.name:SetTextColor(qualityColour(e))
   row:SetAlpha(r and 0.5 or 1)
-  row.sel:SetShown(e == sel)
+  row.sel:SetShown(e == target)                       -- the key's row
+  row.hov:SetShown(e == hovered and not r)            -- the mouse's row
 
   local qty, price, live = e.qty, nil, false
   if r and r.state == "posted" then qty, price, live = r.qty or qty, r.price, true
@@ -236,7 +239,8 @@ local function drawRow(row, e, c, state, scanned, sel)
   if not r then
     local touch = scanned and c ~= nil and (isCur or state ~= "confirm")
     local valid = S.ValidPrice(isCur and c.price or (sm and sm.price), isCur and c.edition or Q.Edition())
-    row.post:SetText(blocking(ws) and L.postAnyway or L.post)
+    row.shownPrice, row.shownBlock = isCur and c.price or (sm and sm.price), blocking(ws)   -- what the click means
+    row.post:SetText(row.shownBlock and L.postAnyway or L.post)
     tint(row.post, #ws > 0)
     row.post:SetEnabled(touch and valid and e.book ~= nil and ((not isCur) or state == "ready"))
     row.skip:SetEnabled(touch and ((not isCur) or SKIPPABLE[state] == true))
@@ -282,7 +286,9 @@ local function drawRows(entries, c, state, scanned)
   end
   lastCur = cur
   offset = math.max(0, math.min(offset, #entries - ROWS))
-  local sel = scanned and selected(entries, c) or nil
+  local n = scanned and Q.Next()
+  local target = n and entries[n] or nil
+  local sel = scanned and selected(entries, target) or nil
   local seen = false
   for i = 1, ROWS do
     local row, e = ui.rows[i], entries[offset + i]
@@ -290,7 +296,7 @@ local function drawRows(entries, c, state, scanned)
     row.entry = e
     if e then
       if edit and edit.entry == e then seen = true end
-      drawRow(row, e, c, state, scanned, sel)
+      drawRow(row, e, c, state, scanned, target)
     end
   end
   if edit and not seen then dropEdit() end
@@ -330,9 +336,11 @@ local function draw()
   ui.save:SetShown(n > 0 or stale)
   ui.save:SetText(n > 0 and L.saveN:format(n) or L.loadPrices)
 
+  if state ~= "confirm" then waiting = false end
   local note
   local v = tonumber(d.v)
-  if not noApp then
+  if waiting then note = L.waitConfirm
+  elseif not noApp then
     if entries[1] and entries[1].app and entries[1].app.otherHouse then note = L.otherHouse
     elseif not v or v < 2 then note = L.oldFormat end             -- the app writes no usual price yet
   end
@@ -378,10 +386,22 @@ end
 local function rowIndex(row) return row.entry and indexOf(Q.Entries(), row.entry) end
 
 -- Post and Skip on a row, in the click itself (the game's Post needs the click)
+-- A row that was not the card is made the card first; when its fresh numbers are not what the row showed (another
+-- price, or "Post" became "Post anyway"), nothing is posted: the row shows them and the next click posts.
 local function rowPost(row)
   endTyping()
   local i = rowIndex(row)
-  if i and focus(i) then Q.Post(false) end            -- a click may post on any warning
+  if not i then return end
+  local c = Q.Current()
+  local was = c and c.entry == row.entry
+  local price, block = row.shownPrice, row.shownBlock
+  if not focus(i) then return end
+  c = Q.Current()
+  if not was and (Q.State()) == "ready" and (c.price ~= price or blocking(c.warnings) ~= block) then
+    redraw()
+    return
+  end
+  Q.Post(false)                                       -- a click may post on any warning
 end
 
 local function rowSkip(row)
@@ -394,7 +414,7 @@ local function beginEdit(row, kind)
   endTyping()
   local i = rowIndex(row)
   if not (i and focus(i)) or (Q.State()) ~= "ready" then return end
-  edit = { entry = Q.Current().entry, kind = kind }
+  edit = { entry = Q.Current().entry, kind = kind, snap = Q.Snapshot() }
   redraw()
   local first = kind == "qty" and ui.edit.qty or ui.edit.gold
   first:SetFocus()
@@ -435,7 +455,14 @@ local function box(parent, w, letters)
   e:SetScript("OnEnterPressed", function()
     ns.safe(function() applyEdit(); dropEdit(); redraw() end)
   end)
-  e:SetScript("OnEscapePressed", function() ns.safe(function() dropEdit(); redraw() end) end)
+  -- Esc undoes the whole edit, also what moving between the boxes already applied
+  e:SetScript("OnEscapePressed", function()
+    ns.safe(function()
+      local snap = edit and edit.snap
+      dropEdit()
+      if not (snap and Q.Restore(snap)) then redraw() end
+    end)
+  end)
   e:SetScript("OnEditFocusLost", function()
     if cancelling then return end
     ns.safe(applyEdit)
@@ -455,10 +482,17 @@ local function coinIcon(parent, file, after)
   return t
 end
 
--- the row's entry becomes the one whose lots are shown
+-- the row's entry becomes the one whose lots are shown, while the mouse is on it
 local function hover(row)
   if row.entry and hovered ~= row.entry then
     hovered = row.entry
+    ns.safe(redraw)
+  end
+end
+
+local function unhover(row)
+  if hovered and hovered == row.entry then
+    hovered = nil
     ns.safe(redraw)
   end
 end
@@ -470,11 +504,17 @@ local function buildRow(list, i)
   r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ROW_H)
   r:EnableMouse(true)
   r:SetScript("OnEnter", hover)
-  r.sel = r:CreateTexture(nil, "BACKGROUND")
+  r:SetScript("OnLeave", unhover)
+  r.sel = r:CreateTexture(nil, "BACKGROUND")           -- the key's row
   r.sel:SetAllPoints()
   r.sel:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
   r.sel:SetBlendMode("ADD")
-  r.sel:SetAlpha(0.35)
+  r.sel:SetAlpha(0.5)
+  r.hov = r:CreateTexture(nil, "BACKGROUND")           -- the mouse's row, lighter
+  r.hov:SetAllPoints()
+  r.hov:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+  r.hov:SetBlendMode("ADD")
+  r.hov:SetAlpha(0.2)
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(20, 20)
   r.icon:SetPoint("LEFT", 4, 0)
@@ -490,6 +530,7 @@ local function buildRow(list, i)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     b:SetScript("OnClick", function() ns.safe(beginEdit, r, kind) end)
     b:SetScript("OnEnter", function() hover(r) end)
+    b:SetScript("OnLeave", function() unhover(r) end)
     local fs = text(b, "GameFontHighlight", "RIGHT")
     fs:SetPoint("RIGHT", -2, 0)
     return b, fs
@@ -514,7 +555,10 @@ local function buildRow(list, i)
       GameTooltip:Show()
     end)
   end)
-  r.warn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  r.warn:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+    unhover(r)
+  end)
   r.get = text(r, "GameFontHighlightSmall")
   r.get:SetPoint("LEFT", 476, 0)
   r.get:SetWidth(124)
@@ -525,11 +569,13 @@ local function buildRow(list, i)
   r.skip:SetText(L.skip)
   r.skip:SetScript("OnClick", function() ns.safe(rowSkip, r) end)
   r.skip:HookScript("OnEnter", function() hover(r) end)
+  r.skip:HookScript("OnLeave", function() unhover(r) end)
   r.post = button(r, 88, 22)
   r.post:SetPoint("RIGHT", r.skip, "LEFT", -4, 0)
   r.post:SetText(L.post)
   r.post:SetScript("OnClick", function() ns.safe(rowPost, r) end)
   r.post:HookScript("OnEnter", function() hover(r) end)
+  r.post:HookScript("OnLeave", function() unhover(r) end)
   return r
 end
 
@@ -638,15 +684,23 @@ ns.On("BAG_UPDATE_DELAYED", function() ns.safe(redraw) end)
 Q.onChange(function() redraw() end)                        -- Queue calls its listeners through ns.safe
 ns.Save.onChange(redraw)                                   -- one more unsaved entry: "Save (N)"
 
--- key bindings: only while the tab is open; the first open row, top-down
-local function keyRow(fn)
+-- key bindings: only while the tab is open; the first open row, top-down (the marked one). While the game's dialog
+-- waits, a key that cannot act says so (Skip on the row that waits still skips it).
+local function keyRow(fn, isPost)
   if not (ui and ui.frame:IsVisible()) then return end
   ns.safe(function()
     endTyping()
     local i = Q.Next()
-    if i and focus(i) then fn() end
+    if not i then return end
+    local ok = focus(i)
+    if (Q.State()) == "confirm" and (isPost or not ok) then
+      waiting = true
+      redraw()
+      return
+    end
+    if ok then fn() end
   end)
 end
-function FMITracker.sellPost() keyRow(function() Q.Post(true) end) end
-function FMITracker.sellSkip() keyRow(Q.Skip) end
+function FMITracker.sellPost() keyRow(function() Q.Post(true) end, true) end
+function FMITracker.sellSkip() keyRow(Q.Skip, false) end
 FMITracker.sellUI = function() return ui end

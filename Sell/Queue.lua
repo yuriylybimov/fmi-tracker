@@ -12,12 +12,12 @@
 --   and a new Start sends nothing while IsThrottledMessageSystemReady() is false (a ready system clears it).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
 -- entry.app = {usual, market, perDay, otherHouse} from the app (Build), for the row before the scan.
--- entry.summary = {price, qty, net, usual, warn = the first warning's code, warnings}: kept for every entry whose book
---   came, for its row.
+-- entry.summary = {price, qty, net, usual, warnings}: kept for every entry whose book came, for its row.
 -- After a post or a skip the first entry without a result (Next(), top-down) becomes the card; none left: "done".
 -- The duration is the shortest that sells, unless /fmit duration set a fixed one this edition has (DB.opt.duration).
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Next(), Summary(), Entries(), Edition(),
--- onChange(fn).
+-- Snapshot() / Restore(snap) (the screen's Esc undoes an edit in place), onChange(fn). The screen no longer sets a
+-- duration; Set("duration") is kept for the API and the tests (the duration setting is DB.opt.duration).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
 local _, ns = ...
@@ -189,8 +189,7 @@ local function recompute(c)
   c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
   c.warnings = S.Warnings(c)
   -- what the entry's row shows: the price and the most important warning
-  c.entry.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings,
-                      warn = c.warnings[1] and c.warnings[1].code or nil }
+  c.entry.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings }
 end
 
 local function makeCard(e)
@@ -331,6 +330,27 @@ function Q.Set(field, value)
   else
     return false
   end
+  recompute(card)
+  notify()
+  return true
+end
+
+-- What the card is now (price, quantity and the entry's edits), for Restore.
+function Q.Snapshot()
+  if not card then return nil end
+  local e, copy = card.entry, nil
+  if e.edits then
+    copy = {}
+    for k, v in pairs(e.edits) do copy[k] = v end
+  end
+  return { entry = e, price = card.price, qty = card.qty, edits = copy }
+end
+
+-- Back to a snapshot of the same card while it is ready; false otherwise.
+function Q.Restore(snap)
+  if type(snap) ~= "table" or state ~= "ready" or not card or card.entry ~= snap.entry then return false end
+  card.price, card.qty = snap.price, snap.qty
+  snap.entry.edits = snap.edits
   recompute(card)
   notify()
   return true

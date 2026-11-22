@@ -546,7 +546,8 @@ class SellQueue(unittest.TestCase):
         self.scan()
         sm = self.ev('ns.Queue.Entries()[1].summary')
         c = self.ev('ns.Queue.Current()')
-        self.assertEqual((sm.price, sm.qty, sm.net, sm.usual, sm.warn), (300, 20, c.net, 600, 'below_min'))
+        self.assertEqual((sm.price, sm.qty, sm.net, sm.usual), (300, 20, c.net, 600))
+        self.assertIsNone(sm.warn)                                             # the row reads warnings
         self.assertEqual(sm.warnings[1].code, 'below_min')
         self.assertEqual(self.ev('#ns.Queue.Entries()[1].summary.warnings'), self.ev('#ns.Queue.Current().warnings'))
         self.assertEqual(self.ev('ns.Queue.Edition()'), 'forever')
@@ -562,6 +563,23 @@ class SellQueue(unittest.TestCase):
         self.run_('FMITrackerDB.opt.duration = 2; _t = _t + 61; ns.Queue.Post(false); ah_answer_all()')
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
         self.assertEqual(self.ev('_ah.posts[1].duration'), 1)                  # the 2 h index
+
+
+    def test_snapshot_and_restore_undo_edits(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.scan()
+        self.run_('__snap = ns.Queue.Snapshot()')
+        self.run_('ns.Queue.Set("price", 500); ns.Queue.Set("qty", 7)')
+        self.assertEqual(self.ev('ns.Queue.Restore(nil)'), False)   # no snapshot
+        self.assertEqual(self.ev('ns.Queue.Restore(__snap)'), True)
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.price, c.qty), (600, 20))
+        self.assertIsNone(self.ev('ns.Queue.Current().entry.edits'))           # as before the edit
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].summary.price'), 600)
+        self.run_('ns.Queue.Open(2)')
+        self.assertEqual(self.ev('ns.Queue.Restore(__snap)'), False)            # another card: refused
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 50)
 
 
 if __name__ == '__main__':

@@ -33,6 +33,7 @@ L.colAvail = "Available"
 L.colPct = "% usual"
 L.yours = "yours"
 L.noLots = "No lots on the auction house now."
+L.waitConfirm = "Waiting for the game's confirmation."
 
 -- one sentence each
 L.noData = "No Market Intelligence data: start the app, then /reload."

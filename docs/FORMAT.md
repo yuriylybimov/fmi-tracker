@@ -15,6 +15,11 @@ FMITrackerDB = {
   opt = { save = "button" | "popup" | "off", tooltip = true },   -- 0.7.0 / 0.5.0: how saving is offered; the tooltip lines
   live = { [itemId] = { copper, quantity, ts } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
   de = { "ts|itemId|quality|itemLevel|classID|salvager|materials|character", ... },   -- 0.13.0: your disenchants, oldest first, 5000 at most
+  scan = { at = ts, char = "<character>", faction = "Horde" | "Alliance" | "Neutral",
+           items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
+           gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
+           gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
+  never = { [itemId | "v<itemId>:<suffix>:<itemLevel>"] = true },   -- the FMI tab's "Never sell this" (a variant by its key)
 }
 ```
 

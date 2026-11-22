@@ -566,6 +566,34 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.lua.eval('FMITrackerDB.scan.faction'), 'Horde')   # 0.11.3: the side, for the app's price check
         self.assertTrue(self.lua.eval('FMITrackerDB.scan.char'))
 
+    def test_gear_in_the_bags_is_read_by_variant_in_the_full_scan(self):
+        # 8c: links only for the lots of weapon / armour ids that are in the bags (not bound), priced per variant name
+        self.lua.execute(self.REPL)
+        bear = '|cff1eff00|Hitem:15000::::::1001:::::|h[Mail Vest of the Bear]|h|r'
+        eagle = '|cff1eff00|Hitem:15000::::::1002:::::|h[Mail Vest of the Eagle]|h|r'
+        self.lua.execute('_t = 3000000; _repl = {{2770, 20, 2400}, {15000, 1, 9000, %r}, {15000, 1, 8000, %r}, '
+                         '{15000, 1, 5000, %r}, {15001, 1, 7000, "|Hitem:15001:::::::::::|h[Plate Helm]|h"}, '
+                         '{15002, 1, 6000, "|Hitem:15002:::::::::::|h[Bound Boots]|h"}}' % (bear, bear, eagle))
+        self.lua.execute('C_Item.GetItemInfoInstant = function(x) if x == 15000 or x == 15001 or x == 15002 then '
+                         'return x, "Armor", "Mail", "", 0, 4, 3 end return x end')
+        self.lua.execute('_linked = {}; local g = C_AuctionHouse.GetReplicateItemLink; '
+                         'C_AuctionHouse.GetReplicateItemLink = function(i) _linked[#_linked + 1] = i; return g(i) end')
+        self.lua.execute('_slots[1] = { { id = 15000, link = %r }, { id = 15002, bound = true }, { id = 2770, n = 5 } }' % eagle)
+        self.replicate()
+        self.assertEqual(sorted(self.lua.eval('_linked').values()), [1, 2, 3])          # only the bag piece's lots
+        self.assertEqual(self.scan(2770), (120, 20, 3000000))                          # plain items as before
+        self.assertIsNone(self.scan(15000))                                            # gear is not a plain price
+        g = self.lua.eval('FMITrackerDB.scan.gear[15000]')
+        self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2))     # lowest, units, lots
+        self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1))
+        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gear[15001]'))              # not in the bags: skipped
+        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gear[15002]'))              # bound: cannot be sold
+        self.assertTrue(self.lua.eval('FMITrackerDB.scan.gearIds[15000]'))             # looked for, even with no lots
+        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gearIds[15001]'))
+        said = self.lua.eval('_said[#_said]')
+        self.assertIn('Read 1 lots of 1 items', said)
+        self.assertIn('3 lots of gear in your bags by variant', said)
+
     def test_a_big_scan_is_spread_over_frames_and_waits_out_combat(self):
         self.lua.execute(self.REPL)
         self.lua.execute('_t = 3000000; for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end')

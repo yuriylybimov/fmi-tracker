@@ -69,6 +69,10 @@ end
 -- few bait lots cannot fake it). Kept in FMITrackerDB.scan (the latest scan only), so it also survives a /reload; the
 -- app's data wins whenever it is newer. Nothing is ever bought or posted.
 local SCAN, scanAt, scanGen = {}, nil, 0
+-- 8c: gear in the bags, per variant: GEAR[itemId][name] = {lowest per unit, units, lots}; GEAR_IDS[itemId] = true for
+-- every id that was looked for (no entry in GEAR then means no lots of it). The name is the one in the lot's link, the
+-- app's variant name ("Mail Vest of the Bear").
+local GEAR, GEAR_IDS = {}, {}
 local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "waiting", "reading"; Save.lua asks ns.Scan.reading()
 -- 0.11.2: FMI Tracker scans on its own, whatever else is installed. When the auction house opens it asks for the full
 -- scan (at most every 15 min, the game's limit) and waits for the answer. The game sends REPLICATE_ITEM_LIST_UPDATE once
@@ -76,6 +80,8 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- started over on every one of them and stalled the game). The list is shared: if another addon asked first, its
 -- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
 -- need an item link each), paused in combat. /fmit scan off switches it off.
+-- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
+-- one GetReplicateItemLink each and are kept per variant name in FMITrackerDB.scan.gear, for the FMI tab's prices.
 local SCAN_BATCH = 1000
 local REAL_SHARE = 0.15
 local WAIT_TIMEOUT = 60
@@ -95,6 +101,16 @@ local function gearItem(itemId)
   return c == 2 or c == 4
 end
 local function busy() return InCombatLockdown and InCombatLockdown() end
+-- the weapon and armour ids in the bags that could be sold (not bound, not grey): only their lots get a link
+local function bagGear()
+  local out = {}
+  if not (ns.Holdings and ns.Holdings.bagSlots) then return out end
+  ns.Holdings.bagSlots(function(_, _, info)
+    local id = info.itemID
+    if id and not info.isBound and info.quality ~= 0 and gearItem(id) then out[id] = true end
+  end)
+  return out
+end
 -- per item: lowest unit price, units listed, real price (the price at 15% of the listed units, cheapest first)
 local function summarise(prices, counts)
   local order = {}
@@ -120,6 +136,9 @@ local function ReadReplicate()
   local started = GetTime and GetTime() or 0
   local clock = debugprofilestop                                      -- ms; nil outside the game (tests): fixed batches
   local ids, unit, cnt, nl, missing = {}, {}, {}, 0, 0                -- flat: one entry per lot
+  -- 8c: weapon / armour lots of the ids in the bags only, one link each (0.11.0 stalled asking a link for every lot)
+  local wanted, gid, gname, gunit, gcnt, gl = bagGear(), {}, {}, {}, {}, 0
+  local linkOf = AH.GetReplicateItemLink
   -- 0.11.8: the game drops the list when the window closes, so the read needs the window open: say it when it starts
   -- (like AuctionDB's "full scan started") and again when it is done
   if not (DB and DB.opt and DB.opt.scanmsg == false) then
@@ -146,9 +165,18 @@ local function ReadReplicate()
       local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemId = AH.GetReplicateItemInfo(idx)
       if not itemId then
         missing = missing + 1
-      elseif buyout and buyout > 0 and count and count > 0 and not gearItem(itemId) then
-        nl = nl + 1
-        ids[nl], unit[nl], cnt[nl] = itemId, buyout / count, count
+      elseif buyout and buyout > 0 and count and count > 0 then
+        if not gearItem(itemId) then
+          nl = nl + 1
+          ids[nl], unit[nl], cnt[nl] = itemId, buyout / count, count
+        elseif wanted[itemId] and linkOf then
+          local link = linkOf(idx)
+          local name = type(link) == "string" and link:match("|h%[(.-)%]|h")
+          if name then
+            gl = gl + 1
+            gid[gl], gname[gl], gunit[gl], gcnt[gl] = itemId, name, buyout / count, count
+          end
+        end
       end
       idx = idx + 1
       if stop and idx % 200 == 0 and clock() > stop then break end
@@ -170,16 +198,26 @@ local function ReadReplicate()
       local low, units, real = summarise(p, byC[id])
       SCAN[id] = { low, units, t, real }
     end
+    GEAR, GEAR_IDS = {}, wanted
+    for k = 1, gl do
+      local byName = GEAR[gid[k]] or {}
+      GEAR[gid[k]] = byName
+      local v = byName[gname[k]]
+      if not v then v = { math.floor(gunit[k] + 0.5), 0, 0 }; byName[gname[k]] = v end
+      v[1] = math.min(v[1], math.floor(gunit[k] + 0.5))
+      v[2], v[3] = v[2] + gcnt[k], v[3] + 1
+    end
     scanAt, scanState = t, nil
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
-    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse } end
+    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, gear = GEAR, gearIds = GEAR_IDS } end
     -- 0.11.4: one line when it is done, like AuctionDB's (the owner likes to know the auction house can be closed)
     if not (DB and DB.opt and DB.opt.scanmsg == false) then
       local items = 0
       for _ in pairs(SCAN) do items = items + 1 end
       local secs = (GetTime and GetTime() or started) - started
-      print(string.format("|cff66ccffFMI Tracker|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app). The app gets it at the next save.",
-        nl, items, secs))
+      local gear = gl > 0 and string.format("; %d lots of gear in your bags by variant", gl) or ""
+      print(string.format("|cff66ccffFMI Tracker|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app%s). The app gets it at the next save.",
+        nl, items, secs, gear))
     end
   end
   step()
@@ -210,7 +248,11 @@ local function AskScan()
   AH.ReplicateItems()
 end
 local function LoadScan()
-  if DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" then SCAN, scanAt = DB.scan.items, DB.scan.at end
+  if DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" then
+    SCAN, scanAt = DB.scan.items, DB.scan.at
+    GEAR = type(DB.scan.gear) == "table" and DB.scan.gear or {}
+    GEAR_IDS = type(DB.scan.gearIds) == "table" and DB.scan.gearIds or {}
+  end
 end
 FMITracker.live = function(itemId) return DB and DB.live and DB.live[itemId] end
 FMITracker.scan = function(itemId) return SCAN[itemId] end
@@ -226,6 +268,9 @@ ns.Scan = {
   houseClosed = function() if scanState == "waiting" then scanState = nil end end,
   stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /fmit scan off: stops a read that is running
   item = function(itemId) return SCAN[itemId] end,
+  gear = function(itemId) return GEAR[itemId] end,                   -- {[variant name] = {lowest, units, lots}} | nil
+  gearLooked = function(itemId) return GEAR_IDS[itemId] == true end, -- the last scan looked for this gear id
+  isGear = gearItem,
   at = function() return scanAt end,
   ahdbLoaded = ahdbLoaded,
 }

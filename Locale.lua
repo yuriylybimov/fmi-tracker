@@ -61,6 +61,8 @@ L.ui = {
   youGet = "You get",            -- the item card, over its larger money
   edit = "Edit",                 -- the item card's button
   max = "Max",                   -- beside the quantity box
+  idle = "Idle",                 -- the empty state's status word when none is given
+  progress = "%d / %d",          -- the progress bar's text when none is given
 }
 
 -- the kit's preview window, /fmit kit (UI/KitPreview.lua): sample texts only

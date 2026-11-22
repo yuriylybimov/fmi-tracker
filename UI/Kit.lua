@@ -49,6 +49,12 @@
 --   K.Tip(owner, first, lines)            GameTooltip: first line white, then grey lines; { left, right } pairs for
 --                                         money. K.Untip(owner) hides it if owner showed it.
 --   K.ItemInfo(id) -> name (or the id while the game loads it), quality, icon, loaded
+--   K.BuildOnce(build) -> get             build(track) makes a screen and returns its root; get() returns it, building
+--                                         it the first time. An error part-way hides what build passed to track(f),
+--                                         prints one chat line (ns.safe: shown once) and returns nil: the next get()
+--                                         builds again. Nothing half-built is ever kept.
+-- A client without a template gets a plain frame that still works: buttons and edit boxes get a font object (so SetText
+-- cannot fail), the close and scroll buttons the game's textures, a window a dark backdrop (BackdropTemplate).
 local _, ns = ...
 local K = {}
 ns.Kit = K
@@ -69,13 +75,23 @@ local function child(t, ...)
   return type(t) == "table" and t or nil
 end
 
--- The first of the native templates the client has (a missing one is an error in CreateFrame).
-local function make(kind, parent, templates)
+-- The first of the native templates the client has (a missing one is an error in CreateFrame); else a plain frame,
+-- given a font object (buttons, edit boxes) and then plain(w) for the rest of its look.
+local function make(kind, parent, templates, plain)
   for _, tpl in ipairs(templates) do
     local ok, w = pcall(CreateFrame, kind, nil, parent, tpl)
     if ok and w then return w, tpl end
   end
-  return CreateFrame(kind, nil, parent), nil
+  local w = CreateFrame(kind, nil, parent)
+  if kind == "Button" then
+    w:SetNormalFontObject("GameFontNormal")
+    w:SetHighlightFontObject("GameFontHighlight")
+    w:SetDisabledFontObject("GameFontDisable")
+  elseif kind == "EditBox" then
+    w:SetFontObject("ChatFontNormal")
+  end
+  if plain then plain(w) end
+  return w, nil
 end
 
 local function isRetail()
@@ -189,8 +205,16 @@ local function savePos(key, f)
   DB.opt.pos[key] = { p, rp or p, math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5) }
 end
 
+local BACKDROP = { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
+                   edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
+                   insets = { left = 4, right = 4, top = 4, bottom = 4 } }
+
 function K.Window(key, title, w, h)
-  local f, tpl = make("Frame", UIParent, { "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplate" })
+  local f, tpl = make("Frame", UIParent, { "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplate",
+                                           "BackdropTemplate" })
+  if tpl == "BackdropTemplate" or tpl == nil then                   -- no native window: a dark panel at least
+    if f.SetBackdrop then pcall(f.SetBackdrop, f, BACKDROP) end
+  end
   f.kitKind = "Window"
   f:SetSize(w or 640, h or 480)
   f:SetFrameStrata("HIGH")
@@ -227,7 +251,12 @@ function K.Window(key, title, w, h)
 
   local close = child(f, "CloseButton")
   if not close then
-    close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+    close = make("Button", f, { "UIPanelCloseButton" }, function(b)
+      b:SetSize(24, 24)
+      b:SetNormalTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Up")
+      b:SetPushedTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Down")
+      b:SetHighlightTexture("Interface\\Buttons\\UI-Panel-MinimizeButton-Highlight", "ADD")
+    end)
     close:SetPoint("TOPRIGHT", 4, 4)
   end
   close:SetScript("OnClick", function() f:Hide() end)
@@ -553,11 +582,20 @@ function K.Table(parent, columns, visible)
   bar:SetValueStep(1)
   if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
   bar:SetMinMaxValues(0, 0)
-  local up = make("Button", bar, { "UIPanelScrollUpButtonTemplate" })
+  local function arrow(dir)
+    return function(b)
+      local base = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. dir .. "Button-"
+      b:SetNormalTexture(base .. "Up")
+      b:SetPushedTexture(base .. "Down")
+      b:SetDisabledTexture(base .. "Disabled")
+      b:SetHighlightTexture(base .. "Highlight", "ADD")
+    end
+  end
+  local up = make("Button", bar, { "UIPanelScrollUpButtonTemplate" }, arrow("Up"))
   up:SetSize(16, 16)
   up:SetPoint("BOTTOM", bar, "TOP", 0, 0)
   up:SetScript("OnClick", function() t:Scroll(t.offset - 1) end)
-  local down = make("Button", bar, { "UIPanelScrollDownButtonTemplate" })
+  local down = make("Button", bar, { "UIPanelScrollDownButtonTemplate" }, arrow("Down"))
   down:SetSize(16, 16)
   down:SetPoint("TOP", bar, "BOTTOM", 0, 0)
   down:SetScript("OnClick", function() t:Scroll(t.offset + 1) end)
@@ -929,7 +967,7 @@ function K.Progress(parent)
     local top = math.max(total, 1)
     self:SetMinMaxValues(0, top)
     self:SetValue(math.min(done, top))
-    self.text:SetText(text or (done .. " / " .. total))
+    self.text:SetText(text or (L().progress or "%d / %d"):format(done, total))
   end
   return b
 end
@@ -937,7 +975,7 @@ end
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)
   local e = K.Inset(parent)
   e.kitKind = "EmptyState"
-  e.status = K.Status(e, status or "idle", "off")
+  e.status = K.Status(e, status or L().idle, "off")
   e.status:SetPoint("TOPRIGHT", -8, -8)
   e.title = K.Text(e, "body", title)
   e.title:SetPoint("TOPLEFT", 8, -8)
@@ -947,4 +985,27 @@ function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)
   e.button = K.Button(e, "secondary", buttonLabel, function() if onClick then ns.safe(onClick) end end)
   e.button:SetPoint("TOPLEFT", e.text, "BOTTOMLEFT", 0, -8)
   return e
+end
+
+-- ---------------------------------------------------------------- building a screen safely
+
+function K.BuildOnce(build)
+  local built
+  return function()
+    if built then return built end
+    local made = {}
+    local function track(f) made[#made + 1] = f; return f end
+    local ok, res = pcall(build, track)
+    if ok and res then
+      built = res
+      return built
+    end
+    for _, f in ipairs(made) do                          -- nothing half-built stays on the screen
+      pcall(f.Hide, f)
+      pcall(f.ClearAllPoints, f)
+    end
+    local err = ok and "the screen was not built" or res
+    ns.safe(function() error(err, 0) end)                -- one chat line (shown once)
+    return nil
+  end
 end

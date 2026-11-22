@@ -181,6 +181,8 @@ function M.SetDesaturated(self, b) self._desat = b and true or false end
 function M.SetTexCoord(self, ...) self._coord = { ... } end
 function M.SetColorTexture(self, ...) self._colortex = { ... } end
 function M.SetMovable(self, b) self._movable = b end
+function M.SetBackdrop(self, b) self._backdrop = b end
+function M.SetNormalTexture(self, t) self._tex = t end
 function M.SetHighlightTexture(self, t) self._hlt = t end
 function M.SetMinMaxValues(self, a, b) self._min, self._max = a, b end
 function M.GetMinMaxValues(self) return self._min or 0, self._max or 0 end

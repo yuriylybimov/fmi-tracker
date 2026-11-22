@@ -1,6 +1,7 @@
 -- FMI Tracker: the UI kit's preview window, /fmit kit (docs/ui-kit.md, "Preview"). Every element of UI/Kit.lua in
 -- every state, on sample data built from real item ids, so the kit is judged in the game with the player's skin before
--- screens are built from it. It changes nothing outside this window: no saved data (but its position), no searches,
+-- screens are built from it (through K.BuildOnce: a build that fails part-way keeps nothing, /fmit kit tries again).
+-- It changes nothing outside this window: no saved data (but its position), no searches,
 -- no posts. Built the first time it opens. Every visible text is in ns.L (L.kit); item names come from the game (an
 -- item it has not loaded yet shows its id until GET_ITEM_INFO_RECEIVED).
 --   left:        the side list (two sections, a selection)
@@ -28,7 +29,7 @@ local SAMPLE = {
 }
 local DEPOSIT = 15                                   -- copper per unit, sample only
 
-local win, rows
+local win                                            -- the window, once it is completely built
 
 local function pct(v) return L.pct:format(v) end
 
@@ -45,7 +46,7 @@ local function sampleRows()
 end
 
 -- names, qualities and icons from the game (again when it has loaded more of them)
-local function fillNames()
+local function fillNames(rows)
   for _, r in ipairs(rows) do
     local name, q, icon = K.ItemInfo(r.id)
     r.name, r.quality, r.icon = name, q, icon
@@ -62,8 +63,8 @@ local function lotsOf(r)
   return out
 end
 
-local function showCard(r)
-  local c = win.card
+local function showCard(w, r)
+  local c = w.card
   c:SetItem(r.id)
   local word = { done = "posted", current = "ready" }
   c:SetStatus(L.kit[word[r.state] or "ready"], r.state == "done" and "off" or "on")
@@ -76,23 +77,28 @@ local function showCard(r)
     { label = L.kit.colPct, value = pct(r.pct) },
   })
   c:SetYouGet(r.net)
-  win.lots:SetRows(lotsOf(r))
-  win.moneyField:SetValue(r.price)
-  win.qtyField:SetMax(r.qty)
-  win.qtyField:SetValue(r.qty)
+  w.lots:SetRows(lotsOf(r))
+  w.moneyField:SetValue(r.price)
+  w.qtyField:SetMax(r.qty)
+  w.qtyField:SetValue(r.qty)
 end
 
+-- More item names arrived: the names, icons and table only. The card follows only when its own item changed, and
+-- then only its name and icon: a field being edited, and the value Esc restores, are never touched.
 local function refresh()
   if not win then return end
-  fillNames()
-  win.queue:SetRows(rows)
-  if win.queue.selected then showCard(win.queue.selected) end
+  local sel = win.queue.selected
+  local was = sel and (tostring(sel.name) .. ":" .. tostring(sel.quality))
+  fillNames(win.rows)
+  win.queue:SetRows(win.rows)
+  if sel and (tostring(sel.name) .. ":" .. tostring(sel.quality)) ~= was then win.card:SetItem(sel.id) end
 end
 
-local function build()
-  rows = sampleRows()
-  win = K.Window("kit", L.kit.title, W, H)
-  win.parts = {}
+-- Builds into locals; the module's win is set only by Open, from a finished build (K.BuildOnce).
+local function build(track)
+  local rows = sampleRows()
+  local win = track(K.Window("kit", L.kit.title, W, H))
+  win.rows, win.parts = rows, {}
   local function add(x) win.parts[#win.parts + 1] = x; return x end
   add(win)
   local function inset(x, y, w, h)
@@ -150,7 +156,7 @@ local function build()
   win.lots:Hide()
   win.queue.onRowClick = function(r)
     win.queue:Select(r)
-    showCard(r)
+    showCard(win, r)
   end
   win.queue.onRowEnter = function(r, widget)
     K.Tip(widget, r.name, { { L.kit.tipUsual, ns.coins(r.usual, true) }, L.kit.tipHint })
@@ -186,7 +192,7 @@ local function build()
   y = y + 140 + 8
   local st = inset(RIGHT_X, y, RIGHT_W, 68)
   heading(st, L.kit.status)
-  local words = { { "ready", "on" }, { "checking", "on" }, { "waiting", "warn" }, { "posted", "off" }, { "idle", "off" } }
+  local words = { { "ready", "on" }, { "checking", "on" }, { "waiting", "off" }, { "posted", "off" }, { "idle", "off" } }
   for i, w in ipairs(words) do
     local s = add(K.Status(st, L.kit[w[1]], w[2]))
     s:SetJustifyH("LEFT")
@@ -220,14 +226,16 @@ local function build()
   win.qtyField = add(K.QtyField(fi, {}))
   win.qtyField:SetPoint("TOPRIGHT", -8, -52)
 
-  fillNames()
+  fillNames(rows)
   win.queue:SetRows(rows)
   win.queue.onRowClick(rows[5])                       -- a selection, on the card
+  return win
 end
+local built = K.BuildOnce(build)
 
 function P.Open()
-  if not win then build() else refresh() end
-  win:Open()
+  if win then refresh() else win = built() end
+  if win then win:Open() end                          -- a failed build said why once; /fmit kit tries again
 end
 
 function P.Toggle()

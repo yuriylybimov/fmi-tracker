@@ -121,6 +121,24 @@ class Kit(Base):
         self.assertEqual(self.ev('_q.box._template'), 'InputBoxTemplate')
         self.assertEqual(self.ev('_g._kind'), 'StatusBar')
 
+    def test_without_any_template_plain_frames_still_have_fonts_and_a_background(self):
+        self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) '
+                  'if t and t ~= "BackdropTemplate" then error("Couldn\'t find inherited node") end return cf(k, n, p, t) end; '
+                  '_w = ns.Kit.Window("w3", "x"); _b = ns.Kit.Button(P, "primary", "Post"); '
+                  '_s = ns.Kit.Button(P, "secondary", "Skip"); _f = ns.Kit.MoneyField(P, {}); _q = ns.Kit.QtyField(P, {}); '
+                  '_t = ns.Kit.Table(P, { { key = "a", title = "A", width = 40 } }, 2)')
+        self.assertEqual(self.ev('_w._template'), 'BackdropTemplate')
+        self.assertIsNotNone(self.ev('_w._backdrop'))                                  # a dark background
+        self.assertEqual(self.ev('_w.close._tex'), 'Interface\\Buttons\\UI-Panel-MinimizeButton-Up')
+        for b in ('_b', '_s'):
+            self.assertEqual(self.ev('%s._fonts.normal' % b), 'GameFontNormal')       # SetText has a font
+            self.assertEqual(self.ev('%s._text' % b), {'_b': 'Post', '_s': 'Skip'}[b])
+        for k in ('gold', 'silver', 'copper'):
+            self.assertEqual(self.ev('_f.boxes.%s._font' % k), 'ChatFontNormal')
+        self.assertEqual(self.ev('_q.box._font'), 'ChatFontNormal')
+        self.assertEqual(self.ev('_t.bar.up._tex'), 'Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up')
+        self.assertEqual(self.ev('#_said'), 0)
+
     def test_a_missing_template_falls_back_to_the_next_native_one(self):
         self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) '
                   'if t == "PortraitFrameTemplate" or t == "UIMenuButtonStretchTemplate" then error("Couldn\'t find inherited node") end '
@@ -407,7 +425,9 @@ class Kit(Base):
         self.assertEqual(g.text._justify, 'CENTER')
         self.run_('_g:Set(0, 0)')
         self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 1))
-        self.assertEqual(g.text._text, '0 / 0')
+        self.assertEqual(g.text._text, self.L('ui', 'progress') % (0, 0))            # the default text: ns.L
+        self.run_('_e = ns.Kit.EmptyState(P, nil, "t", "s", "b")')
+        self.assertEqual(self.ev('_e.status._text'), self.L('ui', 'idle').upper())
 
     def test_empty_state(self):
         self.run_('_n = 0; _e = ns.Kit.EmptyState(P, "idle", "Nothing to sell", "None in bags.", "Show all bags", '
@@ -577,6 +597,56 @@ class Preview(Base):
         self.run_('local w = FMITracker.kitPreview(); click(w.switch.words[2])')
         self.assertTrue(self.ev('FMITracker.kitPreview().lots._shown'))
         self.assertFalse(self.ev('FMITracker.kitPreview().queue._shown'))
+
+    def test_a_failed_build_leaves_no_half_window_and_the_next_kit_builds_again(self):
+        self.run_('_wins = {}; local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
+                  'if t == "PortraitFrameTemplate" then _wins[#_wins + 1] = f end return f end; '
+                  'local orig = ns.Kit.ItemCard; ns.Kit.ItemCard = function() ns.Kit.ItemCard = orig; error("boom") end')
+        self.run_('SlashCmdList.FMITRACKER("kit")')
+        self.assertIsNone(self.ev('FMITracker.kitPreview()'))
+        self.assertEqual(self.ev('#_wins'), 1)
+        self.assertFalse(self.ev('_wins[1]._shown'))                                    # the partial window is gone
+        said = list(self.ev('_said').values())
+        self.assertEqual(len(said), 1)
+        self.assertIn('boom', said[0])                                                  # one chat line
+        self.run_('SlashCmdList.FMITRACKER("kit")')                                     # retry: builds and opens
+        w = self.ev('FMITracker.kitPreview()')
+        self.assertTrue(w._shown)
+        self.assertEqual(self.ev('#_wins'), 2)
+        self.assertTrue(self.ev('FMITracker.kitPreview() == _wins[2]'))
+        self.assertFalse(self.ev('_wins[1]._shown'))
+        self.assertEqual(len(self.ev('_said')), 1)
+
+    def test_build_once_builds_one_time_and_retries_after_an_error(self):
+        self.run_('_n = 0; _get = ns.Kit.BuildOnce(function(track) _n = _n + 1; local f = track(CreateFrame("Frame")); '
+                  'if _n == 1 then error("first") end; return f end)')
+        self.assertIsNone(self.ev('_get()'))
+        self.assertIsNotNone(self.ev('_get()'))
+        self.assertTrue(self.ev('_get() == _get()'))
+        self.assertEqual(self.ev('_n'), 2)
+
+    def test_item_info_arriving_does_not_touch_a_field_being_edited(self):
+        self.run_('_cached[2771] = false')                                               # row 5, the selected one
+        w = self.open()
+        self.assertEqual(w.card.name._text, '2771')
+        self.run_('local f = FMITracker.kitPreview().moneyField; type_in(f.boxes.gold, "9")')
+        price = self.ev('FMITracker.kitPreview().moneyField.snap')
+        self.run_('fire("GET_ITEM_INFO_RECEIVED", 2589, true)')                         # nothing new for the card
+        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._text'), '9')
+        self.run_('_cached[2771] = nil; fire("GET_ITEM_INFO_RECEIVED", 2771, true)')    # the card's item loads
+        self.assertEqual(self.ev('FMITracker.kitPreview().card.name._text'), 'Tin Ore')
+        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._text'), '9')
+        self.assertTrue(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._focus'))
+        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.snap'), price)     # the restore point stays
+        self.run_('local b = FMITracker.kitPreview().moneyField.boxes.gold; b._h.OnEscapePressed(b)')
+        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField:GetValue()'), price)
+
+    def test_waiting_is_a_neutral_word_not_a_warning(self):
+        self.open()
+        parts = self.ev('FMITracker.kitPreview().parts')
+        st = [p for p in parts.values() if p.kitKind == 'Status' and p._text == self.L('kit', 'waiting').upper()]
+        self.assertEqual(len(st), 1)
+        self.assertEqual(self.colour(st[0]), GREY)
 
     def test_the_preview_changes_nothing_outside_and_adds_no_globals(self):
         before = set(self.lua.globals().keys())

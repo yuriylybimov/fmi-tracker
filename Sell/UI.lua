@@ -2,8 +2,8 @@
 -- (UI/Kit.lua, docs/ui-kit.md): every element is the kit's, nothing is styled here. It only shows ns.Queue and forwards
 -- clicks and keys to it: prices, warnings, deposits, durations and states come from Sell/Queue.lua and Sell/Price.lua.
 -- Every visible text is in ns.L (Locale.lua). Owner-approved layout v4 (22 Nov 2026):
---   left:    the side list: SELL FROM All bags, the app's lists (Watch); OTHER Better at a vendor, Hidden, Posted today,
---            each with its count. A click shows that source or group (Queue.SetView).
+--   left:    the side list: SELL FROM All bags, the app's lists (Watch); OTHER Vendor pays more (its tooltip says
+--            why), Hidden, Posted today, each with its count. A click shows that source or group (Queue.SetView).
 --   top:     the item card of the current row: icon, name, status word (its tooltip: a sentence, the app data notes),
 --            Price (+ % of usual; grey until the live search), Quantity, Duration, Deposit, Vendor, Disenchant, You get;
 --            Edit opens the fields (gold / silver / copper, quantity + Max) beside Duration (the edition's three, a
@@ -26,7 +26,7 @@ local _, ns = ...
 local L, Q, S, K = ns.L, ns.Queue, ns.Sell, ns.Kit
 
 local TAB_ID = "FMITrackerSell"
-local SIDE_W, LABEL_W, CARD_H = 152, 64, 128
+local SIDE_W, LABEL_W, CARD_H = 176, 64, 128      -- the side list fits its longest name ("Vendor pays more")
 local ui                                  -- the screen, once it is completely built (K.BuildOnce)
 local editing                             -- {entry, snap} while the card's fields are open
 local shown                               -- the entry the card showed last (it says "Posted" when nothing is left)
@@ -186,7 +186,7 @@ local function drawSide()
   for _, l in ipairs(Q.Lists()) do items[#items + 1] = { id = l.id, name = l.name, count = n[l.id] or 0 } end
   items[#items + 1] = { section = L.side.other }
   for _, g in ipairs({ "vendor", "hidden", "posted" }) do
-    items[#items + 1] = { id = g, name = L.side[g], count = n[g] or 0 }
+    items[#items + 1] = { id = g, name = L.side[g], count = n[g] or 0, tip = L.sideTip[g] }
   end
   ui.side:SetItems(items)
   ui.side:Select(Q.View())
@@ -363,7 +363,7 @@ local function emptyCase(st)
   for _, l in ipairs(Q.Lists()) do
     if l.id == v then return E.listTitle:format(l.name), whereText(Q.Where(v)), E.showAll, "idle", "off" end
   end
-  return E.restTitle, E.restText, nil, "idle", "off"          -- every row is hidden or better at a vendor
+  return E.restTitle, E.restText, nil, "idle", "off"          -- every row is hidden or under Vendor pays more
 end
 
 local function draw()

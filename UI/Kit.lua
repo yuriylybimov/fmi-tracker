@@ -27,9 +27,10 @@
 --                                         UIMenuButtonStretchTemplate | text: no border, GameFontNormal / Highlight /
 --                                         Disable. :SetDisabled(reason | true | nil): disabled with the reason in its
 --                                         tooltip (label white, reason grey). :SetLabel(text). .buttonKind
---   K.SideList(parent)                    :SetItems({ { section = text } | { id =, name =, count = } ... });
+--   K.SideList(parent)                    :SetItems({ { section = text } | { id =, name =, count =, tip = } ... });
 --                                         :Select(id) (marks it, no callback); a click selects and calls .onSelect(id).
---                                         Rows 20 px; selected: lighter + 3 px gold bar; hover: light highlight
+--                                         Rows 20 px; selected: lighter + 3 px gold bar; hover: light highlight and
+--                                         the row's tip (a sentence) in a tooltip when it has one
 --   K.Table(parent, columns[, visible, opts])  columns { key, title, align "LEFT"|"RIGHT", width (a minimum), money,
 --                                         signed, icon, flex, format(v) }. :SetRows(rows) (row = { [key] = value,
 --                                         icon =, quality =, state = "done" | "current", muted = true | { [key] =
@@ -496,6 +497,11 @@ function K.SideList(parent)
       f:Select(it.id)
       if type(f.onSelect) == "function" then f.onSelect(it.id) end
     end)
+    r:SetScript("OnEnter", function(self)                -- a row's tip: its name white, the sentence grey
+      local it = self.item
+      if it and it.id ~= nil and type(it.tip) == "string" then ns.safe(K.Tip, self, it.name or "", { it.tip }) end
+    end)
+    r:SetScript("OnLeave", function(self) K.Untip(self) end)
     f.rows[i] = r
     return r
   end

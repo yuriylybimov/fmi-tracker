@@ -380,6 +380,34 @@ class SellUI(unittest.TestCase):
         self.assertTrue(self.shown(u.empty))                                    # Hidden is empty now
         self.assertEqual(u.empty.title._text, self.L('empty', 'hiddenTitle'))
 
+    def test_every_shipped_side_name_fits_and_the_vendor_group_explains_itself(self):
+        # 8d C: "Better at a v..." was cut on the screen and unclear
+        S = lambda k: self.L('side', k)
+        self.assertEqual(S('vendor'), 'Vendor pays more')
+        self.three()
+        self.open_tab()
+        self.run_('local f = FMITracker.sellUI().frame; f:SetSize(800, 560); relayout(f)')
+        rows = [r for r in self.ev('FMITracker.sellUI().side.rows').values() if r._shown]
+        width = rows[0].label._width
+        self.assertGreater(width, 0)
+        shipped = [S(k) for k in ('bags', 'watch', 'vendor', 'hidden', 'posted')] + \
+                  [S(k).upper() for k in ('sellFrom', 'other')]
+        longest = max(shipped, key=len)
+        self.assertLessEqual(len(longest) * 7, width, longest)                    # the fake's metrics: 7 px a letter
+        for r in rows:
+            self.assertLessEqual(r.label.GetStringWidth(r.label), r.label._width, r.label._text)
+        side_w = self.ev('FMITracker.sellUI().sideInset._width')
+        self.assertEqual(side_w % 8, 0)                                            # widened by the kit's steps
+        vendor = [r for r in rows if r.item and r.item.id == 'vendor'][0]
+        vendor._h.OnEnter(vendor)
+        tip = list(self.ev('GameTooltip._lines').values())
+        self.assertEqual(tip, [S('vendor'), self.L('sideTip', 'vendor')])
+        self.assertEqual(self.L('sideTip', 'vendor'),
+                         'The auction house pays less than a vendor after the cut and deposit.')
+        for k, t in self.ns['L']['empty'].items():                                # the texts naming the group
+            self.assertNotIn('etter at a vendor', t, k)
+        self.assertIn(S('vendor'), self.L('empty', 'restText'))
+
     def test_a_list_with_none_in_the_bags_says_where_they_are(self):
         self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
         self.run_('FMITrackerAppData.watch = { [2589] = true }; '

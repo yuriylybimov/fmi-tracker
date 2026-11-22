@@ -21,7 +21,9 @@ L.yours = "yours"
 L.col = { item = "Item", qty = "Qty", price = "Price", pct = "% usual", get = "You get", info = "Info",
           avail = "Available", own = "Yours" }
 L.side = { sellFrom = "Sell from", bags = "All bags", watch = "Watch", other = "Other",
-           vendor = "Better at a vendor", hidden = "Hidden", posted = "Posted today" }
+           vendor = "Vendor pays more", hidden = "Hidden", posted = "Posted today" }
+-- a side list row's tooltip
+L.sideTip = { vendor = "The auction house pays less than a vendor after the cut and deposit." }
 L.card = { price = "Price", qty = "Quantity", duration = "Duration", deposit = "Deposit", vendor = "Vendor",
            de = "Disenchant" }
 -- the card's status word, a sentence each in its tooltip
@@ -70,13 +72,13 @@ L.empty = {
   noneTitle = "Nothing in your bags sells on the auction house",
   noneText = "Bound, grey and quest items stay out.",
   restTitle = "Nothing left to sell here",
-  restText = "The rest is under Better at a vendor or Hidden.",
+  restText = "The rest is under Vendor pays more or Hidden.",
   listTitle = "Nothing to sell from %s",
   where = "Where they are: %s.",
   nowhere = "None of them is on your characters.",
   bank = "bank %d", mail = "mail %d", account = "warband bank %d", char = "%s %d",
   showAll = "Show all bags",
-  vendorTitle = "Nothing sells better at a vendor",
+  vendorTitle = "Nothing where a vendor pays more",
   vendorText = "Rows a vendor pays more for than the auction house come here.",
   hiddenTitle = "Nothing hidden",
   hiddenText = "Right-click a row to never sell it.",

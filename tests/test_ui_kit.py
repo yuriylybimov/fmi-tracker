@@ -243,6 +243,19 @@ class Kit(Base):
         self.assertFalse(rows[3].bar._shown)
         self.assertFalse(head.bar._shown)
 
+    def test_a_side_list_row_may_carry_a_tooltip(self):
+        self.run_('_l = ns.Kit.SideList(P); _l:SetItems({ { section = "Other" }, '
+                  '{ id = "vendor", name = "Vendor pays more", count = 2, tip = "Why it is here." }, '
+                  '{ id = "hidden", name = "Hidden" } })')
+        rows = self.ev('_l.rows')
+        rows[2]._h.OnEnter(rows[2])
+        self.assertEqual(self.tip(), [('Vendor pays more', 1.0, 1.0, 1.0), ('Why it is here.', 0.5, 0.5, 0.5)])
+        self.run_('GameTooltip._lines = {}')
+        rows[3]._h.OnEnter(rows[3])
+        self.assertEqual(self.tip(), [])                                               # no tip: no tooltip
+        rows[1]._h.OnEnter(rows[1])
+        self.assertEqual(self.tip(), [])
+
     # ---------------------------------------------------------------- table
 
     def table(self, n=16, visible=10):

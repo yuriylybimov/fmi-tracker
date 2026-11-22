@@ -18,8 +18,8 @@
 --   game's auction house stops answering until a relog, so every other search is cancelled; Post, Skip and Open are
 --   refused). Stuck lasts the session: closing the auction house keeps it, and a new Start sends nothing while
 --   IsThrottledMessageSystemReady() is false (a ready system clears it).
--- The view (SetView(id), View()): "bags" (all bags) or "list:<id>" (To sell: not hidden, not better at a vendor),
---   "vendor" (better at a vendor: the vendor pays more than the auction house nets), "hidden" (never sell), "posted"
+-- The view (SetView(id), View()): "bags" (all bags) or "list:<id>" (To sell: not hidden, not under Vendor pays more),
+--   "vendor" (Vendor pays more: the vendor pays more than the auction house nets), "hidden" (never sell), "posted"
 --   (posted today, from the log; nothing to post there). Rows() -> the view's entries (and the card's), Counts(),
 --   Lists(), GroupOf(entry), Never(i, on), Where(listId), PostedToday(). Next() -> the first open row of the view.
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err,
@@ -753,7 +753,7 @@ function Q.PostedToday()
   return out
 end
 
--- The side list's numbers: open rows per source ("bags", "list:<id>"), open rows better at a vendor, every hidden
+-- The side list's numbers: open rows per source ("bags", "list:<id>"), open rows the vendor pays more for, every hidden
 -- row, today's posts.
 function Q.Counts()
   local n = { bags = 0, vendor = 0, hidden = 0, posted = #Q.PostedToday() }

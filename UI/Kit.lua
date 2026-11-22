@@ -54,7 +54,8 @@
 --   K.MoneyField(parent, opts)            gold / silver / copper InputBoxTemplate boxes (copper hidden on Retail);
 --   K.QtyField(parent, opts)              a quantity box + "Max" (opts.max, :SetMax(n)). Both: :SetValue(v)
 --   K.Field(parent, "money" | "qty", opts) :GetValue() :Focus(); Enter applies (opts.onApply(value)), Esc restores
---                                         every box to the last applied value (opts.onCancel())
+--                                         every box to the last applied value (opts.onCancel()); opts.onChange(value)
+--                                         on every change the player types (a live preview). Numbers left-justified
 --   K.Progress(parent)                    a flat 20 px bar (dark track, dimmed gold fill, 1 px border), centred body
 --                                         text; :Set(done, total[, text])
 --   K.PlaceBar(win, bar[, after])         anchors an action bar across the window's bottom, inside its edge and
@@ -1102,8 +1103,15 @@ local function inputBox(parent, w, letters)
   e:SetAutoFocus(false)
   e:SetNumeric(true)
   e:SetMaxLetters(letters)
-  e:SetJustifyH("RIGHT")
+  e:SetJustifyH("LEFT")                                  -- the owner's call (8d): numbers start at the box's left
   return e
+end
+
+-- opts.onChange(value) on every change the player types (not SetValue / SetText from code)
+local function onTyped(box, opts, value)
+  box:SetScript("OnTextChanged", function(_, user)
+    if user and opts.onChange then ns.safe(opts.onChange, value()) end
+  end)
 end
 
 local COIN = { gold = "Interface\\MoneyFrame\\UI-GoldIcon", silver = "Interface\\MoneyFrame\\UI-SilverIcon",
@@ -1163,6 +1171,7 @@ function K.MoneyField(parent, opts)
   local order = f.retail and { "gold", "silver" } or UNITS
   for i, k in ipairs(order) do
     local b = f.boxes[k]
+    onTyped(b, opts, f.GetValue)
     b:SetScript("OnEnterPressed", function()
       local v = f.GetValue()
       f.snap = v or false
@@ -1211,6 +1220,7 @@ function K.QtyField(parent, opts)
     if f.box:HasFocus() then f.box:ClearFocus() end
     if opts.onApply then ns.safe(opts.onApply, v) end
   end
+  onTyped(f.box, opts, f.GetValue)
   f.box:SetScript("OnEnterPressed", function() apply(f.GetValue()) end)
   f.box:SetScript("OnEscapePressed", function()
     f.box:SetText(f.snap and tostring(f.snap) or "")

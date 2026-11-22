@@ -6,8 +6,9 @@
 --            each with its count. A click shows that source or group (Queue.SetView).
 --   top:     the item card of the current row: icon, name, status word (its tooltip: a sentence, the app data notes),
 --            Price (+ % of usual; grey until the live search), Quantity, Duration, Deposit, Vendor, Disenchant, You get;
---            Edit opens the fields (gold / silver / copper, quantity + Max): Enter applies both, Esc restores the card
---            (Queue.Snapshot / Restore). The fields always show what Post sends: filled when Edit opens, dropped when
+--            Edit opens the fields (gold / silver / copper, quantity + Max) beside Duration (the edition's three, a
+--            click sets it) and Deposit; Deposit and You get follow the typing (Queue.Preview): Enter applies both
+--            fields, Esc restores the card, its duration too (Queue.Snapshot / Restore). The fields always show what Post sends: filled when Edit opens, dropped when
 --            the card changes or is not ready, and Post / Skip / another click apply them first.
 --   below:   To sell (N) | Lots. To sell: Item, Qty, Price, % usual (hidden when no row has a usual price), You get,
 --            Info (why the price, in plain words); done rows under "Done"; a click opens the row on the card, a
@@ -104,8 +105,22 @@ end
 
 -- ---------------------------------------------------------------- the card's fields
 
+local function editWidgets()
+  return { ui.price, ui.qty, ui.priceLabel, ui.qtyLabel, ui.durLabel, ui.dur, ui.depLabel, ui.dep }
+end
+
 local function showFields(on)
-  for _, w in ipairs({ ui.price, ui.qty, ui.priceLabel, ui.qtyLabel }) do w:SetShown(on) end
+  for _, w in ipairs(editWidgets()) do w:SetShown(on) end
+end
+
+-- While typing: the duration, Deposit and You get the typed numbers would give (Queue.Preview); nothing is applied.
+local function preview()
+  if not editing then return end
+  local p = Q.Preview(ui.price:GetValue(), ui.qty:GetValue())
+  if not p then return end
+  ui.dur:Select(p.duration)
+  ui.dep:SetValue(p.deposit)
+  ui.card:SetYouGet(p.net)
 end
 
 local function closeEdit()
@@ -143,6 +158,13 @@ end
 -- Post, Skip, a row, a level or a source first ends any typing: what was typed is applied, so the fields showed what
 -- gets posted.
 local function endTyping() if editing then applyEdit() end end
+
+-- A duration in the Edit form: the card takes it at once (Queue.Set); what is typed stays in the fields, Esc undoes
+-- all of it.
+local function durationClick(h)
+  if not editing then return end
+  if not Q.Set("duration", h) then redraw() end
+end
 
 local function editClick()
   if editing then return applyEdit() end
@@ -224,6 +246,7 @@ local function drawCard(st)
   card:SetYouGet(c.net)
   card.edit:SetDisabled(st ~= "ready" and L.why.edit or nil)
   showFields(editing ~= nil)
+  preview()
 end
 
 local function queueRows(st)
@@ -464,13 +487,30 @@ local function build(track)
   u.priceLabel = K.Text(u.card, "hint", L.card.price)
   u.priceLabel:SetPoint("TOPLEFT", K.PAD, -52)
   u.priceLabel:SetWidth(LABEL_W)
-  u.price = K.MoneyField(u.card, { onApply = function() applyEdit() end, onCancel = function() cancelEdit() end })
+  local typed = { onApply = function() applyEdit() end, onCancel = function() cancelEdit() end,
+                  onChange = function() preview() end }
+  u.price = K.MoneyField(u.card, typed)
   u.price:SetPoint("TOPLEFT", K.PAD + LABEL_W + K.PAD, -48)
   u.qtyLabel = K.Text(u.card, "hint", L.card.qty)
   u.qtyLabel:SetPoint("TOPLEFT", K.PAD, -80)
   u.qtyLabel:SetWidth(LABEL_W)
-  u.qty = K.QtyField(u.card, { onApply = function() applyEdit() end, onCancel = function() cancelEdit() end })
+  u.qty = K.QtyField(u.card, typed)
   u.qty:SetPoint("TOPLEFT", K.PAD + LABEL_W + K.PAD, -76)
+  -- the second label column of the Edit form: Duration (the edition's durations) beside Price, Deposit beside Quantity
+  local x2 = K.PAD + LABEL_W + K.PAD + 172 + K.MARGIN
+  u.durLabel = K.Text(u.card, "hint", L.card.duration)
+  u.durLabel:SetPoint("TOPLEFT", x2, -52)
+  u.durLabel:SetWidth(LABEL_W)
+  local durations = {}
+  for _, h in ipairs(S.Durations(Q.Edition())) do durations[#durations + 1] = { id = h, label = L.hours:format(h) } end
+  u.dur = K.Switch(u.card, durations)
+  u.dur:SetPoint("TOPLEFT", x2 + LABEL_W + K.PAD, -52)
+  u.dur.onSelect = function(h) ns.safe(durationClick, h) end
+  u.depLabel = K.Text(u.card, "hint", L.card.deposit)
+  u.depLabel:SetPoint("TOPLEFT", x2, -80)
+  u.depLabel:SetWidth(LABEL_W)
+  u.dep = K.Money(u.card, { justify = "LEFT" })
+  u.dep:SetPoint("TOPLEFT", x2 + LABEL_W + K.PAD, -80)
   u.list = K.Inset(f)
   u.list:SetPoint("TOPLEFT", x, -(K.STRIP + CARD_H + K.PAD))
   u.list:SetPoint("BOTTOMRIGHT", -K.PAD, K.BOTTOM)
@@ -513,7 +553,9 @@ local function build(track)
   u.save = K.Button(f, "secondary", L.saveN:format(0), function() ns.Save.now() end)
   u.save:SetPoint("TOPRIGHT", -32, -4)
   u.save:Hide()
-  for _, w in ipairs({ u.price, u.qty, u.priceLabel, u.qtyLabel }) do w:Hide() end   -- shown by Edit only
+  for _, w in ipairs({ u.price, u.qty, u.priceLabel, u.qtyLabel, u.durLabel, u.dur, u.depLabel, u.dep }) do
+    w:Hide()                                                                          -- shown by Edit only
+  end
   return u
 end
 local built = K.BuildOnce(build)

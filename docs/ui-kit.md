@@ -63,8 +63,9 @@ Status words have no coloured background; their text colour follows the table ab
 - **Status word** (owner, 22 Nov): a short plain label ("Ready to post", "Checking prices...", "Waiting for the game",
   "Posted", "Idle"), small, coloured per the colour table (orange only for a warning); a sentence in its tooltip.
 - **Fields**: native InputBoxTemplate; money = gold / silver / copper boxes (copper hidden on Retail); quantity box +
-  "Max". A label column of fixed width, the boxes start after it. Shown only in edit mode; Enter applies, Esc restores
-  everything.
+  "Max". A label column of fixed width, the boxes start after it. Numbers in the boxes are left-justified (owner,
+  22 Nov). Shown only in edit mode; Enter applies, Esc restores everything; what the typed numbers would give (deposit,
+  "You get") may follow the typing (`opts.onChange`), without applying anything.
 - **Progress bar** (owner, 22 Nov): flat, not 3D: a dark track (black ~40 %), a solid fill in dimmed game gold, a 1 px
   border in the insets' border colour; 20 px, centred body-size text ("Posted 1 / 7"); it lives in the action bar.
 - **Empty state**: inset card — small status word ("Idle") right, title (body size), one grey sentence, one button.

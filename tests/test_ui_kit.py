@@ -501,6 +501,19 @@ class Kit(Base):
         self.run_('_q:SetMax(nil)')
         self.assertFalse(self.ev('_q.max._enabled'))
 
+    def test_fields_show_numbers_on_the_left_and_say_when_the_player_types(self):
+        # 8d B: the owner's call: the numbers in the boxes are left-justified; opts.onChange(value) on every typed change
+        self.run_('_ch = {}; _f = ns.Kit.MoneyField(P, { onChange = function(v) _ch[#_ch + 1] = v end }); '
+                  '_q = ns.Kit.QtyField(P, { max = 40, onChange = function(v) _ch[#_ch + 1] = v end }); '
+                  '_f:SetValue(12345); _q:SetValue(3)')
+        for k in ('gold', 'silver', 'copper'):
+            self.assertEqual(self.ev('_f.boxes.%s._justify' % k), 'LEFT', k)
+        self.assertEqual(self.ev('_q.box._justify'), 'LEFT')
+        self.assertEqual(len(self.ev('_ch')), 0)                                       # SetValue is not typing
+        self.run_('type_in(_f.boxes.silver, "5"); _f.boxes.silver._h.OnTextChanged(_f.boxes.silver, false); '
+                  'type_in(_q.box, "7")')
+        self.assertEqual(list(self.ev('_ch').values()), [10545, 7])                    # typed only, as a value
+
     # ---------------------------------------------------------------- window
 
     def test_window_moves_remembers_its_position_and_has_a_close_button(self):

@@ -607,6 +607,36 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Restore(__snap)'), False)            # another card: refused
         self.assertEqual(self.ev('ns.Queue.Current().price'), 50)
 
+    def test_restore_brings_back_the_duration_too(self):
+        # 8d B: the card's Edit chooses a duration; Esc must undo it as well
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.scan()
+        self.run_('__snap = ns.Queue.Snapshot(); ns.Queue.Set("duration", 2)')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.duration, c.durationSet, c.deposit), (2, True, 1 * 10 * 20))
+        self.assertEqual(self.ev('ns.Queue.Restore(__snap)'), True)
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.duration, bool(c.durationSet), c.deposit), (24, False, 3 * 10 * 20))
+        self.assertIsNone(self.ev('ns.Queue.Current().entry.edits'))
+        self.run_('ns.Queue.Set("duration", 8); __snap = ns.Queue.Snapshot(); ns.Queue.Set("duration", 24); '
+                  'ns.Queue.Restore(__snap)')
+        self.assertEqual((self.ev('ns.Queue.Current().duration'), self.ev('ns.Queue.Current().durationSet')), (8, True))
+
+    def test_preview_gives_deposit_and_net_of_typed_numbers_without_changing_the_card(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.scan()
+        p = self.ev('ns.Queue.Preview(700, 10)')
+        self.assertEqual((p.deposit, p.net, p.duration), (3 * 10 * 10, 700 * 10 * 95 // 100 - 300, 24))
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.price, c.qty, c.deposit), (600, 20, 600))             # the card is as it was
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].summary.qty'), 20)
+        self.assertEqual(self.ev('ns.Queue.Preview(700, 99).qty'), 20)            # never past the bags
+        self.assertIsNone(self.ev('ns.Queue.Preview(nil, 10).net'))               # no price, nothing to get
+        self.run_('ns.Queue.Set("duration", 2)')
+        self.assertEqual(self.ev('ns.Queue.Preview(700, 10).deposit'), 1 * 10 * 10)
+        self.run_('ns.Queue.Skip()')
+        self.assertIsNone(self.ev('ns.Queue.Preview(700, 10)'))                   # no ready card
+
     # ---------------------------------------------------------------- 8c: no scan of its own, groups, lists
 
     def full_scan(self, at, items, gear=None, looked=None, faction='Horde', char=None):

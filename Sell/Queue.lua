@@ -28,7 +28,8 @@
 -- After a post or a skip the first open row of the view becomes the card; none left: "done".
 -- The duration is the shortest that sells, unless /fmit duration set a fixed one this edition has (DB.opt.duration).
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), IndexOf(entry),
--- Edition(), Snapshot() / Restore(snap) (the card's Esc undoes an edit), onChange(fn).
+-- Edition(), Snapshot() / Restore(snap) (the card's Esc undoes an edit, its duration too), Preview(price, qty) (what
+-- typed numbers would give, the card unchanged), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
 local _, ns = ...
@@ -223,7 +224,7 @@ local function fixedDuration(ed)
 end
 
 -- Duration (unless the player chose one), deposit, what we get and the warnings, from price and quantity.
-local function recompute(c)
+local function figures(c)
   if not c.durationSet then
     c.duration = fixedDuration(c.edition) or S.Duration(S.HoursToSell(c.book, c.price, c.qty, c.perDay), c.edition)
   end
@@ -231,6 +232,10 @@ local function recompute(c)
   c.deposit = depositOf(c)
   c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
   c.warnings = S.Warnings(c)
+end
+
+local function recompute(c)
+  figures(c)
   local e = c.entry
   -- what the entry's row shows: the price, what it brings and why
   e.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings,
@@ -534,7 +539,20 @@ function Q.Set(field, value)
   return true
 end
 
--- What the card is now (price, quantity and the entry's edits), for Restore.
+-- What the card would be with a typed price and quantity, the card itself unchanged (the Edit form's live You get and
+-- Deposit): {price, qty (never past the bags), duration, deposit, net, warnings}; nil without a ready card.
+function Q.Preview(price, qty)
+  if state ~= "ready" or not card then return nil end
+  local c = {}
+  for k, v in pairs(card) do c[k] = v end
+  c.price = num(price)
+  local n = tonumber(qty)
+  if n then c.qty = math.max(1, math.min(card.entry.qty, math.floor(n))) end
+  figures(c)
+  return { price = c.price, qty = c.qty, duration = c.duration, deposit = c.deposit, net = c.net, warnings = c.warnings }
+end
+
+-- What the card is now (price, quantity, duration and the entry's edits), for Restore.
 function Q.Snapshot()
   if not card then return nil end
   local e, copy = card.entry, nil
@@ -542,13 +560,15 @@ function Q.Snapshot()
     copy = {}
     for k, v in pairs(e.edits) do copy[k] = v end
   end
-  return { entry = e, price = card.price, qty = card.qty, edits = copy }
+  return { entry = e, price = card.price, qty = card.qty, duration = card.duration, durationSet = card.durationSet,
+           edits = copy }
 end
 
 -- Back to a snapshot of the same card while it is ready; false otherwise.
 function Q.Restore(snap)
   if type(snap) ~= "table" or state ~= "ready" or not card or card.entry ~= snap.entry then return false end
   card.price, card.qty = snap.price, snap.qty
+  card.duration, card.durationSet = snap.duration, snap.durationSet
   snap.entry.edits = snap.edits
   recompute(card)
   notify()

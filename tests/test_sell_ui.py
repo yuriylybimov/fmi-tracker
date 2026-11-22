@@ -480,6 +480,57 @@ class SellUI(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Current().price'), 250)
         self.assertFalse(self.shown(u.price))
 
+    def test_edit_keeps_duration_and_deposit_and_you_get_follows_the_typing(self):
+        # 8d B: the edit form showed only Price, Quantity + Max, You get; Duration and Deposit stay, and change live
+        self.three()
+        self.open_tab()
+        self.answer()
+        u = self.ui()
+        for w in ('durLabel', 'dur', 'depLabel', 'dep'):
+            self.assertFalse(self.shown(u[w]), w)                                      # only in edit mode
+        self.edit()
+        for w in ('durLabel', 'dur', 'depLabel', 'dep'):
+            self.assertTrue(self.shown(u[w]), w)
+        self.assertEqual(u.dur.kitKind, 'Switch')
+        self.assertEqual(u.dep.kitKind, 'Money')
+        self.assertEqual([w.label._text for w in u.dur.words.values()], [self.L('hours') % h for h in (2, 8, 24)])
+        self.assertEqual((u.durLabel._text, u.depLabel._text), (self.L('card', 'duration'), self.L('card', 'deposit')))
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((u.dur.selected, u.dep.value, u.card.youGet.value), (24, 3 * 10 * 40, c.net))
+        self.run_('type_in(FMITracker.sellUI().qty.box, "10"); type_in(FMITracker.sellUI().price.boxes.silver, "7")')
+        self.assertEqual(u.dep.value, 3 * 10 * 10)                                    # follows the typed quantity
+        self.assertEqual(u.card.youGet.value, 700 * 10 * 95 // 100 - 300)
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.price, c.qty), (600, 40))                                 # nothing applied before Enter
+        self.run_('click(FMITracker.sellUI().dur.words[1])')                          # 2 h
+        self.assertEqual(self.ev('ns.Queue.Current().duration'), 2)                    # Queue.Set("duration")
+        self.assertTrue(self.shown(u.price))                                           # the form stays open
+        self.assertEqual((u.price.GetValue(), u.qty.GetValue()), (700, 10))           # and keeps what was typed
+        self.assertEqual((u.dur.selected, u.dep.value), (2, 1 * 10 * 10))
+        self.assertEqual(u.card.youGet.value, 700 * 10 * 95 // 100 - 100)
+        self.run_('local b = FMITracker.sellUI().price.boxes; b.silver._h.OnEscapePressed(b.silver)')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.price, c.qty, c.duration), (600, 40, 24))                 # Esc restores all three
+        self.assertFalse(self.shown(u.dur))
+        self.edit()
+        self.run_('type_in(FMITracker.sellUI().qty.box, "10"); click(FMITracker.sellUI().dur.words[2]); '
+                  'local q = FMITracker.sellUI().qty.box; q._h.OnEnterPressed(q)')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.qty, c.duration, c.deposit), (10, 8, 2 * 10 * 10))       # Enter applies
+        self.assertEqual(self.card_fields()['Duration:'].value._text, self.L('hours') % 8)
+        self.run_('click(FMITracker.sellUI().post)')
+        self.assertEqual((self.ev('_ah.posts[1].duration'), self.ev('_ah.posts[1].qty')), (2, 10))
+
+    def test_retail_edit_offers_the_retail_durations(self):
+        self.run_('WOW_PROJECT_ID = 1')
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        self.answer()
+        self.edit()
+        u = self.ui()
+        self.assertEqual([w.label._text for w in u.dur.words.values()], [self.L('hours') % h for h in (12, 24, 48)])
+        self.assertEqual(u.dur.selected, 48)
+
     def test_typing_never_carries_to_another_card(self):
         self.three()
         self.open_tab()

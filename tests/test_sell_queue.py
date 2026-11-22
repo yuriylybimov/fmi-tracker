@@ -699,6 +699,28 @@ class SellQueue(unittest.TestCase):
         self.run_('ah_ready()')
         self.assertEqual(self.sent(), 1)                                      # and the current one only, live
 
+    def test_a_bait_lowest_never_moves_a_row_to_vendor_pays_more_before_the_live_check(self):
+        # 8d F: the estimate is one level; a few units far below the real price must not decide the group
+        self.commodity(2592, 50, 50, (0, 1, 10))
+        self.run_('FMITrackerDB.sell[2592] = { 13, _t, _t }')                 # the vendor pays 130 for the 10
+        e = lambda: self.ev('ns.Queue.Entries()[1]')
+        self.run_('FMITrackerDB.scan = { at = _t - 60, items = { [2592] = { 5, 2, _t - 60, 50 } }, faction = "Horde", '
+                  'char = ns.char() }; fire("ADDON_LOADED", "FMITracker"); _ah.ready = false; ns.Queue.Start()')
+        self.assertEqual((e().summary.price, e().estFrom), (50, 'scan'))      # the scan's real price, not 5
+        self.assertIsNone(self.ev('ns.Queue.GroupOf(ns.Queue.Entries()[1])'))  # stays in To sell
+        self.assertEqual(self.ids(), '2592')
+        # a scan without a real price: the app's market price; the lowest only when neither is known
+        self.run_('FMITrackerDB.scan.items[2592] = { 5, 2, _t - 60 }; FMITrackerAppData.items[2592][1] = 60; '
+                  'fire("ADDON_LOADED", "FMITracker"); ns.Queue.Start()')
+        self.assertEqual((e().summary.price, e().estFrom), (60, 'app'))
+        self.run_('FMITrackerAppData.items[2592] = nil; ns.Queue.Start()')
+        self.assertEqual(e().summary.price, 5)
+        self.assertEqual(self.ev('ns.Queue.GroupOf(ns.Queue.Entries()[1])'), 'vendor')
+        # the app alone: its market price before its lowest
+        self.run_('FMITrackerDB.scan = nil; fire("ADDON_LOADED", "FMITracker"); '
+                  'FMITrackerAppData.items[2592] = { 60, 5, 100, 1, nil, 0, 50 }; ns.Queue.Start()')
+        self.assertEqual((e().summary.price, e().estFrom), (60, 'app'))
+
     def test_only_the_current_item_is_searched_and_post_searches_the_next(self):
         self.commodity(11, 300, 300, (0, 1, 10))
         self.commodity(12, 200, 200, (0, 2, 10))

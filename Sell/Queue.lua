@@ -6,9 +6,10 @@
 --   one entry per bag slot; ordered by what it brings (the row's "you get") from the most, never re-sorted while the
 --   tab is open. key: the never-sell key (itemId, or "v<itemId>:<suffix>:<itemLevel>" for a variant).
 -- Prices before the live search (entry.est, a book of one level, estFrom): the addon's own full scan when it is newer
---   than the app's data, at most 6 h old and read at this auction house (its side; on Retail its realm) ("scan"; a plain item the scan did not see has no competition; gear in the
---   bags by its variant name, else the lowest of its other suffixes: "similar", N lots), else the app's lowest price
---   ("app"), else none. Only the current entry is searched live (ns.Book), when it becomes current and again before
+--   than the app's data, at most 6 h old and read at this auction house (its side; on Retail its realm) ("scan": its
+--   real price, else the app's market price ("app"), else its lowest; a plain item the scan did not see has no
+--   competition; gear in the bags by its variant name, else the lowest of its other suffixes: "similar", N lots), else
+--   the app's market price, else its lowest ("app"), else none. Only the current entry is searched live (ns.Book), when it becomes current and again before
 --   Post when its book is older than 60 s; a search still waiting for an entry the player left is dropped.
 -- Start() (the tab opens): builds the rows, the first open row of the view becomes the card and is searched.
 -- States: "idle" (no Start yet), "checking" (the card's live search runs), "ready" (the card can be posted), "error"
@@ -170,7 +171,8 @@ local function scanFresh()
 end
 
 -- The row's price before its live search: a book of one level (or none: no competition), where it came from, and for
--- "similar" the number of lots of the item's other suffixes it was taken from.
+-- "similar" the number of lots of the item's other suffixes it was taken from. Its price is the scan's real price, else
+-- the app's market price, the lowest only when neither is known (8d: a bait lowest decided the vendor group).
 local function estimate(e)
   local at = scanFresh()
   local function book(levels) return { commodity = e.commodity, at = at or 0, estimate = true, levels = levels } end
@@ -188,12 +190,19 @@ local function estimate(e)
       if ns.Scan.gearLooked(e.itemId) then return book({}), "scan" end
     elseif not e.variant then
       local sc = ns.Scan.item(e.itemId)
-      if sc then return book({ { price = sc[1], units = sc[2] } }), "scan" end
+      if sc then
+        -- the real price (a few bait lots cannot fake it), else the app's market price, the lowest only without both:
+        -- a bait lowest must not move the row under Vendor pays more before its live search
+        local real, market = num(sc[4]), (e.app or {}).market
+        if real and real > 0 then return book({ { price = real, units = sc[2] } }), "scan" end
+        if market and market > 0 then return book({ { price = market, units = sc[2] } }), "app" end
+        return book({ { price = sc[1], units = sc[2] } }), "scan"
+      end
       return book({}), "scan"                          -- the scan saw no lot of it
     end
   end
   local app = e.app or {}
-  local p = app.low or app.market
+  local p = app.market or app.low                      -- the market price first: the lowest may be bait
   if p and p > 0 then return book({ { price = p, units = app.units or 1 } }), "app" end
   return nil, nil
 end

@@ -4,45 +4,88 @@ local _, ns = ...
 local L = {}
 ns.L = L
 
--- the Sell from Watch tab at the auction house (Sell/UI.lua): a post list
+-- the FMI tab at the auction house (Sell/UI.lua): the side list, the item card, To sell | Lots, the action bar
 L.tab = "FMI"
-L.scan = "Scan"
-L.scanning = "Scan %d / %d"
 L.saveN = "Save (%d)"
 L.loadPrices = "Load app prices"
-L.qty = "×%d"
-L.approx = "~%s"                 -- the app's price, before the scan
 L.pct = "%d%%"                   -- of the usual price
-L.setPrice = "set a price"
-L.youGet = "you get %s"
-L.youLose = "you lose %s"
+L.hours = "%d h"
 L.post = "Post"
 L.postAnyway = "Post anyway"
 L.skip = "Skip"
-L.state = {                      -- a row's state, instead of what you get
-  posted = "posted",
-  skipped = "skipped",
-  gone = "not in bags",
-  error = "no prices",
-  confirm = "confirm in the dialog",
-  refreshing = "checking...",
-}
--- the lots of the selected row, under the list
-L.colPrice = "Price"
-L.colAvail = "Available"
-L.colPct = "% usual"
+L.toSell = "To sell (%d)"        -- the switch: the open rows of the view
+L.lots = "Lots"
+L.done = "Done"                  -- the label over the done rows
+L.progress = "Posted %d / %d"
 L.yours = "yours"
-L.noLots = "No lots on the auction house now."
-L.waitConfirm = "Waiting for the game's confirmation."
-
--- one sentence each
-L.noData = "No Market Intelligence data: start the app, then /reload."
-L.watchEmpty = "Your Watch list is empty: add items in the app."
-L.noneInBags = "None of your Watch items are in your bags."
-L.stuck = "The auction house is not answering. Log out and back in, then scan again."
-L.otherHouse = "App data is for another auction house: prices from the live auction house only."
-L.oldFormat = "No usual price yet: update the app."
-L.summary = "Done: %d posted, %s (deposits %s), %d skipped."   -- the second is youGet or youLose
+L.col = { item = "Item", qty = "Qty", price = "Price", pct = "% usual", get = "You get", info = "Info",
+          avail = "Available", own = "Yours" }
+L.side = { sellFrom = "Sell from", bags = "All bags", watch = "Watch", other = "Other",
+           vendor = "Better at a vendor", hidden = "Hidden", posted = "Posted today" }
+L.card = { price = "Price", qty = "Quantity", duration = "Duration", deposit = "Deposit", vendor = "Vendor",
+           de = "Disenchant" }
+-- the card's status word, a sentence each in its tooltip
+L.status = { ready = "Ready to post", checking = "Checking prices...", waiting = "Waiting for the game",
+             posted = "Posted", idle = "Idle", gone = "Not in bags", error = "No prices", stuck = "Not answering" }
+L.tips = {
+  ready = "The price is live: Post puts it up.",
+  checking = "Searching the auction house for this item.",
+  waiting = "The game shows its own confirmation: answer it first.",
+  posted = "It is on the auction house now.",
+  idle = "Nothing to post here.",
+  gone = "It left your bags: skip it.",
+  error = "The auction house gave no prices for it: skip it.",
+  stuck = "The auction house stopped answering searches.",
+  estimate = "Grey prices are from the last full scan or the app, until this item is searched.",
+}
+-- one sentence each, in the status word's tooltip
+L.notes = {
+  noData = "No Market Intelligence data: prices from the auction house only.",
+  otherHouse = "App data is for another auction house: prices from the live auction house only.",
+  oldFormat = "No usual price yet: update the app.",
+}
+-- INFO: why the row has its price, in plain words
+L.info = {
+  match = "Matching lowest", undercut = "Undercutting", usual = "No competition: usual price",
+  appUsual = "Usual price", own = "Your lot is the lowest", bait = "Looks like bait: next level",
+  similar = "Priced from %d similar", vendor = "Vendor pays more", below = "%d%% below usual", posted = "Posted",
+  skipped = "Skipped", gone = "Not in bags", noPrices = "No prices", setPrice = "Set a price", manual = "Your price",
+}
+-- why a button is disabled (its tooltip)
+L.why = {
+  checking = "This item's prices are being checked.",
+  confirm = "Answer the game's dialog first.",
+  error = "No live prices for it: skip it.",
+  gone = "It is not in your bags any more: skip it.",
+  price = "Set a price first: Edit.",
+  none = "Nothing left to post here.",
+  stuck = "The auction house is not answering.",
+  edit = "Only a card that is ready can be edited.",
+  skip = "Nothing to skip.",
+}
+-- the empty states (instead of the card and the table)
+L.empty = {
+  stuckTitle = "The auction house is not answering",
+  stuckText = "Log out and back in, then open this tab again.",
+  noneTitle = "Nothing in your bags sells on the auction house",
+  noneText = "Bound, grey and quest items stay out.",
+  restTitle = "Nothing left to sell here",
+  restText = "The rest is under Better at a vendor or Hidden.",
+  listTitle = "Nothing to sell from %s",
+  where = "Where they are: %s.",
+  nowhere = "None of them is on your characters.",
+  bank = "bank %d", mail = "mail %d", account = "warband bank %d", char = "%s %d",
+  showAll = "Show all bags",
+  vendorTitle = "Nothing sells better at a vendor",
+  vendorText = "Rows a vendor pays more for than the auction house come here.",
+  hiddenTitle = "Nothing hidden",
+  hiddenText = "Right-click a row to never sell it.",
+  postedTitle = "Nothing posted today",
+  postedText = "What you post comes here, from any window.",
+}
+-- a row's tooltip
+L.rowTip = { never = "Right-click: never sell this", again = "Right-click: sell it again",
+             open = "Click: show it on the card" }
 
 -- the warnings of a row (Sell/Price.lua codes), all in the tooltip of its "!"
 L.warn = {

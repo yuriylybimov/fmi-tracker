@@ -56,7 +56,7 @@ C_Item = {
   GetItemInfo = function(id) return (type(id) == "string" and _names[id]) or "n", "l", 1, 1, 1, "c", "s", 20, "", 0, ({[2770]=10,[2589]=13})[id] or 0 end,
 }
 _names = {}         -- link -> full item name (GetItemInfo of a variant's link)
--- Slot-level bags (Sell/Queue.lua): _slots[bag][slot] = {id, n, link, bound, ilvl, suffix}. A bag listed here is read
+-- Slot-level bags (Sell/Queue.lua): _slots[bag][slot] = {id, n, link, bound, ilvl, suffix, q (quality, 1 by default)}. A bag listed here is read
 -- from _slots; the others (bag 0 by default) from _bags / _bank as before.
 _slots = {}
 C_Container = {
@@ -64,7 +64,8 @@ C_Container = {
   GetContainerItemInfo = function(bag, slot)
     if _slots[bag] then
       local s = _slots[bag][slot]
-      return s and { itemID = s.id, stackCount = s.n or 1, hyperlink = s.link or _links[s.id], isBound = s.bound or false }
+      return s and { itemID = s.id, stackCount = s.n or 1, hyperlink = s.link or _links[s.id], isBound = s.bound or false,
+                     quality = s.q or 1 }
     end
     local src = bag == 0 and _bags or _bank[bag]
     local i = 0

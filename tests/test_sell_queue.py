@@ -1,4 +1,6 @@
-"""Sell from Watch: the queue from Watch items in the character's bags to Post or Skip (Sell/Queue.lua). Copper."""
+"""The FMI tab's queue (Sell/Queue.lua): every sellable item in the character's bags, lists as filters, Post or Skip.
+Rows are priced from the addon's full scan or the app when the tab opens; only the current item is searched live.
+Copper."""
 import sys
 import unittest
 from pathlib import Path
@@ -46,7 +48,18 @@ class SellQueue(unittest.TestCase):
         self.run_('_slots[%d] = _slots[%d] or {}; _slots[%d][%d] = { %s }' % (bag, bag, bag, slot, fields))
 
     def scan(self):
+        """The tab opens (the rows, the first one searched live) and the game answers."""
         self.run_('ns.Queue.Start(); ah_answer_all()')
+
+    def answer(self):
+        self.run_('ah_answer_all()')
+
+    def ids(self, code='ns.Queue.Rows()'):
+        return self.ev('(function() local o = {} for _, e in ipairs(%s) do o[#o + 1] = e.itemId end '
+                       'return table.concat(o, " ") end)()' % code)
+
+    def sent(self):
+        return self.ev('#_ah.sent')
 
     def state(self):
         return self.ev('(ns.Queue.State())')
@@ -56,38 +69,39 @@ class SellQueue(unittest.TestCase):
 
     # ---------------------------------------------------------------- the brief's tests
 
-    def test_queue_is_watch_items_in_bags_ordered_by_what_they_bring(self):
-        self.commodity(2770, 100, 1000, (0, 1, 40))                 # 40 x 100 = 4000 before the scan
-        self.commodity(2589, 50, 10, (0, 3, 200), per_day=300)      # 200 x 50 = 10000
-        self.run_('_ah.status[3001] = 2; FMITrackerAppData.watch[3001] = true; '
-                  'FMITrackerAppData.items[3001] = { 20, 20, 5, 1, nil, 0 }; '      # no usual: market counts
-                  'FMITrackerAppData.watch[3000] = true')                              # watched, not in the bags
-        self.put(0, 2, 'id = 999, n = 5')                                              # in the bags, not watched
+    def test_rows_are_every_sellable_item_in_the_bags_ordered_by_what_you_get(self):
+        self.commodity(2770, 100, 1000, (0, 1, 40))                 # 40 x 100 from the app
+        self.commodity(2589, 50, 10, (0, 3, 200), per_day=300)      # 200 x 50
+        self.run_('_ah.status[3001] = 2; FMITrackerAppData.items[3001] = { 20, 20, 5, 1, nil, 0 }')   # no usual
+        self.put(0, 2, 'id = 999, n = 5')                           # not watched, no price anywhere: last
         self.put(0, 5, 'id = 3001, n = 1')
+        self.put(0, 6, 'id = 4865, n = 3, q = 0')                   # grey: a vendor's, never the auction house's
         self.assertEqual(self.ev('(function() local o = {} for _, e in ipairs(ns.Queue.Build()) do '
                                  'o[#o + 1] = e.itemId .. "x" .. e.qty .. tostring(e.commodity) end '
-                                 'return table.concat(o, " ") end)()'), '2589x200true 2770x40true 3001x1true')
+                                 'return table.concat(o, " ") end)()'), '2589x200true 2770x40true 3001x1true 999x5false')
         self.assertEqual(self.ev('ns.Queue.Build()[1].name'), 'Linen Cloth')
         self.run_('ns.Queue.Start()')
-        st, progress = self.ev('ns.Queue.State()')
-        self.assertEqual((st, progress['done'], progress['total']), ('scanning', 0, 3))
-        self.assertIsNone(self.ev('ns.Queue.Current()'))
-        self.run_('ah_answer_all()')
-        self.assertEqual(self.state(), 'ready')
-        # after the scan 2770 brings more (40 x 1000), but the order stays as it was while the player works
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.state(), 'checking')                  # no scan of its own: the first row, live
+        self.assertEqual(self.sent(), 1)
+        self.assertEqual(self.ev('_ah.sent[1].key.itemID'), 2589)
         c = self.ev('ns.Queue.Current()')
-        self.assertEqual((c.price, c.qty, c.usual, c.perDay, c.cut, c.state), (10, 200, 50, 300, 0.05, 'ready'))
+        self.assertEqual((c.entry.itemId, c.price, c.checked), (2589, 50, False))   # the app's price until then
+        self.answer()
+        self.assertEqual(self.state(), 'ready')
+        # live, 2770 brings more (40 x 1000), but the order stays as it was while the player works
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.ids(), '2589 2770 3001 999')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.price, c.qty, c.usual, c.perDay, c.cut, c.state, c.checked), (10, 200, 50, 300, 0.05, 'ready', True))
         self.assertEqual(c.proposal.reason, 'match')
         # (100 units ahead + 200 ours) / 300 a day = 24 h -> the 24 h duration (index 3), deposit 3 x 10 x 200
         self.assertEqual((c.duration, c.durationIndex, c.deposit), (24, 3, 6000))
         self.assertEqual(c.dataAge, 600)
         self.assertEqual(c.net, 10 * 200 * 95 // 100 - 6000)
         self.assertGreater(self.ev('_changes'), 0)
+        self.assertEqual(self.sent(), 1)                            # the other rows are never searched by themselves
 
     def test_bound_items_and_bank_are_left_out(self):
-        for i in (1, 2, 3, 4, 5):
-            self.run_('FMITrackerAppData.watch[%d] = true' % i)
         self.put(0, 1, 'id = 1, n = 1, bound = true')     # soulbound
         self.put(0, 2, 'id = 2, n = 3')
         self.put(1, 4, 'id = 2, n = 2')                   # Bag_1 is a bag too
@@ -124,8 +138,8 @@ class SellQueue(unittest.TestCase):
         self.put(0, 2, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % BEAR)
         self.assertEqual(self.ev('#ns.Queue.Build()'), 2)
         self.scan()
-        self.assertEqual(self.ev('#_ah.sent'), 2)
-        self.assertEqual(self.ev('_ah.sent[1].key.itemSuffix .. "," .. _ah.sent[2].key.itemSuffix'), '1001,1002')
+        self.assertEqual(self.sent(), 1)                                      # the current one only
+        self.assertEqual(self.ev('_ah.sent[1].key.itemSuffix'), 1001)
         c = self.ev('ns.Queue.Current()')
         self.assertEqual((c.entry.variantName, c.entry.name, c.entry.commodity), ('Blade of the Bear', 'Blade of the Bear', False))
         self.assertEqual((c.entry.itemKey.itemLevel, c.entry.itemKey.itemSuffix), (20, 1001))
@@ -135,6 +149,7 @@ class SellQueue(unittest.TestCase):
         self.assertEqual((p.kind, p.qty, p.bid, p.buyout), ('i', 1, None, 7999))   # buyout per unit
         self.assertEqual(self.ev('table.concat({_ah.posts[1].loc:GetBagAndSlot()}, ",")'), '0,2')
         self.assertEqual(self.ev('ns.Queue.Current().entry.variantName'), 'Blade of the Eagle')
+        self.assertEqual(self.ev('_ah.sent[2].key.itemSuffix'), 1002)          # Post: the next one is searched
 
     def test_a_variant_whose_name_is_not_loaded_takes_the_name_in_its_link(self):
         self.run_('FMITrackerAppData.watch[100] = true; '                 # no _names entry: GetItemInfo says "n"
@@ -162,23 +177,24 @@ class SellQueue(unittest.TestCase):
         self.commodity(12, 200, 200, (0, 2, 10))
         self.commodity(13, 100, 100, (0, 3, 10))
         self.run_('ns.Queue.Start()')
-        self.assertEqual(self.ev('ns.Queue.Open(3)'), False)          # ignored while scanning
-        self.run_('ah_answer_all()')
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)
-        n = self.ev('_changes')
-        self.assertEqual(self.ev('ns.Queue.Open(3)'), True)
+        self.assertEqual(self.ev('ns.Queue.Open(3)'), True)           # also while the first is checked
+        self.assertEqual(self.state(), 'checking')
+        self.answer()
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 13)
-        self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].book ~= nil'), True)   # the answer of the first still prices its row
+        n = self.ev('_changes')
+        self.assertEqual(self.ev('ns.Queue.Open(1)'), True)           # fresh (under 60 s): no new search
+        self.assertEqual((self.state(), self.sent()), ('ready', 2))
         self.assertGreater(self.ev('_changes'), n)
         self.assertEqual(self.ev('ns.Queue.Open(9)'), False)          # no such entry
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 13)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)
         self.run_('_t = _t + 61')
-        self.assertEqual(self.ev('ns.Queue.Open(2)'), True)           # the 60 s rule applies
-        self.assertEqual(self.state(), 'refreshing')
-        self.assertEqual(self.ev('_ah.sent[#_ah.sent].key.itemID'), 12)
-        self.run_('ah_answer_all()')
-        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)       # posts 12, then the next after it
-        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 200)
+        self.assertEqual(self.ev('ns.Queue.Open(3)'), True)           # the 60 s rule applies
+        self.assertEqual(self.state(), 'checking')
+        self.assertEqual(self.ev('_ah.sent[#_ah.sent].key.itemID'), 13)
+        self.answer()
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)       # posts 13, then the first open one
+        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 100)
         self.run_('fire("AUCTION_HOUSE_CLOSED")')
         self.assertEqual(self.ev('ns.Queue.Open(1)'), False)          # ignored when closed
 
@@ -206,6 +222,8 @@ class SellQueue(unittest.TestCase):
         self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 12345)')                  # the player confirmed in the dialog
         self.assertEqual(self.ev('ns.Queue.Summary().posted'), 1)
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.state(), 'checking')                                 # the next one is searched
+        self.answer()
         self.assertEqual(self.state(), 'ready')
         self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 12346)')                  # a later one does not post again
         self.assertEqual(self.ev('ns.Queue.Summary().posted'), 1)
@@ -249,7 +267,7 @@ class SellQueue(unittest.TestCase):
         self.run_('ns.Queue.Set("price", 650); ns.Queue.Set("qty", 12)')
         self.run_('_t = _t + 61; _ah.commodity[2770] = { { unitPrice = 590, quantity = 5 } }')
         self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'refresh'))
-        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(self.state(), 'checking')
         self.assertEqual(self.ev('_ah.sent[#_ah.sent].key.itemID'), 2770)
         self.assertEqual(self.posts(), 0)
         self.run_('ah_answer_all()')
@@ -307,6 +325,7 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.assertEqual(self.posts(), 0)
         self.run_('ns.Queue.Skip()')
+        self.answer()
         self.run_('_slots[0][2].n = 4')                      # fewer than the card posts
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.assertEqual(self.state(), 'gone')
@@ -324,7 +343,9 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 100)
         self.run_('_slots[0][1].link = %r' % EAGLE)              # the player swapped the piece for another suffix
         self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'gone'))
-        self.run_('ns.Queue.Skip(); _slots[0][2].n = 2')
+        self.run_('ns.Queue.Skip()')
+        self.answer()
+        self.run_('_slots[0][2].n = 2')
         self.assertEqual(self.ev('ns.Queue.Current().qty'), 3)
         self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'gone'))
         self.assertEqual(self.posts(), 0)
@@ -335,7 +356,7 @@ class SellQueue(unittest.TestCase):
         self.run_('_seen = {}; ns.Queue.onChange(function(s) _seen[#_seen + 1] = s end)')
         self.run_('ns.Queue.Start(); fire("AUCTION_HOUSE_CLOSED")')       # in the middle of the scan
         self.assertEqual(self.state(), 'closed')
-        self.assertEqual(self.ev('table.concat(_seen, ",")'), 'scanning,closed')   # no card flashes up on the way
+        self.assertEqual(self.ev('table.concat(_seen, ",")'), 'checking,closed')   # no card left on the way
         self.assertIsNone(self.ev('ns.Queue.Current()'))
         self.run_('ah_answer_all()')                                       # late answers change nothing
         self.assertEqual(self.state(), 'closed')
@@ -352,12 +373,14 @@ class SellQueue(unittest.TestCase):
         self.commodity(2770, 600, 600, (0, 1, 20))
         self.commodity(2589, 50, 50, (0, 2, 10))
         self.scan()
-        self.assertEqual(self.ev('#_ah.sent'), 2)                # the first card is fresh: no new search
+        self.assertEqual(self.ev('#_ah.sent'), 1)                # the first card only
         self.assertEqual(self.state(), 'ready')
+        self.run_('ns.Queue.Open(2); ah_answer_all(); ns.Queue.Open(1)')
+        self.assertEqual((self.sent(), self.state()), (2, 'ready'))   # back to a fresh card: no new search
         self.run_('_t = _t + 61; _ah.commodity[2589] = { { unitPrice = 45, quantity = 3 } }; ns.Queue.Skip()')
         self.assertEqual(self.ev('#_ah.sent'), 3)
         self.assertEqual(self.ev('_ah.sent[3].key.itemID'), 2589)
-        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(self.state(), 'checking')
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.run_('ah_answer_all()')
@@ -389,7 +412,8 @@ class SellQueue(unittest.TestCase):
         self.commodity(13, 100, 100, (0, 3, 10))
         self.scan()
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
-        self.assertEqual(self.ev('ns.Queue.Skip()'), True)
+        self.assertEqual(self.ev('ns.Queue.Skip()'), True)                     # also while it is checked
+        self.answer()
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
         self.assertEqual(self.state(), 'done')
         self.assertIsNone(self.ev('ns.Queue.Current()'))
@@ -426,6 +450,7 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.assertEqual(self.posts(), 0)
         self.assertEqual(self.ev('ns.Queue.Skip()'), True)
+        self.answer()
         self.assertEqual(self.state(), 'ready')
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
 
@@ -448,8 +473,8 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Skip()'), False)
         self.assertEqual(self.ev('ns.Queue.Open(2)'), False)
         self.assertEqual(self.posts(), 0)
-        self.run_('ns.Queue.Start()')                              # after a relog the player scans again
-        self.assertEqual(self.state(), 'scanning')
+        self.run_('ns.Queue.Start()')                              # after a relog the tab opens again
+        self.assertEqual(self.state(), 'checking')
         self.assertEqual(self.ev('#_ah.sent'), 2)
         self.run_('ah_answer_all()')
         self.assertEqual(self.state(), 'ready')
@@ -463,8 +488,8 @@ class SellQueue(unittest.TestCase):
         self.run_('ns.Queue.Start()')                              # the next visit, the game still not ready
         self.assertEqual(self.state(), 'stuck')
         self.assertEqual(self.ev('#_ah.sent'), 1)
-        self.run_('_ah.ready = true; ns.Queue.Start()')            # ready again (after a relog): scan as usual
-        self.assertEqual(self.state(), 'scanning')
+        self.run_('_ah.ready = true; ns.Queue.Start()')            # ready again (after a relog): as usual
+        self.assertEqual(self.state(), 'checking')
         self.assertEqual(self.ev('#_ah.sent'), 2)
         self.run_('fire("AUCTION_HOUSE_CLOSED")')
         self.assertEqual(self.state(), 'closed')                    # the flag was cleared
@@ -473,8 +498,8 @@ class SellQueue(unittest.TestCase):
         self.commodity(2770, 600, 600, (0, 1, 20))
         self.commodity(2589, 50, 50, (0, 2, 10))
         self.scan()
-        self.run_('_t = _t + 61; ns.Queue.Skip()')                 # the next card's book is old: asked again
-        self.assertEqual(self.state(), 'refreshing')
+        self.run_('_t = _t + 61; ns.Queue.Skip()')                 # the next card is searched
+        self.assertEqual(self.state(), 'checking')
         self.run_('run_timers()')
         self.assertEqual(self.state(), 'stuck')
         self.assertEqual(self.ev('ns.Queue.Skip()'), False)
@@ -507,7 +532,7 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
         self.assertEqual(self.ev('_ah.posts[1].qty'), 35)
 
-    def test_no_watch_items_in_bags_is_done_at_once(self):
+    def test_nothing_sellable_in_the_bags_is_done_at_once(self):
         self.run_('ns.Queue.Start()')
         self.assertEqual(self.state(), 'done')
         self.assertEqual(self.ev('#_ah.sent'), 0)
@@ -529,6 +554,7 @@ class SellQueue(unittest.TestCase):
         self.assertIsNone(self.ev('ns.Queue.Entries()[1].result'))
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)        # ... and the first open row is next
         self.assertEqual(self.ev('ns.Queue.Open(2)'), True)
+        self.answer()
         self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)
         self.assertEqual(self.ev('ns.Queue.Next()'), 1)
@@ -580,6 +606,165 @@ class SellQueue(unittest.TestCase):
         self.run_('ns.Queue.Open(2)')
         self.assertEqual(self.ev('ns.Queue.Restore(__snap)'), False)            # another card: refused
         self.assertEqual(self.ev('ns.Queue.Current().price'), 50)
+
+    # ---------------------------------------------------------------- 8c: no scan of its own, groups, lists
+
+    def full_scan(self, at, items, gear=None, looked=None):
+        """A saved full scan (FMITrackerDB.scan), read as after a /reload."""
+        rows = ', '.join('[%d] = { %d, %d, %d, %d }' % (i, lo, n, at, lo) for i, (lo, n) in items.items())
+        g = ', '.join('[%d] = { %s }' % (i, ', '.join('[%r] = { %d, %d, %d }' % (nm, *v) for nm, v in by.items()))
+                      for i, by in (gear or {}).items())
+        ids = ', '.join('[%d] = true' % i for i in (looked or []))
+        self.run_('FMITrackerDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s } }; '
+                  'fire("ADDON_LOADED", "FMITracker")' % (at, rows, g, ids))
+
+    def test_rows_are_priced_from_the_full_scan_when_it_is_newer_than_the_app(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.put(0, 3, 'id = 3001, n = 4')                                  # the app does not know it
+        self.full_scan(self.ev('_t - 60'), {2770: (580, 300), 3001: (900, 2)})
+        self.run_('_ah.ready = false; ns.Queue.Start()')                    # nothing answered yet
+        self.assertEqual(self.sent(), 0)
+        sm = lambda i: self.ev('ns.Queue.Entries()[%d].summary' % i)
+        self.assertEqual(self.ids('ns.Queue.Entries()'), '2770 3001 2589')
+        self.assertEqual((sm(1).price, sm(1).checked, sm(1)['from'], sm(1).reason), (580, False, 'scan', 'match'))
+        self.assertEqual((sm(2).price, sm(2)['from'], sm(2).reason), (899, 'scan', 'undercut'))   # an item: 1c under
+        # the scan saw no lot of 2589: no competition, the usual price
+        self.assertEqual((sm(3).price, sm(3)['from'], sm(3).reason), (50, 'scan', 'usual'))
+        self.run_('FMITrackerAppData.at = _t'); self.run_('ns.Queue.Start()')   # the app is newer: its prices
+        self.assertEqual((sm(1).price, sm(1)['from']), (600, 'app'))
+        self.assertIsNone(self.ev('ns.Queue.Entries()[3].summary.price'))     # 3001: no price known
+        self.run_('FMITrackerAppData.at = nil; _t = _t + 7 * 3600; ns.Queue.Start()')   # a scan 7 h old prices nothing
+        self.assertEqual((sm(1).price, sm(1)['from']), (600, 'app'))
+        self.run_('ah_ready()')
+        self.assertEqual(self.sent(), 1)                                      # and the current one only, live
+
+    def test_only_the_current_item_is_searched_and_post_searches_the_next(self):
+        self.commodity(11, 300, 300, (0, 1, 10))
+        self.commodity(12, 200, 200, (0, 2, 10))
+        self.commodity(13, 100, 100, (0, 3, 10))
+        self.run_('_ah.ready = false; ns.Queue.Start()')
+        self.run_('ns.Queue.Open(2); ns.Queue.Open(3)')                     # the player looks around first
+        self.run_('ah_ready()')
+        self.assertEqual(self.sent(), 1)                                      # the waiting searches were dropped
+        self.assertEqual(self.ev('_ah.sent[1].key.itemID'), 13)
+        self.answer()
+        self.assertIsNone(self.ev('ns.Queue.Entries()[1].book'))
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual((self.sent(), self.ev('_ah.sent[2].key.itemID'), self.state()), (2, 11, 'checking'))
+        self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)            # not before its prices are live
+        self.assertEqual(self.ev('#_ah.posts'), 1)
+
+    def test_better_at_a_vendor_has_its_own_group(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 5, 5, (0, 2, 10))
+        self.run_('FMITrackerDB.sell[2589] = { 13, _t, _t }')              # the vendor pays 130 for 10
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.GroupOf(ns.Queue.Entries()[2])'), 'vendor')
+        self.assertEqual(self.ids(), '2770')                                 # To sell: not the vendor's
+        c = self.ev('ns.Queue.Counts()')
+        self.assertEqual((c.bags, c.vendor, c.hidden), (1, 1, 0))
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.state(), 'done')                               # the vendor row is not next
+        self.run_('ns.Queue.SetView("vendor")')
+        self.assertEqual(self.ids(), '2589')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)    # it can still be posted from there
+        self.assertEqual(self.ev('ns.Queue.View()'), 'vendor')
+        self.answer()
+        self.assertEqual(self.ev('ns.Queue.Post(true)'), (False, 'blocking'))  # never by the key
+
+    def test_never_sell_hides_a_row_and_sell_again_brings_it_back(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.run_('_names[%r] = "Blade of the Bear"' % BEAR)
+        self.put(0, 3, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % BEAR)
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Never(1, true)'), True)           # the current one: the next comes
+        self.assertEqual(self.ev('FMITrackerDB.never[2770]'), True)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.ids(), '2589 100')
+        self.run_('ns.Queue.Never(3, true)')
+        self.assertEqual(self.ev('FMITrackerDB.never["v100:1001:20"]'), True)   # a variant by its own key
+        self.assertEqual(self.ev('ns.Queue.Counts().hidden'), 2)
+        self.run_('ns.Queue.Start()')                                        # remembered next time
+        self.assertEqual(self.ids(), '2589')
+        self.run_('ns.Queue.SetView("hidden")')
+        self.assertEqual(self.ids(), '2770 100')
+        self.assertIsNone(self.ev('ns.Queue.Current()'))                    # nothing is posted from Hidden
+        self.assertEqual(self.ev('ns.Queue.Open(1)'), False)
+        self.run_('ns.Queue.Never(1, false); ns.Queue.SetView("bags")')       # sell again
+        self.assertIsNone(self.ev('FMITrackerDB.never[2770]'))
+        self.assertEqual(self.ids(), '2770 2589')
+
+    def test_lists_filter_the_rows(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))                          # commodity() puts it on Watch
+        self.commodity(2589, 50, 50, (0, 2, 10))
+        self.put(0, 3, 'id = 3001, n = 4')
+        self.run_('FMITrackerAppData.watch = { [2589] = true }')
+        lists = lambda: [(l.id, l.name) for l in self.ev('ns.Queue.Lists()').values()]
+        self.assertEqual(lists(), [('list:watch', 'Watch')])                 # format 1: Watch is the only list
+        self.run_('FMITrackerAppData.lists = { watch = { name = "Watch", items = { 2589 } }, '
+                  'ore = { name = "Ore", items = { [2770] = true, [3001] = true } } }')
+        self.scan()
+        self.assertEqual(lists(), [('list:watch', 'Watch'), ('list:ore', 'Ore')])
+        self.run_('ns.Queue.SetView("list:ore")')
+        self.assertEqual(self.ids(), '2770 3001')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2770)
+        c = self.ev('ns.Queue.Counts()')
+        self.assertEqual((c.bags, c['list:watch'], c['list:ore']), (3, 1, 2))
+        self.run_('ns.Queue.SetView("list:watch")')
+        self.assertEqual((self.ids(), self.ev('ns.Queue.Current().entry.itemId')), ('2589', 2589))
+        self.answer()
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.state(), 'done')                               # nothing more on Watch
+        self.assertEqual(self.ids(), '2589')                                 # done rows stay in their view
+        self.run_('ns.Queue.SetView("list:gone")')                           # a list the app no longer has
+        self.assertEqual(self.ev('ns.Queue.View()'), 'bags')
+
+    def test_where_the_items_of_a_list_are(self):
+        self.run_('FMITrackerAppData.watch = { [2770] = true, [2589] = true }; '
+                  'FMITrackerDB.chars["Orakh Gorehowl"].bank = { [2770] = 12, [999] = 4 }; '
+                  'FMITrackerDB.chars["Orakh Gorehowl"].mail = { [2589] = 3 }; '
+                  'FMITrackerDB.account = { [2589] = 2 }; '
+                  'FMITrackerDB.chars["Alt Gorehowl"] = { bags = { [2770] = 5 }, bank = { ["v2589"] = 1 } }; '
+                  'FMITrackerDB.chars["Other Gorehowl"] = { bags = { [999] = 5 } }')
+        w = self.ev('ns.Queue.Where("list:watch")')
+        self.assertEqual((w.bank, w.mail, w.account), (12, 3, 2))
+        self.assertEqual([(c.name, c.n) for c in w.chars.values()], [('Alt Gorehowl', 6)])
+
+    def test_posted_today_comes_from_the_log(self):
+        me = self.ev('ns.char()')
+        self.run_('local d = os.date("*t", _t); _midnight = _t - (d.hour * 3600 + d.min * 60 + d.sec); '
+                  'FMITrackerDB.log = { (_midnight - 5) .. "|ap|2770|Copper Ore|20|600|60|24|%s", '
+                  '_midnight .. "|ap|2589|Linen Cloth|10|50|30|24|%s", '
+                  '_midnight .. "|ap|2589|Linen Cloth|5|50|30|24|Alt Gorehowl", '
+                  '(_midnight + 9) .. "|vs|2589|Linen Cloth|5|50|0|0|%s", '
+                  '(_midnight + 10) .. "|ap|3001|Thing|1|900|30|8|%s" }' % (me, me, me, me))
+        p = list(self.ev('ns.Queue.PostedToday()').values())
+        self.assertEqual([(x.itemId, x.qty, x.price, x.deposit, x.hours) for x in p],
+                         [(3001, 1, 900, 30, 8), (2589, 10, 50, 30, 24)])      # newest first, mine, today
+        self.assertEqual(self.ev('ns.Queue.Counts().posted'), 2)
+
+    def test_gear_rows_use_their_variant_price_else_the_lowest_similar_one(self):
+        self.run_('C_Item.GetItemInfoInstant = function(x) if x == 100 or x == 200 then return x, "W", "S", "", 0, 2, 7 end '
+                  'return x end; _names[%r] = "Blade of the Bear"; _names[%r] = "Blade of the Eagle"' % (BEAR, EAGLE))
+        self.put(0, 1, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % BEAR)
+        self.put(0, 2, 'id = 100, link = %r, ilvl = 20, suffix = 1002' % EAGLE)
+        self.put(0, 3, 'id = 200')                                          # looked for, none listed
+        self.full_scan(self.ev('_t - 60'), {}, {100: {'Blade of the Eagle': (5000, 1, 1), 'Blade of the Monkey': (3000, 2, 3),
+                                                     'Blade of the Owl': (4000, 1, 1)}}, looked=[100, 200])
+        self.run_('_ah.ready = false; ns.Queue.Start()')
+        es = {e.name: e for e in self.ev('ns.Queue.Entries()').values()}
+        eagle, bear = es['Blade of the Eagle'].summary, es['Blade of the Bear'].summary
+        self.assertEqual((eagle.price, eagle['from'], eagle.reason), (4999, 'scan', 'undercut'))
+        self.assertEqual((bear.price, bear['from'], bear.reason, bear.similar), (2999, 'similar', 'similar', 5))
+        self.assertEqual(es[''].summary['from'], 'scan')                     # 200 (no name loaded): no competition
+        self.assertEqual((es[''].summary.reason, es[''].summary.price), ('none', None))   # no usual: set a price
+        # the live search of the Bear finds none of its own, the app has no usual for it: the similar price stays
+        self.run_('for i, e in ipairs(ns.Queue.Entries()) do if e.name == "Blade of the Bear" then ns.Queue.Open(i) end end; '
+                  'ah_ready(); ah_answer_all()')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.entry.name, c.checked, c.price, c.proposal.reason), ('Blade of the Bear', True, 2999, 'similar'))
 
 
 if __name__ == '__main__':

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - `/fmit kit` previews the addon's UI elements.
+- **The FMI tab, rebuilt from the UI kit.** Left, where to sell from: All bags, your app lists (Watch), and Better at a vendor, Hidden, Posted today, each with its count. On top, the card of the current item: price (+ % of the usual), quantity, duration, deposit, vendor and disenchant value, what you get; Edit opens the price and quantity fields (Enter applies, Esc puts the card back). Below, To sell | Lots: one table with the reason for every price in plain words ("Matching lowest", "Looks like bait: next level", "Vendor pays more", ...); done rows under "Done". At the bottom: "Posted X / N", Skip, Post. Right-click a row to never sell it (Hidden: right-click to sell it again).
+- **Everything sellable in your bags, no separate scan.** The rows are priced the moment the tab opens, from the addon's own full scan (or the app's data when it is newer), in grey until checked; only the item on the card is searched live, and Post moves to the next one. Rows a vendor pays more for go to their own group.
+- **Gear in your bags is priced by its variant.** The full scan now reads the lots of the weapons and armour that are in your bags (only those) per suffix; a piece without lots of its own is priced from its other suffixes ("Priced from N similar").
 
 ## 0.14.4 (22 Nov 2026)
 

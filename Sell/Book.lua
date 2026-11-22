@@ -1,6 +1,7 @@
 -- FMI Tracker: Sell from Watch, the order book of one item from the live auction house.
--- ns.Book.Request(itemKey, cb, isCommodity): cb(book) or cb(nil, "closed" | "timeout" | "unavailable"), book as in Price.lua:
--- {commodity, at, levels = {{price, units, own}, ...}} by price ascending, one level per (price, own).
+-- ns.Book.Request(itemKey, cb, isCommodity) -> req: cb(book) or cb(nil, "closed" | "timeout" | "unavailable"), book as in
+-- Price.lua: {commodity, at, levels = {{price, units, own}, ...}} by price ascending, one level per (price, own).
+-- ns.Book.Forget(req): a request not sent yet is dropped (its cb is never called); true when it was.
 -- One request at a time, first come first served; the next starts when the system is ready and our own full scan is not
 -- being read. Never buys or posts: only SendSearchQuery.
 local _, ns = ...
@@ -96,8 +97,22 @@ function B.Request(itemKey, cb, isCommodity)
     local AH = C_AuctionHouse
     isCommodity = AH and AH.GetItemCommodityStatus and AH.GetItemCommodityStatus(itemKey.itemID) == Enum.ItemCommodityStatus.Commodity
   end
-  queue[#queue + 1] = { key = itemKey, cb = cb, commodity = isCommodity and true or false }
+  local req = { key = itemKey, cb = cb, commodity = isCommodity and true or false }
+  queue[#queue + 1] = req
   pump()
+  return req
+end
+
+-- The caller no longer needs an answer (the player moved to another item): a request still waiting is dropped; one
+-- already sent runs to its end, so the game's request queue is never left with a question nobody reads.
+function B.Forget(req)
+  for i, r in ipairs(queue) do
+    if r == req then
+      table.remove(queue, i)
+      return true
+    end
+  end
+  return false
 end
 
 -- The auction house closed (or the caller gave up): every waiting callback hears err.

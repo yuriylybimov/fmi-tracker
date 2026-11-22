@@ -1,23 +1,34 @@
--- FMI Tracker: Sell from Watch, the queue: Watch items in the character's bags, one card at a time, Post or Skip.
--- ns.Queue.Build() -> entries {itemKey, itemId, name, qty, locations = {ItemLocation, ...}, commodity, variantName|nil}:
---   a commodity is one entry for all its stacks; any other item (and a variant) is one entry per bag slot; ordered by
---   what it brings (quantity x usual, else market price) from the most, and never re-sorted after the scan.
--- ns.Queue.Start(): builds the queue and asks ns.Book for every entry in order; State() -> state, {done, total}.
--- States: "idle" (no Start yet), "scanning", "ready" (the card can be posted), "refreshing" (the card's book is older
---   than 60 s and is asked again), "error" (its book failed: skip it), "gone" (the items left the bags: skip it),
---   "confirm" (the game asked the player to confirm the post in its own dialog: the card waits for
---   AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (after the last entry), "closed" (the auction house closed: a new
---   Start is needed), "stuck" (a search timed out: the game's auction house stops answering until a relog, so every other
---   search is cancelled; Post, Skip and Open are refused). Stuck lasts the session: closing the auction house keeps it,
---   and a new Start sends nothing while IsThrottledMessageSystemReady() is false (a ready system clears it).
--- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
--- entry.app = {usual, market, perDay, otherHouse} from the app (Build), for the row before the scan.
--- entry.summary = {price, qty, net, usual, warnings}: kept for every entry whose book came, for its row.
--- After a post or a skip the first entry without a result (Next(), top-down) becomes the card; none left: "done".
+-- FMI Tracker: the FMI tab's queue: every item in the character's bags the auction house takes, one card at a time,
+-- Post or Skip. Lists (the app's, else its Watch) filter the rows; there is no scan of its own.
+-- ns.Queue.Build() -> entries {key, itemKey, itemId, name, qty, locations = {ItemLocation, ...}, commodity, variant,
+--   variantName|nil, link, quality, app, est, estFrom, similar, summary}: every bag item that is not bound, not grey and
+--   whose commodity status the game knows; a commodity is one entry for all its stacks, any other item (and a variant)
+--   one entry per bag slot; ordered by what it brings (the row's "you get") from the most, never re-sorted while the
+--   tab is open. key: the never-sell key (itemId, or "v<itemId>:<suffix>:<itemLevel>" for a variant).
+-- Prices before the live search (entry.est, a book of one level, estFrom): the addon's own full scan when it is newer
+--   than the app's data and at most 6 h old ("scan"; a plain item the scan did not see has no competition; gear in the
+--   bags by its variant name, else the lowest of its other suffixes: "similar", N lots), else the app's lowest price
+--   ("app"), else none. Only the current entry is searched live (ns.Book), when it becomes current and again before
+--   Post when its book is older than 60 s; a search still waiting for an entry the player left is dropped.
+-- Start() (the tab opens): builds the rows, the first open row of the view becomes the card and is searched.
+-- States: "idle" (no Start yet), "checking" (the card's live search runs), "ready" (the card can be posted), "error"
+--   (its search failed: skip it), "gone" (the items left the bags: skip it), "confirm" (the game asked the player to
+--   confirm the post in its own dialog: the card waits for AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (no open
+--   row in the view), "closed" (the auction house closed: a new Start is needed), "stuck" (a search timed out: the
+--   game's auction house stops answering until a relog, so every other search is cancelled; Post, Skip and Open are
+--   refused). Stuck lasts the session: closing the auction house keeps it, and a new Start sends nothing while
+--   IsThrottledMessageSystemReady() is false (a ready system clears it).
+-- The view (SetView(id), View()): "bags" (all bags) or "list:<id>" (To sell: not hidden, not better at a vendor),
+--   "vendor" (better at a vendor: the vendor pays more than the auction house nets), "hidden" (never sell), "posted"
+--   (posted today, from the log; nothing to post there). Rows() -> the view's entries (and the card's), Counts(),
+--   Lists(), GroupOf(entry), Never(i, on), Where(listId), PostedToday(). Next() -> the first open row of the view.
+-- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err,
+--   checked: its prices are live, from).
+-- entry.summary = {price, qty, net, usual, warnings, reason, checked, from, similar, edited}: what its row shows.
+-- After a post or a skip the first open row of the view becomes the card; none left: "done".
 -- The duration is the shortest that sells, unless /fmit duration set a fixed one this edition has (DB.opt.duration).
--- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Next(), Summary(), Entries(), Edition(),
--- Snapshot() / Restore(snap) (the screen's Esc undoes an edit in place), onChange(fn). The screen no longer sets a
--- duration; Set("duration") is kept for the API and the tests (the duration setting is DB.opt.duration).
+-- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), IndexOf(entry),
+-- Edition(), Snapshot() / Restore(snap) (the card's Esc undoes an edit), onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
 local _, ns = ...
@@ -25,11 +36,16 @@ local Q = {}
 ns.Queue = Q
 local S = ns.Sell
 
-local FRESH = 60                       -- seconds a book stays good when its card opens
-local entries, idx, state, progress, gen = {}, 0, "idle", { done = 0, total = 0 }, 0
+local FRESH = 60                       -- seconds a book stays good when its card opens or posts
+local SCAN_AGE = 6 * 3600              -- a full scan older than this prices no row
+local entries, idx, state, gen = {}, 0, "idle", 0
 local card, faction
 local wasStuck = false                 -- a search timed out this session (until /reload or a relog)
+local waiting                          -- {e, req}: the live search of the card's entry, until it answers
+local view = "bags"
+local lists                            -- Lists(), kept until the next Start
 local listeners = {}
+local GROUPS = { vendor = true, hidden = true, posted = true }
 
 local function num(x) if type(x) == "number" then return x end return nil end
 local function edition() return (WOW_PROJECT_ID == 18) and "forever" or "retail" end
@@ -51,7 +67,7 @@ local function setState(s)
   notify()
 end
 
--- What the app knows of an entry for the auction house that is open: {usual, perDay, market, otherHouse}.
+-- What the app knows of an entry for the auction house that is open: {usual, perDay, market, low, units, otherHouse}.
 local function appFor(entry, fac)
   local d = ns.appData()
   local v = num(d.v) or 1
@@ -59,11 +75,12 @@ local function appFor(entry, fac)
   if entry.variant then                -- a variant is priced by its full name only, never like the plain item
     local row = type(d.vn) == "table" and entry.variantName and d.vn[entry.variantName]
     if type(row) ~= "table" then return {} end
-    return { usual = v >= 2 and num(row[4]) or nil, market = num(row[1]) }
+    return { usual = v >= 2 and num(row[4]) or nil, market = num(row[1]), low = num(row[2]), units = num(row[3]) }
   end
   local row = type(d.items) == "table" and d.items[entry.itemId]
   if type(row) ~= "table" then return {} end
-  return { usual = v >= 2 and num(row[7]) or nil, perDay = num(row[5]), market = num(row[1]) }
+  return { usual = v >= 2 and num(row[7]) or nil, perDay = num(row[5]), market = num(row[1]), low = num(row[2]),
+           units = num(row[3]) }
 end
 
 local function vendorOf(itemId)
@@ -103,17 +120,15 @@ local function itemNameOf(id, link, variant)
   return name
 end
 
--- fn(itemId, location, info, commodity, variant) for every Watch item in the bags that can be sold.
+-- fn(itemId, location, info, commodity, variant) for every item in the bags the auction house takes: not bound, not
+-- grey (poor quality: the vendor's), its commodity status known.
 local function eachSellable(fn)
-  local watch = ns.appData().watch
-  if type(watch) ~= "table" then return end
   ns.Holdings.bagSlots(function(bag, slot, info)
-    local id = info.itemID
-    if not watch[id] then return end
+    if info.quality == 0 then return end
     local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
     local commodity = sellable(loc, info)
     if commodity == nil then return end
-    fn(id, loc, info, commodity, ns.isVariant(info.hyperlink))
+    fn(info.itemID, loc, info, commodity, ns.isVariant(info.hyperlink))
   end)
 end
 
@@ -124,34 +139,48 @@ local function keyOf(loc, id)
   return AH.MakeItemKey(id)
 end
 
-function Q.Build()
-  local fac = houseFaction()
-  local out, byId = {}, {}
-  eachSellable(function(id, loc, info, commodity, variant)
-    local n = info.stackCount or 1
-    local grouped = commodity and not variant
-    local e = grouped and byId[id]
-    if e then
-      e.qty = e.qty + n
-      e.locations[#e.locations + 1] = loc
-      return
+local function neverKey(e)
+  if not e.variant then return e.itemId end
+  local k = e.itemKey or {}
+  return ("v%d:%d:%d"):format(e.itemId, k.itemSuffix or 0, k.itemLevel or 0)
+end
+
+-- The full scan's time when it may price the rows: newer than the app's data and at most SCAN_AGE old.
+local function scanFresh()
+  local at = ns.Scan.at()
+  if not at or ns.now() - at > SCAN_AGE then return nil end
+  local d = ns.appData()
+  if num(d.at) and d.at >= at then return nil end
+  return at
+end
+
+-- The row's price before its live search: a book of one level (or none: no competition), where it came from, and for
+-- "similar" the number of lots of the item's other suffixes it was taken from.
+local function estimate(e)
+  local at = scanFresh()
+  local function book(levels) return { commodity = e.commodity, at = at or 0, estimate = true, levels = levels } end
+  if at then
+    if ns.Scan.isGear(e.itemId) then
+      local g = ns.Scan.gear(e.itemId)
+      local mine = g and g[e.name]
+      if mine then return book({ { price = mine[1], units = mine[2] } }), "scan" end
+      local low, n = nil, 0
+      for _, v in pairs(g or {}) do
+        if not low or v[1] < low then low = v[1] end
+        n = n + (v[3] or 1)
+      end
+      if low then return book({ { price = low, units = 1 } }), "similar", n end
+      if ns.Scan.gearLooked(e.itemId) then return book({}), "scan" end
+    elseif not e.variant then
+      local sc = ns.Scan.item(e.itemId)
+      if sc then return book({ { price = sc[1], units = sc[2] } }), "scan" end
+      return book({}), "scan"                          -- the scan saw no lot of it
     end
-    local name = itemNameOf(id, info.hyperlink, variant)
-    e = { itemKey = keyOf(loc, id), itemId = id, name = name or "", qty = n, locations = { loc }, commodity = commodity,
-          variant = variant, variantName = variant and name or nil, link = info.hyperlink, order = #out + 1 }
-    out[#out + 1] = e
-    if grouped then byId[id] = e end
-  end)
-  for _, e in ipairs(out) do
-    local app = appFor(e, fac)
-    e.app = app
-    e.worth = e.qty * (app.usual or app.market or 0)
   end
-  table.sort(out, function(a, b)
-    if a.worth ~= b.worth then return a.worth > b.worth end
-    return a.order < b.order
-  end)
-  return out
+  local app = e.app or {}
+  local p = app.low or app.market
+  if p and p > 0 then return book({ { price = p, units = app.units or 1 } }), "app" end
+  return nil, nil
 end
 
 local function indexOf(list, v)
@@ -188,25 +217,37 @@ local function recompute(c)
   c.deposit = depositOf(c)
   c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
   c.warnings = S.Warnings(c)
-  -- what the entry's row shows: the price and the most important warning
-  c.entry.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings }
+  local e = c.entry
+  -- what the entry's row shows: the price, what it brings and why
+  e.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings,
+                reason = c.proposal and c.proposal.reason, checked = c.checked, from = c.from, similar = e.similar,
+                edited = e.edits ~= nil and e.edits.price ~= nil }
 end
 
 local function makeCard(e)
-  local app, d = appFor(e, faction), ns.appData()
+  local app, d = e.app or appFor(e, faction), ns.appData()
+  local live = e.book ~= nil
   local c = {
-    entry = e, book = e.book, err = e.err, edition = edition(), qty = e.qty, cut = S.Cut(faction),
-    usual = app.usual, perDay = (not e.variant) and app.perDay or nil, otherHouse = app.otherHouse,
-    vendor = vendorOf(e.itemId), state = state,
+    entry = e, book = e.book or e.est, checked = live, from = live and "live" or e.estFrom, err = e.err,
+    edition = edition(), qty = e.qty, cut = S.Cut(faction), usual = app.usual,
+    perDay = (not e.variant) and app.perDay or nil, otherHouse = app.otherHouse, vendor = vendorOf(e.itemId),
+    state = state,
   }
   if num(d.at) then c.dataAge = ns.now() - d.at end
-  for _, lv in ipairs(e.book and e.book.levels or {}) do
+  for _, lv in ipairs(c.book and c.book.levels or {}) do
     if lv.own then
       c.ownUnits = (c.ownUnits or 0) + (lv.units or 0)
       c.ownPrice = c.ownPrice or lv.price
     end
   end
-  c.proposal = S.Propose(e.book, { usual = c.usual, edition = c.edition })
+  local ctx = { usual = c.usual, edition = c.edition }
+  c.proposal = S.Propose(c.book, ctx)
+  -- gear priced from its other suffixes: so it stays when the live search finds none of its own and the app has no
+  -- usual price for it
+  if e.estFrom == "similar" and e.est and (not live or c.proposal.reason == "none") then
+    c.proposal = S.Propose(e.est, ctx)
+    c.proposal.reason = "similar"
+  end
   c.price = c.proposal.price
   -- what the player typed on this entry stays when its book is asked again
   local ed = e.edits
@@ -219,43 +260,140 @@ local function makeCard(e)
   return c
 end
 
+-- ---------------------------------------------------------------- lists, groups, the view
+
+local function listSet(items)
+  local set = {}
+  if type(items) ~= "table" then return set end
+  for k, v in pairs(items) do
+    if type(v) == "number" then set[v] = true elseif v and type(k) == "number" then set[k] = true end
+  end
+  return set
+end
+
+-- The app's lists (Data.lua format 2: lists = {[id] = {name, items}}), Watch first; else its Watch as the one list.
+-- {id = "list:<id>", name, set = {[itemId] = true}}
+function Q.Lists()
+  if lists then return lists end
+  local d, out = ns.appData(), {}
+  if type(d.lists) == "table" and next(d.lists) ~= nil then
+    for id, l in pairs(d.lists) do
+      if type(l) == "table" then
+        out[#out + 1] = { id = "list:" .. tostring(id), key = tostring(id), name = tostring(l.name or id),
+                          set = listSet(l.items) }
+      end
+    end
+    table.sort(out, function(a, b)
+      if (a.key == "watch") ~= (b.key == "watch") then return a.key == "watch" end
+      return a.name:lower() < b.name:lower()
+    end)
+  elseif type(d.watch) == "table" then
+    out[1] = { id = "list:watch", key = "watch", name = ns.L.side.watch, set = listSet(d.watch) }
+  end
+  lists = out
+  return out
+end
+
+local function listOf(id)
+  for _, l in ipairs(Q.Lists()) do if l.id == id then return l end end
+  return nil
+end
+
+local function hidden(e)
+  local DB = ns.DB()
+  return DB ~= nil and type(DB.never) == "table" and DB.never[e.key] == true
+end
+
+local function vendorBetter(e)
+  for _, w in ipairs(e.summary and e.summary.warnings or {}) do
+    if w.code == "vendor" then return true end
+  end
+  return false
+end
+
+-- "hidden" (never sell), "vendor" (the vendor pays more than the auction house nets) or nil (to sell)
+function Q.GroupOf(e)
+  if hidden(e) then return "hidden" end
+  if vendorBetter(e) then return "vendor" end
+  return nil
+end
+
+local function inView(e)
+  local g = Q.GroupOf(e)
+  if view == "vendor" or view == "hidden" then return g == view end
+  if view == "posted" or g ~= nil then return false end
+  if view == "bags" then return true end
+  local l = listOf(view)
+  return l ~= nil and l.set[e.itemId] == true
+end
+
+-- The first entry without a result in the view, top-down; nil when there is none (always in Hidden and Posted today).
+function Q.Next()
+  if view == "hidden" or view == "posted" then return nil end
+  for i, e in ipairs(entries) do
+    if not e.result and inView(e) then return i end
+  end
+  return nil
+end
+
+-- The view's entries in the queue's order (done ones too), and the card's entry wherever it belongs now.
+function Q.Rows()
+  local out, cur = {}, card and card.entry
+  for _, e in ipairs(entries) do
+    if e == cur or inView(e) then out[#out + 1] = e end
+  end
+  return out
+end
+
+-- ---------------------------------------------------------------- the live search
+
 local onBook                           -- set below (open and onBook call each other)
 
 local function request(e)
-  local my = gen
-  ns.Book.Request(e.itemKey, function(book, err) onBook(my, e, book, err) end, e.commodity)
+  local my, w = gen, { e = e }
+  waiting = w
+  w.req = ns.Book.Request(e.itemKey, function(book, err)
+    if waiting == w then waiting = nil end
+    onBook(my, e, book, err)
+  end, e.commodity)
 end
 
-local function show()
-  local e = entries[idx]
-  card = makeCard(e)
-  setState(e.book and "ready" or "error")
+-- a search still waiting for an entry that is no longer the card is dropped (one already sent runs to its end)
+local function forget(e)
+  if waiting and waiting.e ~= e then
+    if waiting.req then ns.Book.Forget(waiting.req) end
+    waiting = nil
+  end
 end
 
 local function stale(e) return e.book and ns.now() - (e.book.at or 0) > FRESH end
 
-local function refresh(e)
+local function check(e)
   card = makeCard(e)
-  setState("refreshing")
-  request(e)
+  setState("checking")
+  if not (waiting and waiting.e == e) then request(e) end
 end
 
--- The entry i becomes the card; past the last one the queue is done.
+-- The entry i becomes the card; past the last one the view is done.
 local function open(i)
   idx = i
   local e = entries[i]
+  forget(e)
   if not e then
     card = nil
     return setState("done")
   end
-  if stale(e) then return refresh(e) end
-  show()
+  if e.book and not stale(e) then
+    card = makeCard(e)
+    return setState("ready")
+  end
+  check(e)
 end
 
 local function close()
   if state == "idle" or state == "closed" then return end
   gen = gen + 1                        -- callbacks of this queue are ignored from now on
-  card = nil
+  card, waiting = nil, nil
   setState(wasStuck and "stuck" or "closed")
   ns.Book.Cancel("closed")
 end
@@ -265,7 +403,7 @@ end
 local function stuck()
   gen = gen + 1                        -- the cancelled requests below are ignored
   wasStuck = true
-  card = nil
+  card, waiting = nil, nil
   setState("stuck")
   ns.Book.Cancel("stuck")
 end
@@ -275,40 +413,87 @@ onBook = function(my, e, book, err)
   if err == "closed" then return close() end
   if err == "timeout" then return stuck() end
   e.book, e.err = book, (not book) and (err or "unavailable") or nil
-  if book then makeCard(e) end         -- the entry's summary for its row (the card itself is made when it opens)
-  if state == "scanning" then
-    progress.done = progress.done + 1
-    if progress.done >= progress.total then return open(1) end
-    return notify()
+  local c = makeCard(e)                -- the entry's row is live now, the card too when it is this one
+  if state == "checking" and entries[idx] == e then
+    card = c
+    return setState(book and "ready" or "error")
   end
-  if state == "refreshing" and entries[idx] == e then show() end
+  notify()
 end
 
+-- The tab opens: the rows (priced from the full scan or the app), the first open row of the view becomes the card.
 function Q.Start()
+  lists = nil
+  if view ~= "bags" and not GROUPS[view] and not listOf(view) then view = "bags" end
   if wasStuck then
     local AH = C_AuctionHouse
     if not (AH and AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()) then
-      card = nil
+      entries, idx, card = Q.Build(), 0, nil           -- the rows still count in the side list
       return setState("stuck")
     end
     wasStuck = false
   end
-  local waiting = state == "scanning" or state == "refreshing"
+  local searching = waiting ~= nil
   gen = gen + 1
-  if waiting then ns.Book.Cancel("restart") end
-  faction = houseFaction()
+  waiting = nil
+  if searching then ns.Book.Cancel("restart") end
   entries, idx, card = Q.Build(), 0, nil
-  progress = { done = 0, total = #entries }
-  if #entries == 0 then return setState("done") end
-  setState("scanning")
-  for _, e in ipairs(entries) do request(e) end
+  open(Q.Next() or (#entries + 1))
+end
+
+function Q.Build()
+  faction = houseFaction()
+  local out, byId = {}, {}
+  eachSellable(function(id, loc, info, commodity, variant)
+    local n = info.stackCount or 1
+    local grouped = commodity and not variant
+    local e = grouped and byId[id]
+    if e then
+      e.qty = e.qty + n
+      e.locations[#e.locations + 1] = loc
+      return
+    end
+    local name = itemNameOf(id, info.hyperlink, variant)
+    e = { itemKey = keyOf(loc, id), itemId = id, name = name or "", qty = n, locations = { loc }, commodity = commodity,
+          variant = variant, variantName = variant and name or nil, link = info.hyperlink, quality = info.quality,
+          order = #out + 1 }
+    out[#out + 1] = e
+    if grouped then byId[id] = e end
+  end)
+  for _, e in ipairs(out) do
+    e.key = neverKey(e)
+    e.app = appFor(e, faction)
+    e.est, e.estFrom, e.similar = estimate(e)
+    makeCard(e)                                        -- its row: price, you get, warnings before the live search
+  end
+  table.sort(out, function(a, b)
+    local x, y = a.summary.net, b.summary.net
+    if x ~= y then
+      if x == nil then return false end
+      if y == nil then return true end
+      return x > y
+    end
+    return a.order < b.order
+  end)
+  return out
 end
 
 function Q.Current() return card end
 function Q.Edition() return edition() end
 function Q.Entries() return entries end
-function Q.State() return state, { done = progress.done, total = progress.total } end
+function Q.IndexOf(e) return indexOf(entries, e) end
+function Q.State() return state end
+function Q.View() return view end
 function Q.onChange(fn) listeners[#listeners + 1] = fn end
+
+-- Another view (a side list id): the card moves to the view's first open row when its own entry is not in it.
+function Q.SetView(id)
+  if id ~= "bags" and not GROUPS[id] and not listOf(id) then id = "bags" end
+  view = id
+  local busy = state == "idle" or state == "closed" or state == "stuck" or state == "confirm"
+  if busy or (card and inView(card.entry)) then return notify() end
+  open(Q.Next() or (#entries + 1))
+end
 
 function Q.Set(field, value)
   if state ~= "ready" or not card then return false end
@@ -378,14 +563,6 @@ local function stillInBags(c)
   return nil
 end
 
--- The first entry without a result, top-down; nil when every entry has one.
-function Q.Next()
-  for i, e in ipairs(entries) do
-    if not e.result then return i end
-  end
-  return nil
-end
-
 local function advance() open(Q.Next() or (#entries + 1)) end
 
 local function recordPosted(c)
@@ -409,8 +586,8 @@ end
 
 -- One post with the card's numbers, then the next entry. fromKey: the key binding, which never posts on a blocking
 -- warning (only a click on "Post anyway" does). Returns true when the game's Post call was made, else false and why
--- ("price", "blocking", "duration", "refresh": the book was older than 60 s and is asked again, "gone", "error").
--- When the game asks for a confirmation the card waits in "confirm" until AUCTION_HOUSE_AUCTION_CREATED.
+-- ("price", "blocking", "duration", "refresh": the book was older than 60 s and is asked again, "gone", "error", or
+-- the state). When the game asks for a confirmation the card waits in "confirm" until AUCTION_HOUSE_AUCTION_CREATED.
 function Q.Post(fromKey)
   if state ~= "ready" or not card then return false, state end
   local c = card
@@ -423,7 +600,7 @@ function Q.Post(fromKey)
   local durationIndex = indexOf(S.Durations(c.edition), c.duration)
   if not durationIndex then return false, "duration" end
   if stale(c.entry) then
-    refresh(c.entry)
+    check(c.entry)
     return false, "refresh"
   end
   local loc = stillInBags(c)
@@ -451,11 +628,13 @@ function Q.Post(fromKey)
   return true
 end
 
--- The screen opens entry i (a click on its row): only once the scan is over and while the queue is open; never while
--- a post waits for the game's dialog ("confirm": Skip is the way out) nor for an entry already posted.
+-- The screen opens entry i (a click on its row): while the tab is open; never while a post waits for the game's dialog
+-- ("confirm": Skip is the way out), nor for an entry already posted or one that is never sold.
 function Q.Open(i)
   local e = entries[i]
-  if not card or state == "confirm" or state == "stuck" or not e or (e.result and e.result.state == "posted") then return false end
+  if not e or state == "idle" or state == "closed" or state == "confirm" or state == "stuck" then return false end
+  if (e.result and e.result.state == "posted") or hidden(e) then return false end
+  if card and card.entry == e then return true end
   open(i)
   return true
 end
@@ -465,6 +644,99 @@ function Q.Skip()
   entries[idx].result = { state = "skipped" }
   advance()
   return true
+end
+
+-- Never sell entry i (on) or sell it again (off): FMITrackerDB.never[key]. The card moves on when it was this one.
+function Q.Never(i, on)
+  local e, DB = entries[i], ns.DB()
+  if not (e and DB) then return false end
+  if on and state == "confirm" and card and card.entry == e then return false end   -- the game's dialog waits on it
+  DB.never = DB.never or {}
+  DB.never[e.key] = on and true or nil
+  if on and card and card.entry == e then advance() else notify() end
+  return true
+end
+
+-- Where the items of a list are when they are not in the bags: this character's bank and mail, the warband bank, the
+-- other characters (bags, bank, mail), from what FMI Tracker last saw. {bank, mail, account, chars = {{name, n}, ...}}
+function Q.Where(id)
+  local l, DB = listOf(id), ns.DB()
+  local out = { bank = 0, mail = 0, account = 0, chars = {} }
+  if not (l and DB) then return out end
+  local function sum(t)
+    local n = 0
+    if type(t) ~= "table" then return 0 end
+    for k, v in pairs(t) do
+      local itemId = type(k) == "number" and k or tonumber(tostring(k):match("^v(%d+)$"))
+      if itemId and l.set[itemId] and type(v) == "number" then n = n + v end
+    end
+    return n
+  end
+  local me = ns.char()
+  local mine = type(DB.chars) == "table" and DB.chars[me]
+  if mine then out.bank, out.mail = sum(mine.bank), sum(mine.mail) end
+  out.account = sum(DB.account)
+  for name, ch in pairs(DB.chars or {}) do
+    if name ~= me and type(ch) == "table" then
+      local n = sum(ch.bags) + sum(ch.bank) + sum(ch.mail)
+      if n > 0 then out.chars[#out.chars + 1] = { name = name, n = n } end
+    end
+  end
+  table.sort(out.chars, function(a, b)
+    if a.n ~= b.n then return a.n > b.n end
+    return a.name < b.name
+  end)
+  return out
+end
+
+local function dayStart(t)
+  local fn = date or (os and os.date)
+  local ok, d = false, nil
+  if fn then ok, d = pcall(fn, "*t", t) end
+  if ok and type(d) == "table" and d.hour then return t - (d.hour * 3600 + (d.min or 0) * 60 + (d.sec or 0)) end
+  return t - t % 86400
+end
+
+-- This character's posts since midnight, from the `ap` lines of the log (Post.lua), newest first:
+-- {at, itemId, name, qty, price (per unit), deposit, hours}
+function Q.PostedToday()
+  local DB, out = ns.DB(), {}
+  if not (DB and type(DB.log) == "table") then return out end
+  local from, me = dayStart(ns.now()), ns.char()
+  for i = #DB.log, 1, -1 do
+    local line = DB.log[i]
+    local ts = type(line) == "string" and tonumber(line:match("^(%d+)|"))
+    if ts and ts < from then break end
+    if ts then
+      local f = {}
+      for part in (line .. "|"):gmatch("([^|]*)|") do f[#f + 1] = part end
+      if f[2] == "ap" and f[9] == me then
+        out[#out + 1] = { at = ts, itemId = tonumber(f[3]), name = f[4], qty = tonumber(f[5]), price = tonumber(f[6]),
+                          deposit = tonumber(f[7]), hours = tonumber(f[8]) }
+      end
+    end
+  end
+  return out
+end
+
+-- The side list's numbers: open rows per source ("bags", "list:<id>"), open rows better at a vendor, every hidden
+-- row, today's posts.
+function Q.Counts()
+  local n = { bags = 0, vendor = 0, hidden = 0, posted = #Q.PostedToday() }
+  local all = Q.Lists()
+  for _, l in ipairs(all) do n[l.id] = 0 end
+  for _, e in ipairs(entries) do
+    local g = Q.GroupOf(e)
+    if g == "hidden" then n.hidden = n.hidden + 1
+    elseif not e.result then
+      if g then n[g] = n[g] + 1
+      else
+        n.bags = n.bags + 1
+        for _, l in ipairs(all) do if l.set[e.itemId] then n[l.id] = n[l.id] + 1 end end
+      end
+    end
+  end
+  return n
 end
 
 function Q.Summary()

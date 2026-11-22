@@ -243,8 +243,9 @@ local function TooltipLines(itemId, link, bound)
       if it then realP, realSrc, change = it[1], appSrc, it[6] end
     end
   end
-  -- AuctionDB's own line is per item id, any suffix: a variant's Min buyout is its own and shows anyway
-  local showMin = minP and (variant or not noMin)
+  -- AuctionDB's own line is per item id, any suffix: a suffix variant's min is its own and shows anyway; a variant
+  -- without a suffix (enchant, gems, bonus ids) has the lots of its base name, the min and count AuctionDB shows
+  local showMin = minP and ((variant and suffix) or not noMin)
   -- 0.11.6: the 3% rule only avoids repeating the min; with the min hidden (AuctionDB loaded) the real price is the
   -- only FMI price and always shows
   local showReal = realP and (not showMin or math.abs(realP - minP) >= minP * 0.03)

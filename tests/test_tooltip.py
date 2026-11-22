@@ -263,6 +263,24 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(self.lines(14121, EAGLE), [('FMI of the Eagle (1 min ago, 3 listed)', '80s'),
                                                     ('FMI real price', '90s')])
 
+    def test_with_auctiondb_loaded_a_variant_without_a_suffix_shows_no_min_and_no_count(self):
+        # review 8g: an enchanted, gemmed or bonus-id piece has the lots of its base name: AuctionDB's line already
+        # shows that min and count; only a suffix line is an exception
+        self.app_data()
+        band = '|cff1eff00|Hitem:14122:1883:::::::::::|h[Plain Band]|h|r'                 # enchanted
+        bonus = '|cff1eff00|Hitem:14122::::::1002:::::|h[Plain Band]|h|r'                 # bonus ids
+        self.run_('_names[%r] = "Plain Band"; _names[%r] = "Plain Band"; local byId = C_Item.GetItemNameByID; '
+                  'C_Item.GetItemNameByID = function(id) if id == 14122 then return "Plain Band" end return byId(id) end; '
+                  'C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}' % (band, bonus))
+        self.full_scan(2000000 - 600, gear={14122: {'Plain Band': (450, 7, 3)}}, looked=[14122])
+        self.assertEqual(self.lines(14122, band), [])                           # AuctionDB shows that min and count
+        self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Plain Band"] = {500, 400, 1}}')
+        got = self.lines(14122, bonus)
+        self.assertEqual(got, [('FMI real price (1 min ago)', '5s')])           # the real price is what it lacks
+        self.assertFalse([l for l in got if l[0].startswith('FMI min') or 'listed' in l[0]])
+        self.run_('C_AddOns = nil')
+        self.assertEqual(self.lines(14122, bonus)[0], ('FMI min (1 min ago, 1 listed)', '4s'))   # without AuctionDB
+
     def test_nothing_to_add_while_auctiondb_shows_the_min(self):
         # a plain item seen only live while AuctionDB is loaded: AuctionDB shows its min, FMI has nothing to add
         self.run_('FMITrackerAppData = nil; _t = 3000000; FMITrackerDB.live[2770] = {120, 5, 3000000 - 60}; '

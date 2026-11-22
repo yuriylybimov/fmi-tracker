@@ -549,7 +549,8 @@ function Q.Preview(price, qty)
   local n = tonumber(qty)
   if n then c.qty = math.max(1, math.min(card.entry.qty, math.floor(n))) end
   figures(c)
-  return { price = c.price, qty = c.qty, duration = c.duration, deposit = c.deposit, net = c.net, warnings = c.warnings }
+  return { price = c.price, qty = c.qty, duration = c.duration, deposit = c.deposit, net = c.net,
+           warnings = c.warnings }
 end
 
 -- What the card is now (price, quantity, duration and the entry's edits), for Restore.

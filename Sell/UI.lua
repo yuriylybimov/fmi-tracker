@@ -8,8 +8,9 @@
 --            Price (+ % of usual; grey until the live search), Quantity, Duration, Deposit, Vendor, Disenchant, You get;
 --            Edit opens the fields (gold / silver / copper, quantity + Max) beside Duration (the edition's three, a
 --            click sets it) and Deposit; Deposit and You get follow the typing (Queue.Preview): Enter applies both
---            fields, Esc restores the card, its duration too (Queue.Snapshot / Restore). The fields always show what Post sends: filled when Edit opens, dropped when
---            the card changes or is not ready, and Post / Skip / another click apply them first.
+--            fields, Esc restores the card, its duration too (Queue.Snapshot / Restore). The fields always show what
+--            Post sends: filled when Edit opens, dropped when the card changes or is not ready, and Post / Skip /
+--            another click apply them first.
 --   below:   To sell (N) | Lots. To sell: Item, Qty, Price, % usual (hidden when no row has a usual price), You get,
 --            Info (why the price, in plain words); done rows under "Done"; a click opens the row on the card, a
 --            right-click never sells it (in Hidden: sells it again). Lots: the current item's live lots; a click on a

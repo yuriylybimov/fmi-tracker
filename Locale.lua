@@ -75,37 +75,38 @@ L.kit = {
   tipHint = "Click: show it on the card.",
 }
 
--- 8e: item tooltips (Tooltip.lua) in the TSM layout: one header "FMI · <source>" with the units listed and the age at the
--- right, rows under it (indented by the tooltip code); "over a recipe" the craft block with its own header
+-- 8g: item tooltips (Tooltip.lua) in flat lines, like the other auction addons' lines: every line "FMI <what>" (fmi),
+-- the source and age of the first price in brackets ("real price (51 min ago)", "min (in game, 5 min ago, 10 listed)");
+-- over a recipe the "FMI craft: ..." lines
 L.tip = {
-  head = "FMI · %s",             -- %s: the source of the prices, or notSeen
-  inGame = "in game",            -- the addon's own full scan or a live search
-  app = "app",                   -- the app's data when it names no house (else its house, "Horde #113")
+  fmi = "FMI %s",                -- every line
+  meta = "%s (%s)",              -- a label and what its brackets say
+  sep = ", ",                    -- between the parts in the brackets
+  inGame = "in game",            -- the addon's own full scan or a live search (the app's data: its age alone)
   notSeen = "not seen on the AH",
   listed = "%d listed",
-  notListed = "not listed",      -- a variant the scan looked for and the app does not have
-  sep = " · ",
   ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },
-  min = "Min buyout",
-  real = "Real price",
-  day = "24 h",
-  demand = "Demand",
+  min = "min",                   -- a suffix piece's line is named by its suffix instead ("of the Eagle")
+  real = "real price",
+  day = "24h",
+  demand = "demand",
   perDay = "%s · ~%d/day",
   tier = { [3] = "sells fast", [2] = "sells steadily", [1] = "sells slowly", [0] = "not selling" },
-  de = "Disenchant",
+  de = "disenchant",
   deAbout = "~%s",
   deAtLeast = "at least %s",
   deOver = "(+%s vs lowest)",
-  sale = "Your last sale (%s)",
-  buy = "Your last buy (%s)",
-  others = "Other suffixes (%d)",
+  sale = "your last sale (%s)",
+  buy = "your last buy (%s)",
+  others = "other suffixes",     -- the count of them leads its brackets: "other suffixes (10, 51 min ago)"
   range = "%s – %s",
-  craft = "FMI craft",
-  reagents = "Reagents",
-  sells = "Sells",
-  sellsN = "Sells (%d per craft)",
-  profit = "Profit after %d%% cut",
-  noPrice = "No AH price",
+  craft = "craft: %s",
+  reagents = "reagents",
+  sells = "sells",
+  sellsN = "sells (%d per craft)",
+  profit = "profit after %d%% cut",
+  noPrice = "no AH price for %s",
+  list = ", ",                   -- between the names of reagents without a price
   -- /fmit why: which step of the variant order answered
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
           app = "variant price: step 2, the app's data by its name",

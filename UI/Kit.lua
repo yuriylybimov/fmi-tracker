@@ -5,8 +5,8 @@
 --
 --   K.color(name[, quality]) -> r, g, b   gold (GameFontNormal), white (GameFontHighlight), grey (GameFontDisable),
 --                                         green / red (GREEN_ / RED_FONT_COLOR: signed money only), orange (warnings),
---                                         quality (C_Item.GetItemQualityColor, ITEM_QUALITY_COLORS), label (light
---                                         blue: the item tooltip's row labels, 8e)
+--                                         quality (C_Item.GetItemQualityColor, ITEM_QUALITY_COLORS), tip (light
+--                                         orange: the left text of the FMI item tooltip lines, 8g)
 --   K.Text(parent, kind, text)            title GameFontNormalLarge gold | body GameFontHighlight | small
 --                                         GameFontHighlightSmall | hint GameFontDisableSmall | grey GameFontDisable |
 --                                         header GameFontNormalSmall gold, upper case | number NumberFontNormal |
@@ -152,7 +152,7 @@ function K.color(name, q)
   if name == "red" then return colorRGB("RED_FONT_COLOR", 1, 0.1, 0.1) end
   if name == "orange" then return colorRGB("ORANGE_FONT_COLOR", 1, 0.5, 0.25) end
   if name == "edge" then return 0.3, 0.3, 0.3 end           -- the thin border of an inset (InsetFrameTemplate)
-  if name == "label" then return 0.6, 0.8, 1 end            -- 8e: light blue, the labels of the item tooltip rows
+  if name == "tip" then return 0.86, 0.62, 0.36 end         -- 8g: light orange, the left text of the item tooltip lines
   if name == "quality" and q then
     local fn = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
     if fn then

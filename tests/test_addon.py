@@ -299,7 +299,7 @@ class Addon(unittest.TestCase):
 
     # ------------------------------------------------------------ tooltip lines from the app (0.5.0)
     def lines(self, item_id, link=None):
-        """The FMI block as plain tuples: coin icons read as g/s/c, colour codes dropped, the line kind left out."""
+        """The FMI lines as plain tuples: coin icons read as g/s/c, colour codes dropped."""
         import re
         def plain(v):
             v = re.sub(r'\|TInterface\\MoneyFrame\\UI-(Gold|Silver|Copper)Icon[^|]*\|t', lambda m: m.group(1)[0].lower(), v)
@@ -314,32 +314,31 @@ class Addon(unittest.TestCase):
 
     def test_market_lowest_demand_own_trades_and_the_watch_mark(self):
         self.app_data()
-        # 8e: the TSM layout, one header with the app's house, units and age, rows under it
-        self.assertEqual(self.lines(2770), [('FMI · Horde #113', '300 listed · 1 min ago'), ('   Min buyout', '1g 10s'),
-                                            ('   Real price', '1g 25s 50c'), ('   Demand', 'sells fast · ~42/day'),
-                                            ('   Your last sale (2 h ago)', '1g 19s')])
-        self.assertEqual(self.lines(2589), [('FMI · Horde #113', '12 listed · 1 min ago'), ('   Min buyout', '49c'),
-                                            ('   Demand', 'not selling'), ('   Your last buy (10 min ago)', '45c')])
-        self.assertEqual(self.lines(999), [('FMI · not seen on the AH', '1 min ago')])      # 8e: was nothing
+        # 8g: flat lines, the app's age in the first price line's label
+        self.assertEqual(self.lines(2770), [('FMI min (1 min ago, 300 listed)', '1g 10s'), ('FMI real price', '1g 25s 50c'),
+                                            ('FMI demand', 'sells fast · ~42/day'), ('FMI your last sale (2 h ago)', '1g 19s')])
+        self.assertEqual(self.lines(2589), [('FMI min (1 min ago, 12 listed)', '49c'), ('FMI demand', 'not selling'),
+                                            ('FMI your last buy (10 min ago)', '45c')])
+        self.assertEqual(self.lines(999), [('FMI not seen on the AH (1 min ago)',)])      # 8e: was nothing
         self.lua.execute('FMITrackerAppData["items"][2770][6] = -6; FMITrackerAppData["items"][2589][6] = 1')
-        self.assertIn(('   24 h', '-6%'), self.lines(2770))
-        self.assertIn(('   24 h', '+1%'), self.lines(2589))
+        self.assertIn(('FMI 24h', '-6%'), self.lines(2770))
+        self.assertIn(('FMI 24h', '+1%'), self.lines(2589))
 
     def test_a_variant_gets_no_price_of_the_plain_item(self):
         self.app_data()
         got = self.lines(2770, '|cffffffff|Hitem:2770::::::1234:::::|h[Copper Ore]|h|r')
-        self.assertFalse([l for l in got if l[0] in ('   Min buyout', '   Real price')])
-        self.assertIn(('   Your last sale (2 h ago)', '1g 19s'), got)           # own trades still shown
+        self.assertFalse([l for l in got if l[0].startswith(('FMI min', 'FMI real price'))])
+        self.assertIn(('FMI your last sale (2 h ago)', '1g 19s'), got)           # own trades still shown
 
     def test_a_suffix_variant_gets_its_own_price_by_name(self):
         self.app_data()
         self.lua.execute('FMITrackerAppData["vn"] = {["Aboriginal Vest of the Eagle"] = {9000, 8000, 3}}; '
                          'C_Item.GetItemInfo = function(x) if type(x) == "string" then return x:match("%[(.-)%]") end return "n" end')
         got = self.lines(14121, '|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r')
-        self.assertEqual(got[:3], [('FMI · Horde #113', '3 listed · 1 min ago'), ('   Min buyout', '80s'), ('   Real price', '90s')])
-        # 8e: another suffix the app does not have: the range of the ones it has, "not listed"
+        self.assertEqual(got[:2], [('FMI of the Eagle (1 min ago, 3 listed)', '80s'), ('FMI real price', '90s')])
+        # 8e: another suffix the app does not have: the range of the ones it has
         self.assertEqual(self.lines(14121, '|cff1eff00|Hitem:14121::::::1235:::::|h[Aboriginal Vest of the Bear]|h|r'),
-                         [('FMI · Horde #113', 'not listed · 1 min ago'), ('   Other suffixes (1)', '80s')])
+                         [('FMI other suffixes (1, 1 min ago)', '80s')])
 
     def test_the_default_bonus_id_is_not_a_variant_a_real_bonus_is(self):
         v = self.lua.eval('FMITracker.isVariant')
@@ -352,12 +351,12 @@ class Addon(unittest.TestCase):
         self.lua.execute('_tt = {lines = {}, AddDoubleLine = function(self, a, b) table.insert(self.lines, a) end, AddLine = function(self, a) table.insert(self.lines, a) end}')
         self.lua.eval('FMITracker.addLines')(self.lua.eval('_tt'), 2770, '|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r')
         got = list(self.lua.eval('_tt.lines').values())
-        self.assertIn('   Min buyout', got)                                      # the made item's (variant) link is ignored
+        self.assertIn('FMI min (1 min ago, 300 listed)', got)                  # the made item's (variant) link is ignored
 
     def test_old_prices_say_so_and_the_lines_can_be_switched_off(self):
         self.app_data(at_offset=8 * 3600)
-        self.assertEqual(self.lines(2770)[0], ('FMI · Horde #113', '300 listed · 8 h ago'))
-        self.assertIn('|cfff07a6a8 h ago|r', self.lua.eval('FMITracker.tooltipLines')(2770, None)[1][2])     # 8e: red over 6 h
+        self.assertEqual(self.lines(2770)[0], ('FMI min (8 h ago, 300 listed)', '1g 10s'))   # 8g: the age without colour
+        self.assertEqual(self.lua.eval('FMITracker.tooltipLines')(2770, None)[1][1], 'FMI min (8 h ago, 300 listed)')
         self.lua.execute('SlashCmdList["FMITRACKER"]("tooltip off")')
         self.assertEqual(self.lines(2770), [])
 
@@ -461,9 +460,9 @@ class Addon(unittest.TestCase):
     def test_the_tooltip_says_what_disenchanting_gives_and_how_much_over_the_lowest_lot(self):
         self.app_data()
         self.lua.execute('FMITrackerAppData["items"][4243] = {900, 800, 4, 1}; FMITrackerAppData["de"] = {[4243] = {1250, 1}, [4244] = {300, 0}}')
-        self.assertIn(('   Disenchant', '~12s 50c (+4s 50c vs lowest)'), self.lines(4243))
-        self.assertIn(('   Disenchant', 'at least 3s'), self.lines(4244))
-        self.assertFalse([l for l in self.lines(2770) if l[0] == '   Disenchant'])
+        self.assertIn(('FMI disenchant', '~12s 50c (+4s 50c vs lowest)'), self.lines(4243))
+        self.assertIn(('FMI disenchant', 'at least 3s'), self.lines(4244))
+        self.assertFalse([l for l in self.lines(2770) if l[0] == 'FMI disenchant'])
 
     def test_without_app_data_nothing_is_added(self):
         self.lua.execute('FMITrackerAppData = nil')
@@ -508,15 +507,15 @@ class Addon(unittest.TestCase):
         self.lua.execute('FMITrackerAppData = nil; _t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 12550, totalQuantity = 340}}')
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.lua.execute('_t = 3000120')
-        self.assertEqual(self.lines(2770), [('FMI · in game', '340 listed · 2 min ago'), ('   Min buyout', '1g 25s 50c')])
+        self.assertEqual(self.lines(2770), [('FMI min (in game, 2 min ago, 340 listed)', '1g 25s 50c')])
         self.app_data()                                                       # the app's data too: the live min leads
         self.lua.execute('_t = 3000120')
-        # 8e: one Min buyout, the one you saw; the app's real price beside it only when 3% or more away
-        self.assertEqual(self.lines(2770)[:3], [('FMI · in game', '340 listed · 2 min ago'), ('   Min buyout', '1g 25s 50c'),
-                                                ('   Demand', 'sells fast · ~42/day')])
+        # 8e: one min, the one you saw; the app's real price beside it only when 3% or more away, with its own age (8g)
+        self.assertEqual(self.lines(2770)[:2], [('FMI min (in game, 2 min ago, 340 listed)', '1g 25s 50c'),
+                                                ('FMI demand', 'sells fast · ~42/day')])
         self.lua.execute('_browse[1].minPrice = 11000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-        self.assertEqual(self.lines(2770)[:3], [('FMI · in game', '340 listed · 1 min ago'), ('   Min buyout', '1g 10s'),
-                                                ('   Real price', '1g 25s 50c')])
+        self.assertEqual(self.lines(2770)[:2], [('FMI min (in game, 1 min ago, 340 listed)', '1g 10s'),
+                                                ('FMI real price (11 d ago)', '1g 25s 50c')])
 
     def test_live_prices_survive_a_reload_and_old_ones_hide(self):
         self.lua.execute(self.AH)
@@ -525,7 +524,7 @@ class Addon(unittest.TestCase):
         self.g.fire('ADDON_LOADED', 'FMITracker')                             # the saved table is read again after a reload
         self.assertEqual(self.live(2770), (120, 5, 3000000))
         self.lua.execute('FMITrackerAppData = nil; _t = 3000000 + 7 * 3600')
-        self.assertEqual(self.lines(2770), [('FMI · in game', '5 listed · 7 h ago'), ('   Min buyout', '1s 20c')])
+        self.assertEqual(self.lines(2770), [('FMI min (in game, 7 h ago, 5 listed)', '1s 20c')])
         self.lua.execute('_t = 3000000 + 25 * 3600')
         self.assertEqual(self.lines(2770), [])                                # older than a day: hidden
 
@@ -684,11 +683,11 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 2000300')
         self.assertEqual(self.scan(2770), (9000, 10, 2000000))
         got = self.lines(2770)
-        self.assertEqual(got[:3], [('FMI · in game', '10 listed · 5 min ago'), ('   Min buyout', '90s'), ('   Real price', '1g 30s')])
-        self.assertEqual(len([l for l in got if l[0] == '   Min buyout']), 1)          # no second, older min line
-        self.assertIn(('   Demand', 'sells fast · ~42/day'), got)
+        self.assertEqual(got[:2], [('FMI min (in game, 5 min ago, 10 listed)', '90s'), ('FMI real price', '1g 30s')])
+        self.assertEqual(len([l for l in got if l[0].startswith('FMI min')]), 1)       # no second, older min line
+        self.assertIn(('FMI demand', 'sells fast · ~42/day'), got)
         self.lua.execute('FMITrackerAppData["at"] = 2000200')            # after a reload the app's data is newer again
-        self.assertEqual(self.lines(2770)[:2], [('FMI · Horde #113', '300 listed · 1 min ago'), ('   Min buyout', '1g 10s')])
+        self.assertEqual(self.lines(2770)[0], ('FMI min (1 min ago, 300 listed)', '1g 10s'))
 
     def test_24h_from_the_scan_against_the_app_market_a_day_before(self):
         self.app_data(at_offset=3 * 3600)
@@ -696,18 +695,18 @@ class Addon(unittest.TestCase):
         self.lua.execute(self.REPL)
         self.lua.execute('_t = 2000000; _repl = {{2770, 10, 110440}}')    # 11044 each = +10% on 10040
         self.replicate()
-        self.assertIn(('   24 h', '+10%'), self.lines(2770))
+        self.assertIn(('FMI 24h', '+10%'), self.lines(2770))
 
     def test_with_auctiondb_loaded_no_min_lines_only_what_it_lacks(self):
         self.app_data()
         self.lua.execute('C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}')
         got = self.lines(2770)
-        self.assertFalse([l for l in got if l[0] == '   Min buyout'])
-        self.assertEqual(got[:2], [('FMI · Horde #113', '300 listed · 1 min ago'), ('   Real price', '1g 25s 50c')])
+        self.assertFalse([l for l in got if l[0].startswith('FMI min')])
+        self.assertEqual(got[0], ('FMI real price (1 min ago)', '1g 25s 50c'))  # 8g: no listed count either
         self.lua.execute('SlashCmdList["FMITRACKER"]("min on")')
-        self.assertEqual(self.lines(2770)[1][0], '   Min buyout')
+        self.assertEqual(self.lines(2770)[0][0], 'FMI min (1 min ago, 300 listed)')
         self.lua.execute('SlashCmdList["FMITRACKER"]("min auto"); C_AddOns = nil')
-        self.assertEqual(self.lines(2770)[1][0], '   Min buyout')     # no AuctionDB: the min is back
+        self.assertEqual(self.lines(2770)[0][0], 'FMI min (1 min ago, 300 listed)')     # no AuctionDB: the min is back
 
     def test_with_auctiondb_loaded_the_real_price_shows_even_near_the_min(self):
         # Coal: 5s 40c min, 5s 55c real (within 3%) - with FMI min hidden there must still be an FMI price
@@ -718,10 +717,10 @@ class Addon(unittest.TestCase):
         self.replicate()
         self.lua.execute('_t = 2000300')
         got = self.lines(2770)
-        self.assertFalse([l for l in got if l[0] == '   Min buyout'])
-        self.assertEqual(got[:2], [('FMI · in game', '10 listed · 5 min ago'), ('   Real price', '5s 40c')])
+        self.assertFalse([l for l in got if l[0].startswith('FMI min')])
+        self.assertEqual(got[0], ('FMI real price (in game, 5 min ago)', '5s 40c'))
         self.lua.execute('C_AddOns = nil')
-        self.assertFalse([l for l in self.lines(2770) if l[0] == '   Real price'])  # min shown: no repeat
+        self.assertFalse([l for l in self.lines(2770) if l[0].startswith('FMI real price')])  # min shown: no repeat
 
     def test_the_house_is_scanned_on_opening_at_most_every_15_min(self):
         self.lua.execute(self.REPL)
@@ -749,10 +748,10 @@ class Addon(unittest.TestCase):
                                  re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', v))
         got = [tuple(plain(v) for v in (l[1], l[2]) if v is not None)
                for l in cl(self.lua.eval('{{id = 2589, count = 6, name = "Linen"}}'), 2770, 1).values()]
-        self.assertEqual(got, [('FMI craft',), ('   Reagents', '3s'), ('   Sells', '1g 25s 50c'),
-                               ('   Profit after 5% cut', '+1g 16s 23c')])  # 12550 * .95 - 300 = 11622.5
+        self.assertEqual(got, [('FMI craft: reagents', '3s'), ('FMI craft: sells', '1g 25s 50c'),
+                               ('FMI craft: profit after 5% cut', '+1g 16s 23c')])  # 12550 * .95 - 300 = 11622.5
         miss = cl(self.lua.eval('{{id = 9999, count = 1, name = "Star Ruby"}}'), 2770, 1)
-        self.assertEqual((miss[2][1], miss[2][2]), ('   No AH price', 'Star Ruby'))
+        self.assertEqual((miss[1][1], miss[1][2]), ('FMI craft: no AH price for Star Ruby', None))
 
     def test_the_trade_skill_tooltip_gets_the_craft_lines(self):
         self.app_data()
@@ -766,7 +765,7 @@ class Addon(unittest.TestCase):
                          'function GetTradeSkillItemLink() return 2770 end')
         self.g.fire('PLAYER_LOGIN')
         self.lua.execute('GameTooltip:SetTradeSkillItem(3)')
-        self.assertEqual(list(self.lua.eval('GameTooltip.n').values())[:3], ['FMI craft', '   Reagents', '   Sells'])
+        self.assertEqual(list(self.lua.eval('GameTooltip.n').values())[:3], ['FMI craft: reagents', 'FMI craft: sells', 'FMI craft: profit after 5% cut'])
         self.lua.execute('GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(3, 1)')                   # a reagent: no craft lines
         self.assertEqual(len(self.lua.eval('GameTooltip.n')), 0)
 
@@ -837,7 +836,7 @@ class Addon(unittest.TestCase):
         g.fire('ADDON_LOADED', 'FMITracker')
         g.fire('PLAYER_LOGIN')
         lua.execute('FMITrackerAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
-        self.assertEqual(lua.eval('(function() local t = tip(); _post(t, {id = 3840, type = 0}); return t.n end)()'), 4)   # 8e: header, min, 24 h, demand
+        self.assertEqual(lua.eval('(function() local t = tip(); _post(t, {id = 3840, type = 0}); return t.n end)()'), 3)   # 8g: min, 24h, demand
         self.assertEqual(lua.eval('(function() local t = tip(); ShoppingTooltip1 = t; _post(t, {id = 3840, type = 0}); return t.n end)()'), 0)
 
     # ------------------------------------------------------------ quiet saving (0.7.0)

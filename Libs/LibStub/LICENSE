@@ -1,9 +1,0 @@
-LibStub is in the Public Domain.
-
-From the header of LibStub.lua (revision 103, 2014-10-16, mikk):
-
-  LibStub is a simple versioning stub meant for use in Libraries.  http://www.wowace.com/addons/libstub/ for more info
-  LibStub is hereby placed in the Public Domain
-  Credits: Kaelten, Cladhaire, ckknight, Mikk, Ammo, Nevcairiel, joshborke
-
-LibStub.lua is copied unchanged from the copy bundled in https://github.com/Auctionator/LibAHTab (see ../README.md).

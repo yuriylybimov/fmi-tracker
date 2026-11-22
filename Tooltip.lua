@@ -448,7 +448,7 @@ FMITracker.isVariant = isVariant
 FMITracker.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, hideMin = hideMin, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/fmit why)
-ns.coins = coins                             -- the Sell screen shows money the same way
+ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
 
 ns.On("PLAYER_LOGIN", function()
   safe(HookTooltips)

@@ -1,14 +1,12 @@
 ## Interface: 16001, 120105
 ## Title: FMI Tracker
-## Notes: Records what only the game knows (auction mail invoices, vendor trades, repairs, flights, trainers), shows in item tooltips the auction prices you see (live) and prices and demand from the Market Intelligence app, and sells what is in your bags from its FMI tab at the auction house, one click per post. Never buys.
+## Notes: Records what only the game knows (auction mail invoices, vendor trades, repairs, flights, trainers), shows in item tooltips the auction prices you see (live) and prices and demand from the Market Intelligence app. Never buys.
 ## Author: Market Intelligence (personal)
 ## Version: 0.14.4
 ## Category: Auction & Economy
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: FMITrackerDB
 
-Libs/LibStub/LibStub.lua
-Libs/LibAHTab/LibAHTab.lua
 Core.lua
 Locale.lua
 Holdings.lua
@@ -19,9 +17,5 @@ Disenchant.lua
 Tooltip.lua
 UI/Kit.lua
 UI/KitPreview.lua
-Sell/Price.lua
-Sell/Book.lua
-Sell/Queue.lua
-Sell/UI.lua
 Post.lua
 Slash.lua

@@ -19,7 +19,7 @@ FMITrackerDB = {
            items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
            gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
            gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
-  never = { [itemId | "v<itemId>:<suffix>:<itemLevel>"] = true },   -- the FMI tab's "Never sell this" (a variant by its key)
+  never = { [itemId | "v<itemId>:<suffix>:<itemLevel>"] = true },   -- written by the parked FMI sell tab (git tag parked/sell-tab-2026-11-22), not by this version; kept if present
 }
 ```
 

@@ -81,7 +81,6 @@ class Kit(Base):
         toc = R.toc_files()
         self.assertLess(toc.index('Locale.lua'), toc.index('UI/Kit.lua'))
         self.assertLess(toc.index('UI/Kit.lua'), toc.index('UI/KitPreview.lua'))
-        self.assertLess(toc.index('UI/KitPreview.lua'), toc.index('Sell/UI.lua'))
         self.assertLess(toc.index('UI/KitPreview.lua'), toc.index('Slash.lua'))
 
     def test_every_constructor_builds(self):

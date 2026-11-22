@@ -149,19 +149,14 @@ local function UpdateSaveButton()
   saveBtn:Show()
   btnShown = true
 end
-local listeners = {}                     -- the FMI tab's "Save (N)" (Sell/UI.lua)
-ns.afterLog = function()
-  if ns.host then UpdateSaveButton() end
-  for _, fn in ipairs(listeners) do safe(fn) end
-end
+ns.afterLog = function() if ns.host then UpdateSaveButton() end end
 local function later() snoozedAt = ns.unsaved(); snoozeUntil = now() + 1800; HidePrompt() end
 FMITracker.unsaved = ns.unsaved
 FMITracker.promptShown = function() return promptShown end
 FMITracker.buttonShown = function() return btnShown end
 FMITracker.saveButton = function() return saveBtn end
 FMITracker.offer, FMITracker.save, FMITracker.later = OfferSave, SaveNow, later
-ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton, stale = appStale,
-            onChange = function(fn) listeners[#listeners + 1] = fn end }
+ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton }
 
 -- Ledger.lua has already set ns.host for the mailbox and the merchant and runs the merchant's own steps; the steps here
 -- follow it. The merchant opening is finished in Ledger.lua (it must write its Dbg line after the button).

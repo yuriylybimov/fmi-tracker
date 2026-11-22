@@ -124,10 +124,7 @@ local function make(kind, parent, templates, plain)
   return w, nil
 end
 
-local function isRetail()
-  if ns.Queue and ns.Queue.Edition then return ns.Queue.Edition() == "retail" end
-  return WOW_PROJECT_ID ~= 18
-end
+local function isRetail() return WOW_PROJECT_ID ~= 18 end
 K.isRetail = isRetail
 
 -- ---------------------------------------------------------------- colour and type

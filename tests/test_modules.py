@@ -10,10 +10,8 @@ except ImportError:                                  # lupa is optional (pip ins
     R = None
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBS = ['Libs/LibStub/LibStub.lua', 'Libs/LibAHTab/LibAHTab.lua']   # embedded, loaded first
-MODULES = LIBS + ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Sell/Queue.lua', 'Sell/UI.lua', 'Post.lua', 'Slash.lua']
-ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1',
-                   'BINDING_HEADER_FMITRACKER', 'BINDING_NAME_FMITRACKER_POST', 'BINDING_NAME_FMITRACKER_SKIP'}
+MODULES = ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Post.lua', 'Slash.lua']
+ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1'}
 
 
 def toc_lua():
@@ -24,14 +22,45 @@ def toc_lua():
 class Toc(unittest.TestCase):
     def test_toc_lists_every_lua_file_in_the_repo(self):
         on_disk = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*.lua')
-                   if p.relative_to(ROOT).parts[0] not in ('tests', 'Libs') and '.git' not in p.parts}
+                   if p.relative_to(ROOT).parts[0] != 'tests' and '.git' not in p.parts}
         listed = toc_lua()
         self.assertEqual(len(listed), len(set(listed)), 'a file is listed twice')
-        self.assertEqual(on_disk, {n for n in listed if not n.startswith('Libs/')})
-        self.assertEqual([n for n in listed if n.startswith('Libs/')], LIBS)
+        self.assertEqual(on_disk, set(listed))
 
     def test_the_modules_load_in_the_order_the_handlers_rely_on(self):
         self.assertEqual(toc_lua(), MODULES)
+
+
+class ParkedSellTab(unittest.TestCase):
+    """The auction-house sell tab is parked on the git tag parked/sell-tab-2026-11-22: nothing of it is in this version."""
+
+    def test_no_files_of_the_tab_libraries_or_key_bindings(self):
+        for name in ('Sell', 'Libs', 'Bindings.xml'):
+            self.assertFalse((ROOT / name).exists(), name)
+        toc = (ROOT / 'FMITracker.toc').read_text(encoding='utf-8')
+        for word in ('Sell/', 'Libs/', 'LibStub', 'LibAHTab', 'Bindings'):
+            self.assertNotIn(word, toc, word)
+
+
+@unittest.skipIf(R is None, 'lupa is not installed')
+class NoTab(unittest.TestCase):
+    def test_the_auction_house_opens_and_closes_with_no_error_no_tab_and_no_binding_global(self):
+        lua, g = R.boot()
+        lua.execute('AuctionHouseFrame = CreateFrame("Frame"); _said = {}')
+        g.fire('AUCTION_HOUSE_SHOW')
+        g.fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW', 21)
+        lua.execute('_t = _t + 5')
+        g.fire('AUCTION_HOUSE_CLOSED')
+        g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 21)
+        said = lua.eval('table.concat(_said, "\\n")')
+        self.assertNotIn('shown once', said)                       # ns.safe prints an error once: there was none
+        self.assertEqual(lua.eval('#_ahtabs'), 0)                  # nothing asked LibAHTab for a tab
+        self.assertEqual(lua.eval('AuctionHouseFrame._kids'), None)   # and nothing was built inside the window
+        bindings = [k for k in g.keys() if str(k).startswith('BINDING_')]
+        self.assertEqual(bindings, [])
+        self.assertEqual(lua.eval('FMITracker.sellUI'), None)
+        self.assertEqual(lua.eval('FMITracker.sellPost'), None)
+        self.assertEqual(lua.eval('FMITracker.sellSkip'), None)
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')

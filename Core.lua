@@ -24,8 +24,8 @@
 -- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
 -- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
 -- merchant window while something is unsaved. /fmit reminder button|popup|off (popup at most every 30 min).
--- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout, and the FMI tab
--- at the auction house has a small "Save (N)" button.
+-- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/fmit save
+-- still saves now).
 -- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
 -- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
 -- vendors do not buy it. "since" is when that price was first seen, "checked" the last time. The app uses it instead of

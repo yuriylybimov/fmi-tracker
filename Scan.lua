@@ -53,7 +53,7 @@ local function ReadItem(itemKey)
   for i = 1, n do
     local r = AH.GetItemSearchResultInfo(itemKey, i)
     if r and r.buyoutAmount and (r.quantity or 0) > 0 then
-      local unit = r.buyoutAmount                                   -- 0.14.3: already per unit (as in Sell/Book.lua)
+      local unit = r.buyoutAmount                                   -- 0.14.3: already per unit
       if not low or unit < low then low = unit end
       qty = qty + r.quantity
     end
@@ -81,7 +81,7 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
 -- need an item link each), paused in combat. /fmit scan off switches it off.
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
--- one GetReplicateItemLink each and are kept per variant name in FMITrackerDB.scan.gear, for the FMI tab's prices.
+-- one GetReplicateItemLink each and are kept per variant name in FMITrackerDB.scan.gear, for the tooltip's prices.
 local SCAN_BATCH = 1000
 local REAL_SHARE = 0.15
 local WAIT_TIMEOUT = 60
@@ -255,8 +255,7 @@ local function LoadScan()
   end
 end
 -- 8e: which auction house a saved scan speaks for. FMITrackerDB is account-wide: a scan of the Horde house, or on Retail of
--- another realm, says nothing of this one, and a scan with no house recorded is not used (the rule of the FMI tab, now
--- shared with the tooltip). The house is a side: Alliance, Horde, or Neutral for the goblin auction houses.
+-- another realm, says nothing of this one, and a scan with no house recorded is not used (the tooltip's rule). The house is a side: Alliance, Horde, or Neutral for the goblin auction houses.
 local function sideOf(f)
   if f == "Alliance" or f == "Horde" then return f end
   return "Neutral"

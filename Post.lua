@@ -1,8 +1,8 @@
 -- FMI Tracker: every auction the character posts becomes one `ap` line in the log
 --   ts|ap|itemId|name|qty|unitPrice|deposit|hours|character   (unitPrice and deposit in copper, hours 2/8/24 Forever, 12/24/48 Retail)
 -- The game's AUCTION_HOUSE_AUCTION_CREATED carries only the auction id, so what was posted is read from the arguments of
--- C_AuctionHouse.PostCommodity / PostItem (hooksecurefunc, after the call: it works for our Sell window and for Blizzard's
--- own window alike) and kept as a pending post. Each AUCTION_HOUSE_AUCTION_CREATED confirms the oldest pending post
+-- C_AuctionHouse.PostCommodity / PostItem (hooksecurefunc, after the call: it works for any window that posts, Blizzard's
+-- own included) and kept as a pending post. Each AUCTION_HOUSE_AUCTION_CREATED confirms the oldest pending post
 -- (first in, first out). The hook cannot see the call's return value, so it cannot tell a post that waits for the game's
 -- confirmation dialog from one the game turned down: every pending post lives for PENDING seconds and is dropped after
 -- that, never logged. To keep a refused post from being logged in place of the next confirmed one, a post is confirmed
@@ -10,11 +10,13 @@
 -- must be at most the count at the hook minus its quantity; older pending posts whose items did not leave are dropped.
 -- The match waits for the bag update (see below). Weak spot: two posts of the same item pending at once can vouch for each other (the later one's items leaving also
 -- satisfies the older one when its quantity is not larger); rare, the hooks run only on a click or a key press.
--- Nothing here depends on Sell/Queue.lua, and Queue does not log: this file is the only writer of `ap`.
+-- This file is the only writer of `ap`.
 local _, ns = ...
 local PENDING = 60                     -- seconds a post waits for its confirmation
 local pending = {}
 
+-- the game's duration code (1, 2, 3) -> hours: 2/8/24 on Forever, 12/24/48 on Retail
+local DURATIONS = { forever = { 2, 8, 24 }, retail = { 12, 24, 48 } }
 local function edition() return (WOW_PROJECT_ID == 18) and "forever" or "retail" end
 
 local function nameOf(loc, id)
@@ -42,7 +44,7 @@ local function prune()
   while pending[1] and pending[1].at < cutoff do table.remove(pending, 1) end
 end
 
--- kind "c": commodity (unit price), "i": item (buyout per unit, like Auctionator and Sell/Queue.lua)
+-- kind "c": commodity (unit price), "i": item (buyout per unit, like Auctionator)
 local function note(kind, loc, duration, qty, price)
   prune()
   local id = idOf(loc)
@@ -52,7 +54,7 @@ local function note(kind, loc, duration, qty, price)
   local calc = kind == "c" and C_AuctionHouse.CalculateCommodityDeposit or C_AuctionHouse.CalculateItemDeposit
   local ok, d = pcall(calc, kind == "c" and id or loc, duration, qty)
   if ok and type(d) == "number" then deposit = d end
-  local hours = ns.Sell.Durations(edition())[duration] or 0
+  local hours = DURATIONS[edition()][duration] or 0
   local have = ns.Holdings.bagCounts()[id] or 0
   pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
     deposit = deposit, hours = hours }

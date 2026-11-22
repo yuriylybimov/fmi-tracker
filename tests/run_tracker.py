@@ -13,12 +13,7 @@ def toc_files():
     return [ln.strip() for ln in lines if ln.strip().endswith('.lua') and not ln.lstrip().startswith('#')]
 
 
-def lib_files():
-    """The embedded libraries (Libs/...) of the .toc: the real ones ship, the tests run the addon on the fake below."""
-    return [n for n in toc_files() if n.startswith('Libs/')]
-
-
-SOURCES = {name: (ROOT / name).read_text(encoding='utf-8') for name in toc_files() if not name.startswith('Libs/')}
+SOURCES = {name: (ROOT / name).read_text(encoding='utf-8') for name in toc_files()}
 SRC = '\n'.join(SOURCES.values())          # every file, for tests that look for a text in the addon
 
 PRELUDE = r'''
@@ -56,7 +51,7 @@ C_Item = {
   GetItemInfo = function(id) return (type(id) == "string" and _names[id]) or "n", "l", 1, 1, 1, "c", "s", 20, "", 0, ({[2770]=10,[2589]=13})[id] or 0 end,
 }
 _names = {}         -- link -> full item name (GetItemInfo of a variant's link)
--- Slot-level bags (Sell/Queue.lua): _slots[bag][slot] = {id, n, link, bound, ilvl, suffix, q (quality, 1 by default)}. A bag listed here is read
+-- Slot-level bags (Post.lua, Scan.lua): _slots[bag][slot] = {id, n, link, bound, ilvl, suffix, q (quality, 1 by default)}. A bag listed here is read
 -- from _slots; the others (bag 0 by default) from _bags / _bank as before.
 _slots = {}
 C_Container = {
@@ -253,7 +248,9 @@ function CreateFrame(kind, name, parent, template) return widget(kind, parent, t
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end
 function type_in(box, text) M.SetFocus(box); box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
--- LibStub with a fake LibAHTab (the real ones ship in Libs/ and are checked in test_sell_ui.py): the tabs made in _ahtabs
+-- A trap, not a dependency: the addon has no tab at the auction house (the sell tab is parked on the git tag
+-- parked/sell-tab-2026-11-22) and embeds no libraries; if it ever asks LibAHTab for a tab, it is recorded in _ahtabs
+-- (test_modules.py checks that it stays empty)
 _ahtabs = {}
 local fakeTab = { ids = {} }
 function fakeTab:CreateTab(id, frame, text)
@@ -282,7 +279,7 @@ end
 SlashCmdList = {}
 function fire(ev, ...) _scripts.OnEvent(nil, ev, ...) end
 function run_timers() local t = _timers; _timers = {}; for _, fn in ipairs(t) do fn() end end
--- Minimal fake of the search side of C_AuctionHouse (Sell/Book.lua). Tests fill _ah.commodity[itemID] = {rows} and
+-- Minimal fake of the search side of C_AuctionHouse. Tests fill _ah.commodity[itemID] = {rows} and
 -- _ah.items[ah_key(itemKey)] = {rows}, then call ah_commodity_results(itemID) / ah_item_results(itemKey) to fire the event.
 Enum.AuctionHouseSortOrder = { Price = 0 }
 Enum.ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 }
@@ -299,7 +296,7 @@ C_AuctionHouse.GetCommoditySearchResultInfo = function(id, i) return (_ah.commod
 C_AuctionHouse.HasFullCommoditySearchResults = function(id) return false end
 C_AuctionHouse.GetNumItemSearchResults = function(key) return #(_ah.items[ah_key(key)] or {}) end
 C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return (_ah.items[ah_key(key)] or {})[i] end
--- The sell side (Sell/Queue.lua): item locations, binding, item keys, deposits and the two Post calls (recorded in _ah.posts).
+-- The sell side (what Post.lua hooks): item locations, binding, item keys, deposits and the two Post calls (recorded in _ah.posts).
 ItemLocation = {}
 ItemLocation.__index = ItemLocation
 function ItemLocation:CreateFromBagAndSlot(bag, slot) return setmetatable({ bagID = bag, slotIndex = slot }, ItemLocation) end
@@ -337,7 +334,7 @@ C_AuctionHouse.PostItem = function(loc, duration, qty, bid, buyout)             
   _ah.posts[#_ah.posts + 1] = { kind = "i", loc = loc, duration = duration, qty = qty, bid = bid, buyout = buyout }
   return _ah.needsConfirm or false
 end
--- answers every search the addon sent and still sends (each answer lets Book send the next one)
+-- answers every search the addon sent and still sends
 _ah.answered = 0
 function ah_answer_all()
   while _ah.answered < #_ah.sent do

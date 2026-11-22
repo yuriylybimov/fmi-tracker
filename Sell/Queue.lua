@@ -153,24 +153,12 @@ local function neverKey(e)
   return ("v%d:%d:%d"):format(e.itemId, k.itemSuffix or 0, k.itemLevel or 0)
 end
 
--- The realm in a character key: Retail "Name-Realm"; nil on Forever ("Name Surname" carries none).
-local function realmOf(key)
-  if WOW_PROJECT_ID == 18 or type(key) ~= "string" then return nil end
-  return key:match("%-(.+)$")
-end
-
--- The full scan's time when it may price the rows: read at this auction house (FMITrackerDB is account-wide: a scan
--- of the Horde house, or on Retail of another realm, says nothing of this one; a scan with no house recorded is not
--- used), newer than the app's data and at most SCAN_AGE old.
+-- The full scan's time when it may price the rows: read at this auction house (ns.Scan.fromHouse: its side, on Retail
+-- its realm; a scan with no house recorded is not used), newer than the app's data and at most SCAN_AGE old.
 local function scanFresh()
   local at = ns.Scan.at()
   if not at or ns.now() - at > SCAN_AGE then return nil end
-  local DB = ns.DB()
-  local sc = DB and type(DB.scan) == "table" and DB.scan
-  local house = sc and sc.faction
-  if house ~= nil and house ~= "Alliance" and house ~= "Horde" then house = "Neutral" end
-  if house == nil or house ~= faction then return nil end
-  if WOW_PROJECT_ID ~= 18 and realmOf(sc.char) ~= realmOf(ns.char()) then return nil end
+  if not ns.Scan.fromHouse(faction) then return nil end
   local d = ns.appData()
   if num(d.at) and d.at >= at then return nil end
   return at

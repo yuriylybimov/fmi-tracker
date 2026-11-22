@@ -254,6 +254,30 @@ local function LoadScan()
     GEAR_IDS = type(DB.scan.gearIds) == "table" and DB.scan.gearIds or {}
   end
 end
+-- 8e: which auction house a saved scan speaks for. FMITrackerDB is account-wide: a scan of the Horde house, or on Retail of
+-- another realm, says nothing of this one, and a scan with no house recorded is not used (the rule of the FMI tab, now
+-- shared with the tooltip). The house is a side: Alliance, Horde, or Neutral for the goblin auction houses.
+local function sideOf(f)
+  if f == "Alliance" or f == "Horde" then return f end
+  return "Neutral"
+end
+-- the realm in a character key: Retail "Name-Realm"; nil on Forever ("Name Surname" carries none)
+local function realmOf(key)
+  if WOW_PROJECT_ID == 18 or type(key) ~= "string" then return nil end
+  return key:match("%-(.+)$")
+end
+local function fromHouse(house)
+  local sc = DB and type(DB.scan) == "table" and DB.scan
+  if not sc or sc.faction == nil or sideOf(sc.faction) ~= sideOf(house) then return false end
+  if WOW_PROJECT_ID ~= 18 and realmOf(sc.char) ~= realmOf(ns.char()) then return false end
+  return true
+end
+-- the house "here" means: the open auctioneer's side while the auction house is open, else the player's own side
+local openHouse = nil
+local function here()
+  if openHouse then return openHouse end
+  return sideOf(UnitFactionGroup and UnitFactionGroup("player"))
+end
 FMITracker.live = function(itemId) return DB and DB.live and DB.live[itemId] end
 FMITracker.scan = function(itemId) return SCAN[itemId] end
 -- 0.14.3: minutes until the game allows the next full scan (at least 1), or nil when one may be asked for now
@@ -273,13 +297,20 @@ ns.Scan = {
   isGear = gearItem,
   at = function() return scanAt end,
   ahdbLoaded = ahdbLoaded,
+  sideOf = sideOf,
+  fromHouse = fromHouse,                                              -- (house) -> the saved scan was read there
+  here = here,
 }
 
 ns.On("ADDON_LOADED", function()
   LoadScan()
   for _ in pairs(DB.live) do liveN = liveN + 1 end
 end)
-ns.On("AUCTION_HOUSE_SHOW", function() safe(AskScan) end)
+ns.On("AUCTION_HOUSE_SHOW", function()
+  openHouse = sideOf(UnitFactionGroup and UnitFactionGroup("npc"))
+  safe(AskScan)
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function() openHouse = nil end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() safe(ReadBrowse) end)
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", function(results) safe(ReadBrowse, results) end)
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemId) safe(ReadCommodity, itemId) end)

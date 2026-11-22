@@ -92,11 +92,11 @@ class Kit(Base):
                   ' K.Switch(P, { { id = "a", label = "A" }, { id = "b", label = "B" } }), K.ItemCard(P),'
                   ' K.Status(P, "ready", "on"), K.MoneyField(P, {}), K.QtyField(P, { max = 5 }), K.Field(P, "money", {}),'
                   ' K.Field(P, "qty", {}), K.Progress(P), K.EmptyState(P, "idle", "t", "s", "b", function() end),'
-                  ' K.Text(P, "body", "x") }')
+                  ' K.Text(P, "body", "x"), K.ActionBar(P, { { kind = "primary", label = "Post" } }) }')
         kinds = [self.ev('_b[%d].kitKind' % (i + 1)) for i in range(int(self.ev('#_b')))]
         self.assertEqual(kinds, ['Window', 'Inset', 'Money', 'Money', 'Money', 'Button', 'Button', 'Button', 'SideList',
                                  'Table', 'Switch', 'ItemCard', 'Status', 'MoneyField', 'QtyField', 'MoneyField',
-                                 'QtyField', 'Progress', 'EmptyState', 'Text'])
+                                 'QtyField', 'Progress', 'EmptyState', 'Text', 'ActionBar'])
         self.assertEqual(self.ev('#_said'), 0)
 
     def test_the_elements_use_native_templates_and_font_objects(self):
@@ -386,7 +386,7 @@ class Kit(Base):
         self.assertEqual(c.icon._tex, 11938)
         self.assertEqual(c.name._text, 'Lesser Magic Essence')
         self.assertEqual(self.colour(c.name), (0.12, 1.0, 0.0))
-        self.assertEqual(c.status._text, 'READY')
+        self.assertEqual(c.status.label._text, 'ready')                               # plain words, as given
         self.assertEqual([c.cells[i].label._text for i in (1, 2, 3)], ['Price:', 'Stack:', 'Deposit:'])
         self.assertEqual(plain(c.cells[1].money._text), '1s 05c')
         self.assertEqual(c.cells[2].value._text, '20')
@@ -403,22 +403,31 @@ class Kit(Base):
         self.run_('_cached[2770] = false; _c:SetItem(2770)')                           # not loaded yet: its id
         self.assertEqual(self.ev('_c.name._text'), '2770')
 
-    def test_status_words_are_one_upper_case_word_coloured_by_tone(self):
-        self.run_('_s = ns.Kit.Status(P, "waiting", "warn")')
+    def test_status_is_a_short_plain_label_coloured_by_tone_with_a_tooltip(self):
+        self.run_('_s = ns.Kit.Status(P, "Below your minimum", "warn", "A vendor pays more.")')
         s = self.ev('_s')
-        self.assertEqual(s._text, 'WAITING')
-        self.assertEqual(s._template, 'GameFontHighlightSmall')
-        self.assertEqual(self.colour(s), (1.0, 0.5, 0.25))                             # orange
-        self.run_('_s:Set("posted", "off")')
-        self.assertEqual((s._text, self.colour(s)), ('POSTED', GREY))
-        self.run_('_s:Set("ready", "on")')
-        self.assertEqual((s._text, self.colour(s)), ('READY', WHITE))
-        self.run_('_s:Set("idle")')
-        self.assertEqual((s._text, self.colour(s)), ('IDLE', GREY))
+        self.assertEqual(s.label._text, 'Below your minimum')                          # as given: no upper case
+        self.assertEqual(s.label._template, 'GameFontHighlightSmall')
+        self.assertEqual(self.colour(s.label), (1.0, 0.5, 0.25))                       # orange: a warning
+        self.run_('GameTooltip._lines = {}; _s._h.OnEnter(_s)')
+        self.assertEqual([x[0] for x in self.tip()], ['Below your minimum', 'A vendor pays more.'])
+        self.assertEqual(tuple(round(v, 2) for v in self.tip()[1][1:4]), GREY)
+        self.run_('_s._h.OnLeave(_s)')
+        self.assertFalse(self.ev('GameTooltip._shown'))
+        self.run_('_s:Set("Posted", "off")')
+        self.assertEqual((s.label._text, self.colour(s.label)), ('Posted', GREY))
+        self.run_('GameTooltip._lines = {}; _s._h.OnEnter(_s)')
+        self.assertEqual(self.tip(), [])                                               # no tooltip text: none
+        self.run_('_s:Set("Ready to post", "on")')
+        self.assertEqual((s.label._text, self.colour(s.label)), ('Ready to post', WHITE))
+        self.run_('_s:Set("Idle")')
+        self.assertEqual((s.label._text, self.colour(s.label)), ('Idle', GREY))
 
     def test_progress_bar(self):
         self.run_('_g = ns.Kit.Progress(P); _g:Set(1, 7, "Posted 1 / 7")')
         g = self.ev('_g')
+        self.assertEqual(g._height, 24)                                                # taller, larger text
+        self.assertEqual(g.text._template, 'GameFontHighlight')
         self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 7))
         self.assertEqual(self.ev('_g:GetValue()'), 1)
         self.assertEqual(g.text._text, 'Posted 1 / 7')
@@ -427,10 +436,10 @@ class Kit(Base):
         self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 1))
         self.assertEqual(g.text._text, self.L('ui', 'progress') % (0, 0))            # the default text: ns.L
         self.run_('_e = ns.Kit.EmptyState(P, nil, "t", "s", "b")')
-        self.assertEqual(self.ev('_e.status._text'), self.L('ui', 'idle').upper())
+        self.assertEqual(self.ev('_e.status.label._text'), self.L('ui', 'idle'))
         self.run_('local ui = ns.L.ui; ns.L.ui = nil; _e = ns.Kit.EmptyState(P, nil, "t", "s", "b"); '
                   '_g:Set(1, 2); ns.L.ui = ui')                                          # without the texts
-        self.assertEqual(self.ev('_e.status._text'), 'IDLE')
+        self.assertEqual(self.ev('_e.status.label._text'), 'Idle')
         self.assertEqual(self.ev('_g.text._text'), '1 / 2')
 
     def test_empty_state(self):
@@ -438,7 +447,7 @@ class Kit(Base):
                   'function() _n = _n + 1 end)')
         e = self.ev('_e')
         self.assertEqual(e._template, 'InsetFrameTemplate')
-        self.assertEqual((e.status._text, self.colour(e.status)), ('IDLE', GREY))
+        self.assertEqual((e.status.label._text, self.colour(e.status.label)), ('idle', GREY))
         self.assertEqual(e.title._template, 'GameFontHighlight')                     # body size
         self.assertEqual(e.text._text, 'None in bags.')
         self.assertEqual(self.colour(e.text), GREY)
@@ -504,7 +513,8 @@ class Kit(Base):
         self.assertTrue(self.ev('_w._shown'))
         self.run_('_w.GetPoint = function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 120, 640 end; '
                   '_w._h.OnDragStart(_w); _w._h.OnDragStop(_w)')
-        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitTest').values()), ['TOPLEFT', 'BOTTOMLEFT', 120, 640])
+        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitTest').values()), ['TOPLEFT', 'BOTTOMLEFT', 120, 640,
+                                                                                400, 300])
         self.run_('_w2 = ns.Kit.Window("kitTest", "Again")')                         # the next session
         pts = [list(p.values()) for p in self.ev('_w2._points').values()]
         self.assertEqual(pts[-1][0], 'TOPLEFT')
@@ -512,6 +522,113 @@ class Kit(Base):
         self.run_('click(_w.close)')
         self.assertFalse(self.ev('_w._shown'))
         self.assertIsNone(self.ev('UISpecialFrames'))                                  # Esc would need a global name
+
+    def test_a_window_resizes_from_its_grip_within_bounds_and_remembers_its_size(self):
+        self.run_('_w = ns.Kit.Window("kitSize", "T", 400, 300, { minWidth = 400, minHeight = 300, maxWidth = 800, '
+                  'maxHeight = 600 })')
+        w = self.ev('_w')
+        self.assertTrue(w._resizable)
+        self.assertEqual(list(w._bounds.values()), [400, 300, 800, 600])
+        g = w.grip
+        self.assertEqual((g._width, g._height), (16, 16))
+        self.assertEqual(g._tex, 'Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up')
+        self.run_('_w._sized = nil; _w.StartSizing = function(self, c) self._sizing = c end; '
+                  '_w.GetPoint = function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 100, 700 end')
+        self.run_('_w.grip._h.OnMouseDown(_w.grip, "LeftButton")')
+        self.assertEqual(self.ev('_w._sizing'), 'BOTTOMRIGHT')
+        self.run_('_w:SetSize(640, 480); _w.grip._h.OnMouseUp(_w.grip, "LeftButton")')
+        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitSize').values()), ['TOPLEFT', 'BOTTOMLEFT', 100, 700,
+                                                                                640, 480])
+        self.run_('_w2 = ns.Kit.Window("kitSize", "T", 400, 300, { minWidth = 400, minHeight = 300 })')
+        self.assertEqual((self.ev('_w2._width'), self.ev('_w2._height')), (640, 480))  # restored
+        self.run_('FMITrackerDB.opt.pos.kitSize[5] = 100; _w3 = ns.Kit.Window("kitSize", "T", 400, 300, '
+                  '{ minWidth = 400, minHeight = 300 })')
+        self.assertEqual(self.ev('_w3._width'), 400)                                     # never below the minimum
+
+    def flex_table(self):
+        self.run_('_t = ns.Kit.Table(P, { { key = "name", title = "Item", icon = true, flex = true, width = 120 }, '
+                  '{ key = "qty", title = "Qty", align = "RIGHT", width = 32 }, '
+                  '{ key = "price", title = "Price", align = "RIGHT", money = true }, '
+                  '{ key = "pct", title = "% usual", align = "RIGHT", width = 32 }, '
+                  '{ key = "get", title = "You get", align = "RIGHT", money = true } }, 4); '
+                  '_rows = {}; for i = 1, 12 do _rows[i] = { name = "item" .. i, qty = i, price = i * 1234567, pct = i, '
+                  'get = i * 99 } end; _t:SetRows(_rows); _t:SetSize(600, 24 + 4 * 20)')
+        cols = self.ev('_t.columns')
+        return [cols[i] for i in range(1, 6)]
+
+    def test_table_columns_never_run_together_and_money_never_truncates(self):
+        cols = self.flex_table()
+        heads = self.ev('_t.heads')
+        for a, b in zip(cols, cols[1:]):
+            self.assertGreaterEqual(b.x - (a.x + a.w), 12)                               # padding between columns
+        for i, c in enumerate(cols, 1):
+            h = heads[i]
+            self.assertLessEqual(h.label.GetStringWidth(h.label) + 12, c.w, c.title)     # header + arrow fit
+            pts = list(list(h._points.values())[-1].values())
+            self.assertEqual(pts[1:3], [c.x, 0])                                          # header over its cells
+        r = self.ev('_t.rows[1]')
+        for key in ('price', 'get'):
+            c = [c for c in cols if c.key == key][0]
+            widest = max(r.cells[key].GetStringWidth(r.cells[key]) for r in self.ev('_t.rows').values())
+            self.assertGreaterEqual(c.w, widest, key)                                    # the widest value fits
+        self.run_('_t:Scroll(8)')                                                        # the widest rows in sight
+        for rr in self.ev('_t.rows').values():
+            for c in cols:
+                if c.money:
+                    self.assertLessEqual(rr.cells[c.key].GetStringWidth(rr.cells[c.key]), c.w)
+        last = cols[-1]
+        self.assertLessEqual(last.x + last.w, 600 - 20)                                  # the scroll bar stays outside
+        flex = cols[0]
+        self.assertEqual(flex.x + flex.w + 12, cols[1].x)
+
+    def test_a_flexible_column_takes_the_extra_width_and_the_table_shows_more_rows_when_taller(self):
+        cols = self.flex_table()
+        w0 = cols[0].w
+        others = [(c.x - cols[0].w, c.w) for c in cols[1:]]
+        self.assertEqual(sum(1 for r in self.ev('_t.rows').values() if r._shown), 4)
+        self.run_('_t:SetSize(800, 24 + 8 * 20)')
+        cols = self.ev('_t.columns')
+        cols = [cols[i] for i in range(1, 6)]
+        self.assertEqual(cols[0].w, w0 + 200)                                            # the item name takes it
+        self.assertEqual([(c.x - cols[0].w, c.w) for c in cols[1:]], others)             # the rest stay fixed
+        self.assertEqual(sum(1 for r in self.ev('_t.rows').values() if r._shown), 8)
+        self.assertEqual(tuple(self.ev('{ _t.bar:GetMinMaxValues() }').values()), (0, 4))
+        r = self.ev('_t.rows[8]')
+        pts = list(list(r.cells.qty._points.values())[-1].values())
+        self.assertEqual(pts[1], cols[1].x)                                              # new rows aligned too
+
+    def test_done_rows_go_last_under_a_group_label(self):
+        self.run_('_t = ns.Kit.Table(P, { { key = "name", title = "Item", width = 120 }, '
+                  '{ key = "qty", title = "Qty", align = "RIGHT", width = 32 } }, 6, { doneLabel = "Done" }); '
+                  '_t:SetRows({ { name = "a", qty = 3, state = "done" }, { name = "b", qty = 1, state = "current" }, '
+                  '{ name = "c", qty = 2 }, { name = "d", qty = 9, state = "done" } })')
+        rows = self.ev('_t.rows')
+        got = [(r.cells.name._text if not r.group._shown else '#' + r.group._text) for i, r in rows.items()
+               if r._shown]
+        self.assertEqual(got, ['b', 'c', '#DONE', 'a', 'd'])
+        self.assertEqual(rows[3].group._template, 'GameFontNormalSmall')
+        self.assertFalse(rows[3].data)                                                   # a label: not a row to click
+        self.run_('click(_t.heads[2])')                                                  # sorting stays in each group
+        got = [(r.cells.name._text if not r.group._shown else '#') for i, r in self.ev('_t.rows').items() if r._shown]
+        self.assertEqual(got, ['b', 'c', '#', 'a', 'd'])
+        self.run_('click(_t.heads[2])')
+        got = [(r.cells.name._text if not r.group._shown else '#') for i, r in self.ev('_t.rows').items() if r._shown]
+        self.assertEqual(got, ['c', 'b', '#', 'd', 'a'])
+
+    def test_action_bar_progress_then_buttons_at_the_right(self):
+        self.run_('_n = 0; _a = ns.Kit.ActionBar(P, { { kind = "secondary", label = "Skip" }, '
+                  '{ kind = "primary", label = "Post", onClick = function() _n = _n + 1 end } })')
+        a = self.ev('_a')
+        self.assertEqual(a._height, 24)
+        skip, post = a.buttons[1], a.buttons[2]
+        self.assertEqual((skip._template, post._template), ('UIMenuButtonStretchTemplate', 'UIPanelButtonTemplate'))
+        self.assertEqual(list(post._points[1].values()), ['RIGHT', 0, 0])
+        self.assertEqual(list(skip._points[1].values())[0:1] + list(skip._points[1].values())[2:], ['RIGHT', 'LEFT', -8, 0])
+        self.assertTrue(self.ev('_a.buttons[1]._points[1][2] == _a.buttons[2]'))
+        self.assertTrue(self.ev('_a.progress._points[2][2] == _a.buttons[1]'))         # progress: up to the buttons
+        self.assertEqual(a.progress.kitKind, 'Progress')
+        self.run_('click(_a.buttons[2])')
+        self.assertEqual(self.ev('_n'), 1)
 
     # ---------------------------------------------------------------- spacing
 
@@ -556,9 +673,10 @@ class Preview(Base):
         for kind in ('primary', 'secondary', 'text'):
             states = {bool(b._enabled) for b in buttons if b.buttonKind == kind}
             self.assertEqual(states, {True, False}, kind)                              # normal and disabled
-        words = {p._text for p in parts.values() if p.kitKind == 'Status'}
+        words = {p.label._text for p in parts.values() if p.kitKind == 'Status'}
         for st in ('ready', 'checking', 'waiting', 'posted', 'idle'):
-            self.assertIn(self.L('kit', st).upper(), words, st)
+            self.assertIn(self.L('kit', st), words, st)                                 # plain words
+        self.assertTrue(all(p.tip for p in parts.values() if p.kitKind == 'Status'))   # each with its tooltip
         money = [p for p in parts.values() if p.kitKind == 'Money']
         self.assertTrue({'plain', 'signed', 'muted'} <= {m.moneyKind for m in money})
         signs = {plain(m._text)[:1] for m in money if m.moneyKind == 'signed'}
@@ -566,27 +684,29 @@ class Preview(Base):
         t = w.queue
         rows = t.rows
         self.assertTrue(t.bar._shown)                                                  # enough rows to scroll
-        self.assertTrue(any(r.check._shown for r in rows.values()))                    # done rows
         self.assertTrue(any(r.cur._shown for r in rows.values()))                      # the current row
         self.assertTrue(rows[1].icon._tex)                                             # icons
         self.assertTrue(any(r.sel._shown for r in rows.values()))                      # a selection
+        self.run_('FMITracker.kitPreview().queue:Scroll(100)')                         # the done rows: at the end
+        rows = self.ev('FMITracker.kitPreview().queue.rows')
+        self.assertTrue(any(r.check._shown for r in rows.values()))
         self.assertTrue(any(r.bar._shown for r in w.side.rows.values()))               # the side list's selection
         self.assertTrue(w.moneyField.boxes.gold._shown)                                 # fields in edit mode
         for p in parts.values():                                                       # content only inside insets
-            if p.kitKind not in ('Window', 'Inset', 'ItemCard', 'EmptyState'):
+            if p.kitKind not in ('Window', 'Inset', 'ItemCard', 'EmptyState', 'ActionBar'):
                 self.assertFalse(self.ev('function(p, w) return p._parent == w end')(p, w), p.kitKind)
 
     def test_the_preview_uses_real_items_and_refreshes_when_the_game_loads_them(self):
         self.run_('_cached[4306] = false; _cached[2041] = false')
         w = self.open()
         names = [r.cells.name._text for r in w.queue.rows.values() if r._shown]
-        self.assertIn('Linen Cloth', names)
+        self.assertIn('Copper Ore', names)
         self.assertIn('4306', names)                                                   # not loaded yet: the id
         self.run_('_cached[4306] = nil; _cached[2041] = nil; fire("GET_ITEM_INFO_RECEIVED", 4306, true)')
         names = [r.cells.name._text for r in self.ev('FMITracker.kitPreview().queue.rows').values() if r._shown]
         self.assertIn('Silk Cloth', names)
         self.assertNotIn('4306', names)
-        self.assertEqual(self.ev('FMITracker.kitPreview().queue.rows[1].icon._tex'), 1000 + 2589)
+        self.assertEqual(self.ev('FMITracker.kitPreview().queue.rows[1].icon._tex'), 1000 + 4306)   # done rows last
 
     def test_clicking_a_row_puts_its_item_on_the_card_and_hover_shows_a_tooltip(self):
         w = self.open()
@@ -679,9 +799,71 @@ class Preview(Base):
     def test_waiting_is_a_neutral_word_not_a_warning(self):
         self.open()
         parts = self.ev('FMITracker.kitPreview().parts')
-        st = [p for p in parts.values() if p.kitKind == 'Status' and p._text == self.L('kit', 'waiting').upper()]
+        st = [p for p in parts.values() if p.kitKind == 'Status' and p.label._text == self.L('kit', 'waiting')]
         self.assertEqual(len(st), 1)
-        self.assertEqual(self.colour(st[0]), GREY)
+        self.assertEqual(self.colour(st[0].label), GREY)
+
+    def test_the_preview_resizes_reflows_and_remembers_its_size(self):
+        w = self.open()
+        self.run_('relayout(FMITracker.kitPreview())')
+        q = self.ev('FMITracker.kitPreview().queue')
+        n0 = sum(1 for r in q.rows.values() if r._shown)
+        flex0 = q.columns[1].w
+        W, H = w._width, w._height
+        self.assertEqual(list(w._bounds.values())[:2], [W, H])                            # the default is the minimum
+        self.run_('local w = FMITracker.kitPreview(); w:SetSize(w._width + 200, w._height + 100); relayout(w); '
+                  'w.GetPoint = function() return "CENTER", UIParent, "CENTER", 0, 0 end; '
+                  'w.grip._h.OnMouseUp(w.grip, "LeftButton")')
+        q = self.ev('FMITracker.kitPreview().queue')
+        self.assertEqual(sum(1 for r in q.rows.values() if r._shown), n0 + 5)            # 100 px: five more rows
+        self.assertEqual(q.columns[1].w, flex0 + 200)                                   # the item name is wider
+        for i in range(1, 6):                                                           # and every column aligned
+            c = q.columns[i]
+            self.assertEqual(list(list(q.heads[i]._points.values())[-1].values())[1], c.x)
+            self.assertEqual(list(list(q.rows[n0 + 5].cells[c.key]._points.values())[-1].values())[1], c.x + c.inner)
+        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kit').values())[4:], [W + 200, H + 100])
+        self.assertGreater(self.ev('FMITracker.kitPreview().card._width'), 0)
+        self.assertEqual(self.ev('FMITracker.kitPreview().bottom._width'), W + 200 - 8 - 24)   # the bar spans it
+
+    def test_the_preview_words_and_the_bottom_action_bar(self):
+        w = self.open()
+        sw = w.switch.words
+        self.assertEqual(sw[1].label._text, self.L('kit', 'toSell') % 14)                # To sell (N): the open rows
+        self.assertEqual(w.queue.doneLabel, self.L('kit', 'done'))
+        bar = w.bottom
+        self.assertEqual(bar.kitKind, 'ActionBar')
+        self.assertTrue(self.ev('FMITracker.kitPreview().bottom._parent == FMITracker.kitPreview()'))
+        self.assertEqual([b._text for b in bar.buttons.values()], [self.L('kit', 'skip'), self.L('kit', 'post')])
+        self.assertEqual([b.buttonKind for b in bar.buttons.values()], ['secondary', 'primary'])
+        self.assertEqual(bar.progress.text._text, self.L('kit', 'progress') % (2, 16))
+        self.run_('click(FMITracker.kitPreview().bottom.buttons[2])')                    # Post: the current row done
+        self.assertEqual(self.ev('FMITracker.kitPreview().bottom.progress.text._text'), self.L('kit', 'progress') % (3, 16))
+        self.assertEqual(self.ev('FMITracker.kitPreview().switch.words[1].label._text'), self.L('kit', 'toSell') % 13)
+        cur = [r.cells.name._text for r in self.ev('FMITracker.kitPreview().queue.rows').values() if r._shown and r.cur._shown]
+        self.assertEqual(cur, ['Copper Ore'])                                             # the next one is current
+        # the card's status: plain words with a tooltip
+        st = self.ev('FMITracker.kitPreview().card.status')
+        self.assertIn(st.label._text, [self.L('kit', k) for k in ('ready', 'posted', 'checking')])
+        self.assertTrue(st.tip)
+        # "you get": plain white money, no sign
+        net = [c for c in w.queue.columns.values() if c.key == 'net'][0]
+        self.assertFalse(net.signed)
+        r1 = self.ev('FMITracker.kitPreview().queue.rows[1]')
+        self.assertNotIn(plain(r1.cells.net._text)[:1], '+-')
+        self.assertEqual(self.colour(r1.cells.net), WHITE)
+
+    def test_the_fields_labels_have_their_own_column(self):
+        w = self.open()
+        for lab, field in ((w.fieldLabels[1], w.moneyField), (w.fieldLabels[2], w.qtyField)):
+            lp = list(list(lab._points.values())[-1].values())
+            fp = list(list(field._points.values())[-1].values())
+            self.assertEqual(lp[0], 'TOPLEFT')
+            self.assertEqual(fp[0], 'TOPLEFT')
+            self.assertGreaterEqual(fp[1], lp[1] + lab._width + 8)                       # boxes start after the label
+            self.assertLessEqual(lab.GetStringWidth(lab), lab._width)
+        inset_w = self.ev('FMITracker.kitPreview().moneyField._parent._width')
+        self.assertLessEqual(list(list(w.moneyField._points.values())[-1].values())[1] + w.moneyField._width,
+                             inset_w - 8)                                                 # and fit the inset
 
     def test_the_preview_changes_nothing_outside_and_adds_no_globals(self):
         before = set(self.lua.globals().keys())

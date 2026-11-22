@@ -29,11 +29,16 @@ Status words have no coloured background; their text colour follows the table ab
 - The only larger text: "You get" on the item card (GameFontHighlightLarge).
 
 ## Elements
-- **Window**: native frame (portrait/icon, gold title, close button); standalone windows move and remember position.
-  Nothing under the portrait. Content only inside insets.
+- **Window**: native frame (portrait/icon, gold title, close button); standalone windows move, resize from the
+  standard bottom-right grip (within a minimum that keeps every block readable, and a maximum) and remember position
+  and size. Insets are anchored to the window's edges, so the content reflows. Nothing under the portrait. Content only
+  inside insets, except the action bar at the bottom.
+- **Action bar** (owner, 22 Nov): across the bottom of a screen: the progress bar, then the buttons at its right
+  (Skip secondary, Post primary rightmost). Every screen uses this layout.
 - **Inset**: dark panel with thin border (InsetFrameTemplate family). Padding 8 between insets, 8 inside.
 - **Money**: one element; coins as icons (the addon's existing coin helper), leading zero units omitted ("70c");
-  variants plain / signed (+ green, − red) / muted grey (app price before a live search); right-aligned.
+  variants plain / signed (+ green, − red) / muted grey (app price before a live search); right-aligned. "You get" is
+  plain white money without a sign: green / red only for a signed profit or change.
 - **Buttons**: Primary = native red UIPanelButtonTemplate, at most one per screen, verb in the label ("Post");
   Secondary = dark with border ("Skip", "Edit", "Save (3)"); Text button = no border ("Show all bags"). States: normal,
   hover, pressed, disabled with a tooltip saying why.
@@ -41,22 +46,28 @@ Status words have no coloured background; their text colour follows the table ab
   background + 3 px gold bar on the left; hover = light highlight.
 - **Table**: rows 20 px, alternate rows slightly lighter, one gold line under the header and no other lines inside;
   text left, numbers right; header click sorts (arrow shows direction); row states selected (lighter), current (▶ in
-  the first column), done (grey + ✓); optional 16 px item icon in the first column; wheel scrolling and a scroll bar
-  once rows overflow.
-- **Inline switch**: underlined words ("Queue | Lots"); selected gold + underline. Not buttons, not frame tabs.
+  the first column), done (grey + ✓; on a post list the done rows go last under a "Done" label); optional 16 px item
+  icon in the first column; wheel scrolling and a scroll bar once rows overflow. Columns: at least 12 px apart, each
+  header aligned like its cells; every column fits its header and its widest value (money never truncates); one
+  flexible column (the item name) takes the extra width; the scroll bar's room is outside the columns; a taller table
+  shows more rows.
+- **Inline switch**: underlined words ("To sell (7) | Lots"); selected gold + underline. Not buttons, not frame tabs.
 - **Item card**: icon 32 px, name in quality colour, status word right; below a 3-column grid of label: value pairs;
   "You get" larger; Edit (secondary) at the right.
-- **Status word**: one upper-case word (READY, CHECKING, WAITING, POSTED, IDLE), small, coloured per the colour table.
+- **Status word** (owner, 22 Nov): a short plain label ("Ready to post", "Checking prices...", "Waiting for the game",
+  "Posted", "Idle"), small, coloured per the colour table (orange only for a warning); a sentence in its tooltip.
 - **Fields**: native InputBoxTemplate; money = gold / silver / copper boxes (copper hidden on Retail); quantity box +
-  "Max". Shown only in edit mode; Enter applies, Esc restores everything.
-- **Progress bar**: native status bar, centred text ("Posted 1 / 7").
-- **Empty state**: inset card — small status word (IDLE) right, title (body size), one grey sentence, one button.
+  "Max". A label column of fixed width, the boxes start after it. Shown only in edit mode; Enter applies, Esc restores
+  everything.
+- **Progress bar**: native status bar, 24 px, centred body-size text ("Posted 1 / 7"); it lives in the action bar.
+- **Empty state**: inset card — small status word ("Idle") right, title (body size), one grey sentence, one button.
 - **Tooltip**: native GameTooltip; first line white, then grey lines; money with coins.
 
 ## Preview
 `/fmit kit` opens a standalone preview window with every element in every state (buttons in all states, side list
 with a selection, a table with icons, sorting, alternate rows, current/done rows and enough rows to scroll, an item
-card, all status words, fields in edit mode, money variants, a progress bar, an empty state, a tooltip on hover). It is
+card, all status words, fields in edit mode, money variants, the action bar, an empty state, a tooltip on hover). It
+is resizable, as every standalone window. It is
 how the kit is judged — in the game, with the player's skin — before screens are built from it.
 
 ## Building screens

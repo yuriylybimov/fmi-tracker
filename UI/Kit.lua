@@ -10,8 +10,10 @@
 --                                         GameFontHighlightSmall | hint GameFontDisableSmall | grey GameFontDisable |
 --                                         header GameFontNormalSmall gold, upper case | number NumberFontNormal |
 --                                         large GameFontHighlightLarge
---   K.Window(key, title[, w, h])          PortraitFrameTemplate (else ButtonFrameTemplate, BasicFrameTemplate): icon,
---                                         gold title, close button; moves, remembers where in FMITrackerDB.opt.pos[key].
+--   K.Window(key, title[, w, h, opts])    PortraitFrameTemplate (else ButtonFrameTemplate, BasicFrameTemplate): icon,
+--                                         gold title, close button; moves and resizes (the bottom-right grip, .grip;
+--                                         opts.minWidth / minHeight default to w, h; maxWidth / maxHeight), remembers
+--                                         where and how big in FMITrackerDB.opt.pos[key]. Anchor insets to its edges.
 --                                         Made hidden. :Open() :Close() :Toggle(); .titleText .close. Content goes in
 --                                         insets from y = -K.TOP (under the portrait); x >= K.SIDE may use y = -K.STRIP.
 --                                         No Esc: UISpecialFrames needs a global frame name, the kit adds no globals.
@@ -27,27 +29,34 @@
 --   K.SideList(parent)                    :SetItems({ { section = text } | { id =, name =, count = } ... });
 --                                         :Select(id) (marks it, no callback); a click selects and calls .onSelect(id).
 --                                         Rows 20 px; selected: lighter + 3 px gold bar; hover: light highlight
---   K.Table(parent, columns[, visible])   columns { key, title, align "LEFT"|"RIGHT", width, money, signed, icon,
---                                         format(v) }. :SetRows(rows) (row = { [key] = value, icon =, quality =,
---                                         state = "done" | "current" }), :Sort(key, ascending), :Select(row),
---                                         :Scroll(offset); .onRowClick(row, index, button), .onRowEnter(row, widget)
---                                         (a tooltip). Header click sorts (arrow), one gold line under the header,
---                                         alternate rows lighter, done = grey + check, current = arrow, wheel + bar
+--   K.Table(parent, columns[, visible, opts])  columns { key, title, align "LEFT"|"RIGHT", width (a minimum), money,
+--                                         signed, icon, flex, format(v) }. :SetRows(rows) (row = { [key] = value,
+--                                         icon =, quality =, state = "done" | "current" }), :Sort(key, ascending),
+--                                         :Select(row), :Scroll(offset); .onRowClick(row, index, button),
+--                                         .onRowEnter(row, widget) (a tooltip). opts.doneLabel: done rows last, under
+--                                         that label. Header click sorts (arrow), one gold line under the header,
+--                                         alternate rows lighter, done = grey + check, current = arrow, wheel + bar.
+--                                         Columns 12 px apart, each fits its header and widest value; the flex one
+--                                         takes the rest of the width; resized, it shows as many rows as fit
 --   K.Switch(parent, { { id =, label = } ... })  underlined words; :Select(id); a click calls .onSelect(id); .selected
 --   K.ItemCard(parent[, width])           inset: 32 px icon, quality-coloured name, status word right, a 3-column
 --                                         label: value grid, larger "You get", .edit (a secondary button).
 --                                         :SetItem(itemId) :SetStatus(word, tone) :SetFields({ { label, value,
 --                                         money } ... }) :SetYouGet(copper)
---   K.Status(parent, word, tone)          one small upper-case word; tone "warn" orange, "on" white, else grey. :Set
+--   K.Status(parent, label, tone[, tip])  a short plain label, small; tone "warn" orange (warnings only), "on" white,
+--                                         else grey; tip: its tooltip sentence. :Set(label, tone, tip), .label
 --   K.MoneyField(parent, opts)            gold / silver / copper InputBoxTemplate boxes (copper hidden on Retail);
 --   K.QtyField(parent, opts)              a quantity box + "Max" (opts.max, :SetMax(n)). Both: :SetValue(v)
 --   K.Field(parent, "money" | "qty", opts) :GetValue() :Focus(); Enter applies (opts.onApply(value)), Esc restores
 --                                         every box to the last applied value (opts.onCancel())
---   K.Progress(parent)                    a status bar with centred text; :Set(done, total[, text])
+--   K.Progress(parent)                    a 24 px status bar with centred body text; :Set(done, total[, text])
+--   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
+--                                         ({ kind, label, onClick, width }, the primary last = rightmost)
 --   K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)  inset: status word right, title (body),
 --                                         one grey sentence, one secondary button
 --   K.Tip(owner, first, lines)            GameTooltip: first line white, then grey lines; { left, right } pairs for
 --                                         money. K.Untip(owner) hides it if owner showed it.
+--   K.moneyText(copper, kind) -> text, colour name   what Money shows (kind plain | signed | muted)
 --   K.ItemInfo(id) -> name (or the id while the game loads it), quality, icon, loaded
 --   K.BuildOnce(build) -> get             build(track) makes a screen and returns its root; get() returns it, building
 --                                         it the first time. An error part-way hides what build passed to track(f),
@@ -198,26 +207,35 @@ end
 
 -- ---------------------------------------------------------------- window, inset
 
+-- where a window is and how big: FMITrackerDB.opt.pos[key] = { point, relativePoint, x, y, width, height }
 local function savePos(key, f)
   local DB = ns.DB()
   local p, _, rp, x, y = f:GetPoint(1)
   if not (DB and type(p) == "string") then return end
+  local function round(v) return math.floor((tonumber(v) or 0) + 0.5) end
   DB.opt.pos = DB.opt.pos or {}
-  DB.opt.pos[key] = { p, rp or p, math.floor((x or 0) + 0.5), math.floor((y or 0) + 0.5) }
+  DB.opt.pos[key] = { p, rp or p, round(x), round(y), round(f:GetWidth()), round(f:GetHeight()) }
 end
+
+local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-"
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 local BACKDROP = { bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background-Dark",
                    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", tile = true, tileSize = 16, edgeSize = 16,
                    insets = { left = 4, right = 4, top = 4, bottom = 4 } }
 
-function K.Window(key, title, w, h)
+function K.Window(key, title, w, h, opts)
+  opts = opts or {}
+  w, h = w or 640, h or 480
+  local minW, minH = opts.minWidth or w, opts.minHeight or h
+  local maxW, maxH = opts.maxWidth or math.max(minW, 2 * w), opts.maxHeight or math.max(minH, 2 * h)
   local f, tpl = make("Frame", UIParent, { "PortraitFrameTemplate", "ButtonFrameTemplate", "BasicFrameTemplate",
                                            "BackdropTemplate" })
   if tpl == "BackdropTemplate" or tpl == nil then                   -- no native window: a dark panel at least
     if f.SetBackdrop then pcall(f.SetBackdrop, f, BACKDROP) end
   end
   f.kitKind = "Window"
-  f:SetSize(w or 640, h or 480)
+  f:SetSize(w, h)
   f:SetFrameStrata("HIGH")
   f:SetToplevel(true)
   f:SetClampedToScreen(true)
@@ -229,6 +247,25 @@ function K.Window(key, title, w, h)
     self:StopMovingOrSizing()
     ns.safe(savePos, key, self)
   end)
+  -- resizable from the standard bottom-right grip, within the window's bounds; the content follows its anchors
+  f:SetResizable(true)
+  if f.SetResizeBounds then f:SetResizeBounds(minW, minH, maxW, maxH)
+  elseif f.SetMinResize then
+    f:SetMinResize(minW, minH)
+    f:SetMaxResize(maxW, maxH)
+  end
+  local grip = CreateFrame("Button", nil, f)
+  grip:SetSize(16, 16)
+  grip:SetPoint("BOTTOMRIGHT", -4, 4)
+  grip:SetNormalTexture(GRIP .. "Up")
+  grip:SetHighlightTexture(GRIP .. "Highlight")
+  grip:SetPushedTexture(GRIP .. "Down")
+  grip:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then f:StartSizing("BOTTOMRIGHT") end end)
+  grip:SetScript("OnMouseUp", function()
+    f:StopMovingOrSizing()
+    ns.safe(savePos, key, f)
+  end)
+  f.grip = grip
   local inset = child(f, "Inset")                      -- ButtonFrameTemplate's own inset: screens place their own
   if inset then inset:Hide() end
   if tpl == "ButtonFrameTemplate" and ButtonFrameTemplate_HideButtonBar then pcall(ButtonFrameTemplate_HideButtonBar, f) end
@@ -268,6 +305,9 @@ function K.Window(key, title, w, h)
   f:ClearAllPoints()
   if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   else f:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
+  if type(pos) == "table" and tonumber(pos[5]) and tonumber(pos[6]) then
+    f:SetSize(clamp(pos[5], minW, maxW), clamp(pos[6], minH, maxH))
+  end
   f:Hide()
   f.Open = function(self) self:Show() end
   f.Close = function(self) self:Hide() end
@@ -283,6 +323,15 @@ end
 
 -- ---------------------------------------------------------------- money, status
 
+-- The text and colour of an amount of money: signed + green / - red, muted grey, else white (a loss keeps its "-").
+function K.moneyText(c, kind)
+  c = tonumber(c)
+  if not c then return "", "white" end
+  local coins = ns.coins
+  if kind == "signed" and c ~= 0 then return (c > 0 and "+" or "-") .. coins(math.abs(c), true), c > 0 and "green" or "red" end
+  return (c < 0 and "-" or "") .. coins(math.abs(c), true), kind == "muted" and "grey" or "white"
+end
+
 function K.Money(parent, opts)
   opts = opts or {}
   local fs = parent:CreateFontString(nil, "OVERLAY", opts.font == "large" and FONT.large or FONT.number)
@@ -292,17 +341,10 @@ function K.Money(parent, opts)
   fs:SetJustifyH(opts.justify or "RIGHT")
   fs:SetWordWrap(false)
   fs.SetValue = function(self, c)
-    c = tonumber(c)
-    self.value = c or false
-    if not c then self:SetText(""); return end
-    local coins = ns.coins
-    if self.moneyKind == "signed" and c ~= 0 then
-      self:SetText((c > 0 and "+" or "-") .. coins(math.abs(c), true))
-      paint(self, c > 0 and "green" or "red")
-      return
-    end
-    self:SetText((c < 0 and "-" or "") .. coins(math.abs(c), true))      -- a loss shown plain keeps its sign
-    paint(self, self.moneyKind == "muted" and "grey" or "white")
+    self.value = tonumber(c) or false
+    local text, colour = K.moneyText(c, self.moneyKind)
+    self:SetText(text)
+    paint(self, colour)
   end
   paint(fs, fs.moneyKind == "muted" and "grey" or "white")
   return fs
@@ -310,16 +352,33 @@ end
 
 local TONE = { warn = "orange", on = "white" }
 
-function K.Status(parent, word, tone)
-  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  fs.kitKind = "Status"
-  fs:SetJustifyH("RIGHT")
-  fs.Set = function(self, w, t)
-    self:SetText(tostring(w or ""):upper())
-    paint(self, TONE[t] or "grey")
+-- A short plain label ("Ready to post"), small, coloured by tone; tip: a sentence in its tooltip.
+function K.Status(parent, label, tone, tip)
+  local f = CreateFrame("Frame", nil, parent)
+  f.kitKind, f.tip, f.kitTip, f.justify = "Status", false, false, "RIGHT"
+  f.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.label:SetPoint("RIGHT", 0, 0)
+  f.label:SetJustifyH("RIGHT")
+  f:SetHeight(16)
+  f.SetJustifyH = function(self, j)
+    self.justify = j == "LEFT" and "LEFT" or "RIGHT"
+    self.label:ClearAllPoints()
+    self.label:SetPoint(self.justify, 0, 0)
+    self.label:SetJustifyH(self.justify)
   end
-  fs:Set(word, tone)
-  return fs
+  f.Set = function(self, l, t, text)
+    self.label:SetText(l and tostring(l) or "")
+    paint(self.label, TONE[t] or "grey")
+    self.tip = text or false
+    self:EnableMouse(self.tip ~= false)
+    self:SetWidth(math.max(4, math.ceil((tonumber(self.label:GetStringWidth()) or 0) / 4) * 4))
+  end
+  f:SetScript("OnEnter", function(self)
+    if self.tip then ns.safe(K.Tip, self, self.label:GetText(), { self.tip }) end
+  end)
+  f:SetScript("OnLeave", function(self) K.Untip(self) end)
+  f:Set(label, tone, tip)
+  return f
 end
 
 -- ---------------------------------------------------------------- buttons
@@ -465,30 +524,43 @@ local function before(a, b, key, asc)
   return va > vb
 end
 
-function K.Table(parent, columns, visible)
-  visible = visible or 10
-  local t = CreateFrame("Frame", nil, parent)
-  t.kitKind, t.columns, t.visible = "Table", columns, visible
-  t.heads, t.rows, t.data, t.sorted = {}, {}, {}, {}
-  t.sortKey, t.sortAsc, t.offset, t.selected = false, true, 0, false
-  t.onRowClick, t.onRowEnter = false, false
-  t:SetHeight(HEAD + visible * ROW)
-  local hasIcon = false
-  for _, c in ipairs(columns) do if c.icon then hasIcon = true end end
-  local lead = hasIcon and 40 or 20                      -- the first column: mark (16) + 4, icon (16) + 4
+local GAP = 12                                          -- between two columns: headers never run together
 
-  local x = 0
+local function ceil4(px) return math.ceil((tonumber(px) or 0) / 4) * 4 end
+local function floor4(px) return math.floor((tonumber(px) or 0) / 4) * 4 end
+
+function K.Table(parent, columns, visible, opts)
+  opts = opts or {}
+  local t = CreateFrame("Frame", nil, parent)
+  t.kitKind, t.columns, t.visible = "Table", columns, visible or 10
+  t.heads, t.rows, t.data, t.display = {}, {}, {}, {}
+  t.sortKey, t.sortAsc, t.offset, t.selected = false, true, 0, false
+  t.onRowClick, t.onRowEnter, t.width = false, false, false
+  t.doneLabel = opts.doneLabel or false
+  t:SetHeight(HEAD + t.visible * ROW)
+  local hasIcon, flex = false, nil
   for i, c in ipairs(columns) do
-    c.x = x
-    c.inner = i == 1 and lead or 0
-    x = x + (c.width or 80) + 8
+    if c.icon then hasIcon = true end
+    if c.flex and not flex then flex = c end
+    c.inner = i == 1 and (hasIcon and 40 or 20) or 0   -- the first column: mark (16) + 4, icon (16) + 4
+    c.x, c.w = 0, c.width or 80
+  end
+  local mNum = t:CreateFontString(nil, "OVERLAY", FONT.number)      -- measure the widest value of a column
+  local mBody = t:CreateFontString(nil, "OVERLAY", FONT.body)
+  mNum:Hide()
+  mBody:Hide()
+  local function measure(fs, text)
+    fs:SetText(text)
+    return tonumber(fs:GetStringWidth()) or 0
+  end
+  local function cellText(c, v)
+    if c.money then return (K.moneyText(v, c.signed and "signed" or "plain")) end
+    return c.format and c.format(v) or tostring(v)
   end
 
-  -- the header: small, upper case, dimmed gold; a click sorts (again: the other way)
+  -- the header: small, upper case, dimmed gold, aligned like its cells; a click sorts (again: the other way)
   for i, c in ipairs(columns) do
     local h = CreateFrame("Button", nil, t)
-    h:SetPoint("TOPLEFT", c.x, 0)
-    h:SetSize(c.width or 80, ROW)
     local right = c.align == "RIGHT"
     h.label = h:CreateFontString(nil, "OVERLAY", FONT.header)
     h.label:SetJustifyH(right and "RIGHT" or "LEFT")
@@ -510,15 +582,26 @@ function K.Table(parent, columns, visible)
   t.line = t:CreateTexture(nil, "ARTWORK")
   t.line:SetHeight(1)
   t.line:SetPoint("TOPLEFT", 0, -ROW)
-  t.line:SetPoint("TOPRIGHT", 0, -ROW)
+  t.line:SetPoint("TOPRIGHT", -BAR, -ROW)
   local gr, gg, gb = K.color("gold")
   t.line:SetColorTexture(gr, gg, gb, 0.5)
 
-  for i = 1, visible do
+  local function placeRow(r)
+    for _, c in ipairs(columns) do
+      local fs = r.cells[c.key]
+      fs:ClearAllPoints()
+      fs:SetPoint("LEFT", c.x + c.inner, 0)
+      fs:SetWidth(math.max(4, c.w - c.inner))
+    end
+    r.group:ClearAllPoints()
+    r.group:SetPoint("LEFT", columns[1] and columns[1].inner or 0, 0)
+  end
+
+  local function makeRow(i)
     local r = CreateFrame("Button", nil, t)
     r:SetHeight(ROW)
     r:SetPoint("TOPLEFT", 0, -HEAD - (i - 1) * ROW)
-    r:SetPoint("TOPRIGHT", -BAR, -HEAD - (i - 1) * ROW)
+    r:SetPoint("TOPRIGHT", -BAR, -HEAD - (i - 1) * ROW)         -- the scroll bar's room is outside the columns
     r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     r.alt = r:CreateTexture(nil, "BACKGROUND")
     r.alt:SetAllPoints()
@@ -547,6 +630,10 @@ function K.Table(parent, columns, visible)
     r.icon:SetSize(16, 16)
     r.icon:SetPoint("LEFT", 20, 0)
     r.icon:SetShown(hasIcon)
+    r.group = r:CreateFontString(nil, "OVERLAY", FONT.header)   -- a group's label ("DONE")
+    r.group:SetJustifyH("LEFT")
+    paint(r.group, "gold")
+    r.group:Hide()
     r.cells = {}
     for _, c in ipairs(columns) do
       local right = c.align == "RIGHT"
@@ -557,8 +644,6 @@ function K.Table(parent, columns, visible)
         fs:SetJustifyH(right and "RIGHT" or "LEFT")
         fs:SetWordWrap(false)
       end
-      fs:SetPoint("LEFT", c.x + c.inner, 0)
-      fs:SetWidth((c.width or 80) - c.inner)
       r.cells[c.key] = fs
     end
     r.data, r.index = false, 0
@@ -569,7 +654,43 @@ function K.Table(parent, columns, visible)
       if self.data and type(t.onRowEnter) == "function" then t.onRowEnter(self.data, self) end
     end)
     r:SetScript("OnLeave", function(self) K.Untip(self) end)
+    placeRow(r)
     t.rows[i] = r
+    return r
+  end
+
+  -- widths: every fixed column fits its header (+ the arrow) and its widest value (measured when the rows change);
+  -- the flexible one takes the rest (again on every resize)
+  local function measureAll()
+    for i, c in ipairs(columns) do
+      local need = math.max(c.width or 0, (tonumber(t.heads[i].label:GetStringWidth()) or 0) + 12 +
+                                          (c.align == "RIGHT" and 0 or c.inner))
+      if c ~= flex then
+        local fs = (c.money or c.align == "RIGHT") and mNum or mBody
+        for _, row in ipairs(t.data) do
+          local v = row[c.key]
+          if v ~= nil then need = math.max(need, measure(fs, cellText(c, v)) + c.inner) end
+        end
+      end
+      c.w = ceil4(need)
+    end
+  end
+  local function fit()
+    if flex and t.width then
+      local fixed = GAP * (#columns - 1)
+      for _, c in ipairs(columns) do if c ~= flex then fixed = fixed + c.w end end
+      flex.w = math.max(ceil4(flex.width or 96), floor4(t.width - BAR - fixed))
+    end
+    local x = 0
+    for i, c in ipairs(columns) do
+      c.x = x
+      x = x + c.w + GAP
+      local h = t.heads[i]
+      h:ClearAllPoints()
+      h:SetPoint("TOPLEFT", c.x, 0)
+      h:SetSize(c.w, ROW)
+    end
+    for _, r in ipairs(t.rows) do placeRow(r) end
   end
 
   -- the scroll bar: a native slider with the game's knob and arrow buttons, shown once the rows overflow
@@ -610,10 +731,10 @@ function K.Table(parent, columns, visible)
   t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta) end)
 
   local function draw()
-    local n = #t.sorted
-    local last = math.max(0, n - visible)
+    local list, n = t.display, #t.display
+    local last = math.max(0, n - t.visible)
     t.offset = math.max(0, math.min(t.offset, last))
-    bar:SetShown(n > visible)
+    bar:SetShown(n > t.visible)
     moving = true
     bar:SetMinMaxValues(0, last)
     bar:SetValue(t.offset)
@@ -629,15 +750,26 @@ function K.Table(parent, columns, visible)
     end
     for i, r in ipairs(t.rows) do
       local k = t.offset + i
-      local d = t.sorted[k]
-      r.data, r.index = d or false, d and k or 0
+      local d = i <= t.visible and list[k] or nil
+      local label = d and d.kitGroup
+      r.data, r.index = (d and not label) and d or false, (d and not label) and k or 0
       r:SetShown(d ~= nil)
-      if d then
+      r.group:SetShown(label ~= nil and label ~= false)
+      if label then
+        r.group:SetText(tostring(label):upper())
+        for _, h in ipairs({ r.alt, r.sel, r.cur, r.check, r.icon }) do h:Hide() end
+        r.hl:SetAlpha(0)
+        for _, c in ipairs(columns) do
+          if c.money then r.cells[c.key]:SetValue(nil) else r.cells[c.key]:SetText("") end
+        end
+      elseif d then
         local done = d.state == "done"
+        r.hl:SetAlpha(0.25)
         r.alt:SetShown(k % 2 == 0)
         r.sel:SetShown(t.selected ~= false and d == t.selected)
         r.cur:SetShown(d.state == "current")
         r.check:SetShown(done)
+        r.icon:SetShown(hasIcon)
         if hasIcon then
           r.icon:SetTexture(d.icon or QUESTION)
           r.icon:SetDesaturated(done)
@@ -655,20 +787,43 @@ function K.Table(parent, columns, visible)
     end
   end
 
+  local function ensureRows()
+    for i = #t.rows + 1, t.visible do makeRow(i) end
+  end
+
+  -- the rows in display order: the open ones, then (with opts.doneLabel) the done ones under their label; sorting
+  -- keeps each group together
   local function resort()
-    local list = {}
-    for i, row in ipairs(t.data) do list[i] = { row = row, i = i } end
+    local open, done = {}, {}
+    for i, row in ipairs(t.data) do
+      local e = { row = row, i = i }
+      if t.doneLabel and row.state == "done" then done[#done + 1] = e else open[#open + 1] = e end
+    end
     if t.sortKey ~= false then
       local key, asc = t.sortKey, t.sortAsc
-      table.sort(list, function(a, b) return before(a, b, key, asc) end)
+      local function cmp(a, b) return before(a, b, key, asc) end
+      table.sort(open, cmp)
+      table.sort(done, cmp)
     end
-    t.sorted = {}
-    for i, x in ipairs(list) do t.sorted[i] = x.row end
+    t.display = {}
+    for _, x in ipairs(open) do t.display[#t.display + 1] = x.row end
+    if #done > 0 then t.display[#t.display + 1] = { kitGroup = t.doneLabel } end
+    for _, x in ipairs(done) do t.display[#t.display + 1] = x.row end
   end
+
+  t:SetScript("OnSizeChanged", function(self, w, h)
+    self.width = (tonumber(w) and w > 0) and w or false
+    if tonumber(h) and h >= HEAD + ROW then self.visible = math.floor((h - HEAD) / ROW) end
+    ensureRows()
+    fit()
+    draw()
+  end)
 
   t.SetRows = function(self, rows)
     self.data = rows or {}
     resort()
+    measureAll()
+    fit()
     draw()
   end
   t.Sort = function(self, key, asc)
@@ -684,6 +839,9 @@ function K.Table(parent, columns, visible)
     self.offset = tonumber(o) or 0
     draw()
   end
+  ensureRows()
+  measureAll()
+  fit()
   draw()
   return t
 end
@@ -752,14 +910,20 @@ function K.ItemCard(parent, width)
   c.status:SetPoint("RIGHT", c, "TOPRIGHT", -8, -24)
   c.name = K.Text(c, "body", "")
   c.name:SetPoint("LEFT", c.icon, "RIGHT", 8, 0)
-  c.name:SetPoint("RIGHT", c, "TOPRIGHT", -96, -24)
+  c.name:SetPoint("RIGHT", c.status, "LEFT", -8, 0)
   c.name:SetWordWrap(false)
-  local colw = math.floor((width - 16) / 12) * 4         -- three columns, each a multiple of 4
   c.cells = {}
+  -- three columns, each a multiple of 4, across the card's width (again when it is resized)
+  local function place(wd)
+    local colw = math.max(4, math.floor(((tonumber(wd) or width) - 16) / 12) * 4)
+    for k, cell in ipairs(c.cells) do
+      cell:SetSize(colw, ROW)
+      cell:ClearAllPoints()
+      cell:SetPoint("TOPLEFT", 8 + ((k - 1) % 3) * colw, -48 - math.floor((k - 1) / 3) * ROW)
+    end
+  end
   for k = 1, 6 do
     local cell = CreateFrame("Frame", nil, c)
-    cell:SetSize(colw, ROW)
-    cell:SetPoint("TOPLEFT", 8 + ((k - 1) % 3) * colw, -48 - math.floor((k - 1) / 3) * ROW)
     cell.label = K.Text(cell, "hint", "")
     cell.label:SetPoint("LEFT", 0, 0)
     cell.value = K.Text(cell, "body", "")
@@ -775,6 +939,8 @@ function K.ItemCard(parent, width)
   c.youGet:SetPoint("LEFT", c.youGetLabel, "RIGHT", 8, 0)
   c.edit = K.Button(c, "secondary", L().edit)
   c.edit:SetPoint("RIGHT", c, "TOPRIGHT", -8, -108)
+  place(width)
+  c:SetScript("OnSizeChanged", function(_, wd) place(wd) end)
 
   c.SetItem = function(self, id)
     self.itemId = id or false
@@ -788,7 +954,7 @@ function K.ItemCard(parent, width)
     self.name:SetText(name)
     paint(self.name, "quality", q)
   end
-  c.SetStatus = function(self, word, tone) self.status:Set(word, tone) end
+  c.SetStatus = function(self, label, tone, tip) self.status:Set(label, tone, tip) end
   c.SetFields = function(self, list)
     for k, cell in ipairs(self.cells) do
       local f = list and list[k]
@@ -951,14 +1117,14 @@ end
 function K.Progress(parent)
   local b = CreateFrame("StatusBar", nil, parent)
   b.kitKind = "Progress"
-  b:SetHeight(16)
+  b:SetHeight(24)
   b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
   local r, g, bl = K.color("gold")
   b:SetStatusBarColor(r * 0.7, g * 0.7, bl * 0.7)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
   b.bg:SetColorTexture(0, 0, 0, 0.5)
-  b.text = b:CreateFontString(nil, "OVERLAY", FONT.small)
+  b.text = b:CreateFontString(nil, "OVERLAY", FONT.body)
   b.text:SetPoint("CENTER", 0, 0)
   b.text:SetJustifyH("CENTER")
   b:SetMinMaxValues(0, 1)
@@ -973,10 +1139,31 @@ function K.Progress(parent)
   return b
 end
 
+-- The bar at the bottom of a screen: the progress bar, then the buttons at its right, the last one rightmost (put the
+-- primary last). buttons = { { kind, label, onClick, width } ... }; .progress, .buttons[i]. The caller anchors it across
+-- the bottom of the window (BOTTOMLEFT and BOTTOMRIGHT); it is 24 px high.
+function K.ActionBar(parent, buttons)
+  local f = CreateFrame("Frame", nil, parent)
+  f.kitKind, f.buttons = "ActionBar", {}
+  f:SetHeight(24)
+  local right = false
+  for i = #(buttons or {}), 1, -1 do
+    local d = buttons[i]
+    local b = K.Button(f, d.kind, d.label, d.onClick)
+    if d.width then b:SetWidth(d.width) end
+    if right then b:SetPoint("RIGHT", right, "LEFT", -8, 0) else b:SetPoint("RIGHT", 0, 0) end
+    f.buttons[i], right = b, b
+  end
+  f.progress = K.Progress(f)
+  f.progress:SetPoint("LEFT", 0, 0)
+  if right then f.progress:SetPoint("RIGHT", right, "LEFT", -8, 0) else f.progress:SetPoint("RIGHT", 0, 0) end
+  return f
+end
+
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)
   local e = K.Inset(parent)
   e.kitKind = "EmptyState"
-  e.status = K.Status(e, status or L().idle or "idle", "off")
+  e.status = K.Status(e, status or L().idle or "Idle", "off")
   e.status:SetPoint("TOPRIGHT", -8, -8)
   e.title = K.Text(e, "body", title)
   e.title:SetPoint("TOPLEFT", 8, -8)

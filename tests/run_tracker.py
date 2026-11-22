@@ -106,8 +106,10 @@ WMT.__index = function(t, k)
   return function() end
 end
 local function widget(kind, parent, template)
-  return setmetatable({ _kind = kind or "Frame", _parent = parent, _template = template, _shown = true, _enabled = true,
-                        _h = {} }, WMT)
+  local w = setmetatable({ _kind = kind or "Frame", _parent = parent, _template = template, _shown = true, _enabled = true,
+                           _h = {} }, WMT)
+  if getmetatable(parent) == WMT then parent._kids = parent._kids or {}; table.insert(parent._kids, w) end
+  return w
 end
 function is_widget(x) return type(x) == "table" and getmetatable(x) == WMT end
 function M.CreateFontString(self, name, layer, template) return widget("FontString", self, template) end
@@ -170,9 +172,51 @@ function M.UnlockHighlight(self) self._locked = false end
 function M.GetID(self) return self._id end
 function M.SetID(self, id) self._id = id end
 -- what the UI kit's tests read (UI/Kit.lua): sizes, alignment, fonts, texture state and a slider's or bar's value
-function M.SetSize(self, w, h) self._width, self._height = w, h end
-function M.SetWidth(self, w) self._width = w end
-function M.SetHeight(self, h) self._height = h end
+-- a size change runs OnSizeChanged, as in the game; relayout(f) sizes f's children from their anchors (below)
+local function sized(self, w, h)
+  local ow, oh = self._width, self._height
+  self._width, self._height = w, h
+  if (ow ~= w or oh ~= h) and self._h.OnSizeChanged then self._h.OnSizeChanged(self, w, h) end
+end
+function M.SetSize(self, w, h) sized(self, w, h) end
+function M.SetWidth(self, w) sized(self, w, self._height) end
+function M.SetHeight(self, h) sized(self, self._width, h) end
+function M.GetWidth(self) return self._width or 0 end
+function M.GetHeight(self) return self._height or 0 end
+-- about 7 px a character and 14 px a coin icon, colour codes left out: enough to fit columns to their values
+function M.GetStringWidth(self)
+  local s = tostring(self._text or "")
+  local icons
+  s, icons = s:gsub("|T.-|t", "")
+  s = s:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("||", "|")
+  return #s * 7 + icons * 14
+end
+function M.SetResizable(self, b) self._resizable = b end
+function M.SetResizeBounds(self, ...) self._bounds = { ... } end
+-- The game's layout, for the simple case: a child anchored by its own corners or edges to the same points of its
+-- parent (SetPoint("TOPLEFT", 8, -8) and SetPoint("BOTTOMRIGHT", -8, 8)) gets the size those anchors give it.
+function relayout(f)
+  for _, k in ipairs(f._kids or {}) do
+    local left, right, top, bottom
+    for _, p in ipairs(k._points or {}) do
+      local point, x, y = p[1], p[2], p[3]
+      local ok = type(x) == "number" or x == nil
+      if not ok and (p[2] == f or p[2] == nil) and (p[3] == point or p[3] == nil) then ok, x, y = true, p[4], p[5] end
+      if ok and type(point) == "string" then
+        x, y = x or 0, y or 0
+        if point:find("LEFT") then left = x end
+        if point:find("RIGHT") then right = x end
+        if point:find("TOP") then top = y end
+        if point:find("BOTTOM") then bottom = y end
+      end
+    end
+    local w, h = k._width, k._height
+    if left and right then w = (f._width or 0) - left + right end
+    if top and bottom then h = (f._height or 0) + top - bottom end
+    if w ~= k._width or h ~= k._height then k:SetSize(w, h) end
+    relayout(k)
+  end
+end
 function M.SetJustifyH(self, j) self._justify = j end
 function M.SetFontObject(self, f) self._font = f end
 local function font(slot) return function(self, f) self._fonts = self._fonts or {}; self._fonts[slot] = f end end

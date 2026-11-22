@@ -57,8 +57,9 @@
 --                                         every box to the last applied value (opts.onCancel())
 --   K.Progress(parent)                    a flat 20 px bar (dark track, dimmed gold fill, 1 px border), centred body
 --                                         text; :Set(done, total[, text])
---   K.PlaceBar(win, bar)                  anchors an action bar across the window's bottom, inside its edge and
---                                         clear of the grip; insets end K.BOTTOM above the edge
+--   K.PlaceBar(win, bar[, after])         anchors an action bar across the window's bottom, inside its edge and
+--                                         clear of the grip; insets end K.BOTTOM above the edge. after: a frame at the
+--                                         bottom left the bar starts K.MARGIN (12) right of (the AH's money display)
 --   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
 --                                         ({ kind, label, onClick, width }, the primary last = rightmost); the
 --                                         buttons keep their width when their label changes
@@ -1292,10 +1293,16 @@ function K.ActionBar(parent, buttons)
 end
 
 -- The action bar across a window's bottom: K.MARGIN above the frame's edge, K.GRIP_ROOM from the right (clear of the
--- border and the resize grip). The window's insets end K.BOTTOM above the edge.
-function K.PlaceBar(win, bar)
+-- border and the resize grip). The window's insets end K.BOTTOM above the edge. after (optional): a frame at the
+-- window's bottom left that the bar must not cover (the auction house's money display): the bar's left edge starts
+-- K.MARGIN right of it (its LEFT on after's RIGHT; the bottom edge still comes from the window).
+function K.PlaceBar(win, bar, after)
   bar:ClearAllPoints()
-  bar:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", K.PAD, K.MARGIN)
+  if after then
+    bar:SetPoint("LEFT", after, "RIGHT", K.MARGIN, 0)
+  else
+    bar:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", K.PAD, K.MARGIN)
+  end
   bar:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
 end
 

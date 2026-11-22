@@ -735,6 +735,23 @@ class Kit(Base):
         self.run_('click(_a.buttons[2])')
         self.assertEqual(self.ev('_n'), 1)
 
+    def test_place_bar_starts_right_of_a_frame_when_one_is_given(self):
+        # 8d A: inside the auction house the bar starts right of Blizzard's money display, 12 px clear of it
+        self.run_('_w = CreateFrame("Frame"); _a = ns.Kit.ActionBar(_w, { { kind = "primary", label = "Post" } }); '
+                  'ns.Kit.PlaceBar(_w, _a)')
+        pts = lambda: {p[1]: list(p.values()) for p in self.ev('_a._points').values()}
+        self.assertEqual(set(pts()), {'BOTTOMLEFT', 'BOTTOMRIGHT'})
+        self.assertEqual(pts()['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 8, 12])
+        self.assertTrue(self.ev('_a._points[1][2] == _w and _a._points[2][2] == _w'))
+        self.assertEqual(pts()['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])
+        self.run_('_m = CreateFrame("Frame", nil, _w); ns.Kit.PlaceBar(_w, _a, _m)')
+        self.assertEqual(set(pts()), {'LEFT', 'BOTTOMRIGHT'})                         # placed again: old anchors gone
+        self.assertEqual(pts()['LEFT'][2:], ['RIGHT', 12, 0])                          # its left edge: 12 px right of it
+        self.assertTrue(self.ev('_a._points[1][2] == _m'))
+        self.assertEqual(pts()['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])           # the bottom and right as before
+        self.assertTrue(self.ev('_a._points[2][2] == _w'))
+        self.assertEqual(self.ev('ns.Kit.MARGIN'), 12)
+
     # ---------------------------------------------------------------- spacing
 
     def test_spacing_is_in_multiples_of_four(self):

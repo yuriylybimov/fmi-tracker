@@ -178,6 +178,25 @@ class SellUI(unittest.TestCase):
         for used in ('K.BuildOnce(', 'K.ActionBar(', 'K.PlaceBar('):
             self.assertIn(used, code)
 
+    def test_the_action_bar_starts_right_of_the_money_display(self):
+        # 8d A: Blizzard's gold display (AuctionHouseFrame.MoneyFrameBorder) sits at the bottom left of the frame
+        self.run_('AuctionHouseFrame.MoneyFrameBorder = CreateFrame("Frame", nil, AuctionHouseFrame)')
+        self.open_tab()
+        bar = self.ev('FMITracker.sellUI().bar')
+        pts = {p[1]: list(p.values()) for p in bar._points.values()}
+        self.assertEqual(set(pts), {'LEFT', 'BOTTOMRIGHT'})
+        self.assertTrue(self.ev('FMITracker.sellUI().bar._points[1][2] == AuctionHouseFrame.MoneyFrameBorder'))
+        self.assertEqual(pts['LEFT'][2:], ['RIGHT', 12, 0])
+        self.assertTrue(self.ev('FMITracker.sellUI().bar._points[2][2] == FMITracker.sellUI().frame'))
+        self.assertEqual(pts['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])           # Skip / Post at the right edge
+
+    def test_without_a_money_display_the_bar_spans_the_bottom(self):
+        self.open_tab()
+        bar = self.ev('FMITracker.sellUI().bar')
+        pts = {p[1]: list(p.values()) for p in bar._points.values()}
+        self.assertEqual(set(pts), {'BOTTOMLEFT', 'BOTTOMRIGHT'})
+        self.assertEqual(pts['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 8, 12])
+
     def test_frames_are_built_once_not_per_refresh(self):
         self.three()
         self.open_tab()

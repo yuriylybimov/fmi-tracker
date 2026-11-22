@@ -442,7 +442,9 @@ local function build(track)
   -- the action bar across the bottom: progress, Skip, Post (the layout every screen uses)
   u.bar = K.ActionBar(f, { { kind = "secondary", label = L.skip, width = 92, onClick = function() ns.safe(skipClick) end },
                            { kind = "primary", label = L.post, width = 112, onClick = function() ns.safe(postClick) end } })
-  K.PlaceBar(f, u.bar)
+  -- inside the auction house the bar starts right of Blizzard's gold display (bottom left; Retail and Forever)
+  local money = rawget(AuctionHouseFrame, "MoneyFrameBorder")
+  K.PlaceBar(f, u.bar, type(money) == "table" and money or nil)
   u.skip, u.post = u.bar.buttons[1], u.bar.buttons[2]
   -- left: the side list, the full height
   u.sideInset = K.Inset(f)

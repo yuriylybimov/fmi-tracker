@@ -36,6 +36,8 @@ Status words have no coloured background; their text colour follows the table ab
 - **Action bar** (owner, 22 Nov): across the bottom of a screen: the progress bar, then the buttons at its right
   (Skip secondary, Post primary rightmost). Every screen uses this layout. It sits inside the window: 12 px above the
   frame's bottom edge and clear of the resize grip; the insets end above it, and the window's minimum height counts it.
+  Inside a host frame that has its own element at the bottom left (the auction house's money display) the bar starts
+  12 px right of that element and keeps its buttons at the right edge (`K.PlaceBar(win, bar, after)`, 8d).
 - **Inset**: dark panel with thin border (InsetFrameTemplate family). Padding 8 between insets, 8 inside.
 - **Money**: one element; coins as icons (the addon's existing coin helper), leading zero units omitted ("70c");
   variants plain / signed (+ green, − red) / muted grey (app price before a live search); right-aligned. "You get" is

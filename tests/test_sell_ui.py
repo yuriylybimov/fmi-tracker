@@ -370,7 +370,7 @@ class SellUI(unittest.TestCase):
 
     # ---------------------------------------------------------------- the lots under the list
 
-    def test_lot_click_sets_the_row_price(self):
+    def test_level_click_prices_the_clicked_row(self):
         self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
         self.commodity(2589, 500, [(480, 3, True), (500, 40), (520, 200)], (0, 2, 10))
         self.run_('FMITrackerAppData.watch[4000] = true; FMITrackerAppData.items[4000] = { 900, 900, 1, 1, nil, 0, 900 }; '
@@ -383,21 +383,23 @@ class SellUI(unittest.TestCase):
         self.assertTrue(self.shown(u.lots))                                      # the first open row's lots
         self.assertEqual(lots(1).price._text, self.coins(600))
         self.assertFalse(self.shown(lots(2)))
-        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnEnter(r)')       # a hovered row's lots
+        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnEnter(r); r._h.OnMouseDown(r, "LeftButton"); '
+                  'r._h.OnLeave(r)')                                              # a clicked row's lots stay
         self.assertEqual([lots(k).price._text for k in (1, 2, 3)], [self.coins(p) for p in (480, 500, 520)])
         self.assertEqual([lots(k).avail._text for k in (1, 2, 3)], ['3', '40', '200'])
         self.assertEqual([lots(k).pct._text for k in (1, 2, 3)], [self.L('pct') % p for p in (96, 100, 104)])
         self.assertEqual([lots(k).own._text or '' for k in (1, 2, 3)], [self.L('yours'), '', ''])
-        self.assertTrue(self.shown(self.row(2).hov))                             # the mouse's row
+        self.assertTrue(self.shown(self.row(2).pick))                            # whose lots these are
         self.assertTrue(self.shown(self.row(1).sel))                             # the key's row stays marked
         self.run_('click(FMITracker.sellUI().lots.rows[3])')                     # a commodity: the level's price
         self.assertEqual(self.cur(), 2589)
         self.assertEqual(self.ev('ns.Queue.Current().price'), 520)
         self.assertEqual(self.row(2).price._text, self.coins(520))
-        self.run_('local r = FMITracker.sellUI().rows[3]; r._h.OnEnter(r); click(FMITracker.sellUI().lots.rows[2])')
+        self.run_('local r = FMITracker.sellUI().rows[3]; r._h.OnMouseDown(r, "LeftButton"); '
+                  'click(FMITracker.sellUI().lots.rows[2])')
         self.assertEqual(self.cur(), 4000)
         self.assertEqual(self.ev('ns.Queue.Current().price'), 949)               # an item: one copper below
-        self.run_('local r = FMITracker.sellUI().rows[3]; r._h.OnLeave(r)')       # the key's row again: 2770
+        self.run_('click(FMITracker.sellUI().rows[3].skip)')                     # done with it: the key's row's lots
         self.run_('_ah.commodity[2770] = {}; _t = _t + 61; ns.Queue.Open(1); ah_answer_all()')
         self.assertTrue(self.shown(u.lots))
         self.assertEqual((u.lots.empty._text, self.shown(u.lots.empty)), (self.L('noLots'), True))
@@ -553,7 +555,7 @@ class SellUI(unittest.TestCase):
         self.run_('_slots[0][2] = { id = 2589, n = 10 }; _ah.commodity[2589] = {}; FMITrackerAppData.faction = "Horde"; '
                   'FMITrackerAppData.items[2589] = nil; '
                   'click(FMITracker.sellUI().scan); ah_answer_all(); FMITracker.sellSkip()')    # no lots, no price
-        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnEnter(r)')
+        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnMouseDown(r, "LeftButton")')
         self.run_('_ah.commodity[2589] = { { unitPrice = 5, quantity = 2 }, { unitPrice = 50, quantity = 500 } }; '
                   'FMITracker.sellSkip(); '
                   'click(FMITracker.sellUI().scan); ah_answer_all(); FMITracker.sellSkip()')    # bait
@@ -650,7 +652,7 @@ class SellUI(unittest.TestCase):
         self.enter(2)
         self.assertEqual(self.marked(), [1])                                     # the key's row
         self.assertTrue(self.shown(self.row(2).hov))                            # the mouse's row
-        self.assertEqual(self.ev('FMITracker.sellUI().lots.rows[1].price._text'), self.coins(500))   # its lots
+        self.assertEqual(self.ev('FMITracker.sellUI().lots.rows[1].price._text'), self.coins(600))   # hover: no lots
         self.run_('FMITracker.sellPost()')
         self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 600)                 # row 1, the marked one
         self.assertEqual(self.marked(), [2])
@@ -670,10 +672,9 @@ class SellUI(unittest.TestCase):
         self.scan()
         self.enter(3)
         self.assertTrue(self.shown(self.row(3).hov))
-        self.assertEqual(self.ev('FMITracker.sellUI().lots.rows[1].price._text'), self.coins(400))
+        self.assertEqual(self.ev('FMITracker.sellUI().lots.rows[1].price._text'), self.coins(600))   # the key's row
         self.leave(3)
         self.assertFalse(self.shown(self.row(3).hov))
-        self.assertEqual(self.ev('FMITracker.sellUI().lots.rows[1].price._text'), self.coins(600))   # the key's row
 
     def test_row_post_waits_when_the_fresh_card_differs_from_the_row(self):
         self.three()
@@ -717,6 +718,23 @@ class SellUI(unittest.TestCase):
         self.assertEqual((u.note._text, self.shown(u.note)), (self.L('waitConfirm'), True))
         self.run_('fire("AUCTION_HOUSE_AUCTION_CREATED", 1)')
         self.assertFalse(self.shown(u.note))
+
+    def test_lots_follow_the_clicked_row_and_stay_while_moving_to_the_table(self):
+        self.three()
+        self.open_tab()
+        self.scan()
+        price = lambda: self.ev('FMITracker.sellUI().lots.rows[1].price._text')
+        picked = lambda: [i for i in (1, 2, 3) if self.shown(self.ev('FMITracker.sellUI().rows[%d].pick' % i))]
+        self.assertEqual((price(), picked()), (self.coins(600), []))            # the key's row, no outline
+        self.enter(2)
+        self.assertEqual(price(), self.coins(600))                               # hovering changes nothing
+        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnMouseDown(r, "LeftButton")')
+        self.assertEqual((price(), picked()), (self.coins(500), [2]))
+        self.leave(2); self.enter(3); self.leave(3)                              # on the way to the table
+        self.assertEqual((price(), picked()), (self.coins(500), [2]))
+        self.assertEqual(self.cur(), 2770)                                       # a row click opens nothing
+        self.run_('click(FMITracker.sellUI().rows[2].post)')                     # posted: back to the key's row
+        self.assertEqual((price(), picked()), (self.coins(600), []))
 
     def test_keys_act_on_the_first_open_row(self):
         self.three()

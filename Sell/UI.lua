@@ -10,8 +10,9 @@
 --          posted and skipped rows are dimmed; the mouse wheel scrolls
 --   the key's row (the first open row, top-down: what the Post / Skip keys act on) is always marked; the row under
 --          the mouse has a lighter highlight that goes when the mouse leaves
---   lots:  the auction's lots of the row under the mouse, else of the key's row: Price, Available, % usual, yours;
---          a click on a level sets that row's price beside it
+--   lots:  the auction's lots of the last clicked row (a click on the row itself, outside its buttons; a thin outline
+--          shows which), else of the key's row: Price, Available, % usual, yours; a click on a level sets that row's
+--          price beside it
 --   one sentence instead of the list when there is nothing to do (no app data, empty Watch, none in the bags, the
 --   auction house not answering); one summary line under the list when every row is done
 -- The tab does not scan by itself: the Scan button starts the queue. Post on a row: Open(i) and Post in the same click.
@@ -29,7 +30,8 @@ local SCANNABLE = { idle = true, done = true, closed = true, stuck = true }   --
 local ROW_STATE = { gone = true, error = true, confirm = true, refreshing = true }   -- the card's states a row shows
 local ui                                  -- the widgets, made once when the auction house first opens
 local offset, lastCur = 0, nil            -- the list's scroll position, and the entry the list last followed
-local hovered                             -- the entry whose row the mouse is on (its lots are shown)
+local hovered                             -- the entry whose row the mouse is on (its light highlight)
+local picked                              -- the entry whose row was last clicked (its lots are shown)
 local waiting = false                     -- a key was pressed while the game's confirmation dialog is pending
 local edit                                -- the edit in place: {entry, kind = "price" | "qty", snap} or nil
 local cancelling = false                  -- the boxes lose focus because the edit is dropped: nothing is applied
@@ -191,13 +193,13 @@ end
 
 -- ---------------------------------------------------------------- drawing
 
--- The entry whose lots are shown: the hovered row while it is open, else the key's row.
+-- The entry whose lots are shown: the clicked row while it is open, else the key's row.
 local function selected(entries, target)
-  if hovered and not hovered.result and indexOf(entries, hovered) then return hovered end
+  if picked and not picked.result and indexOf(entries, picked) then return picked end
   return target
 end
 
-local function drawRow(row, e, c, state, scanned, target)
+local function drawRow(row, e, c, state, scanned, target, sel)
   local isCur = c ~= nil and e == c.entry
   local r, sm = e.result, e.summary
   row.icon:SetTexture(iconOf(e.itemId))
@@ -206,6 +208,7 @@ local function drawRow(row, e, c, state, scanned, target)
   row:SetAlpha(r and 0.5 or 1)
   row.sel:SetShown(e == target)                       -- the key's row
   row.hov:SetShown(e == hovered and not r)            -- the mouse's row
+  row.pick:SetShown(e == sel and e == picked)         -- whose lots are shown, when it is not the key's row by default
 
   local qty, price, live = e.qty, nil, false
   if r and r.state == "posted" then qty, price, live = r.qty or qty, r.price, true
@@ -296,7 +299,7 @@ local function drawRows(entries, c, state, scanned)
     row.entry = e
     if e then
       if edit and edit.entry == e then seen = true end
-      drawRow(row, e, c, state, scanned, target)
+      drawRow(row, e, c, state, scanned, target, sel)
     end
   end
   if edit and not seen then dropEdit() end
@@ -482,10 +485,17 @@ local function coinIcon(parent, file, after)
   return t
 end
 
--- the row's entry becomes the one whose lots are shown, while the mouse is on it
+-- the light highlight of the row under the mouse (the lots do not follow it)
 local function hover(row)
   if row.entry and hovered ~= row.entry then
     hovered = row.entry
+    ns.safe(redraw)
+  end
+end
+
+local function pick(row)
+  if row.entry and not row.entry.result and picked ~= row.entry then
+    picked = row.entry
     ns.safe(redraw)
   end
 end
@@ -505,6 +515,7 @@ local function buildRow(list, i)
   r:EnableMouse(true)
   r:SetScript("OnEnter", hover)
   r:SetScript("OnLeave", unhover)
+  r:SetScript("OnMouseDown", pick)                     -- the row itself (its buttons take their own clicks)
   r.sel = r:CreateTexture(nil, "BACKGROUND")           -- the key's row
   r.sel:SetAllPoints()
   r.sel:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
@@ -515,6 +526,18 @@ local function buildRow(list, i)
   r.hov:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
   r.hov:SetBlendMode("ADD")
   r.hov:SetAlpha(0.2)
+  r.pick = CreateFrame("Frame", nil, r)                -- a thin outline: whose lots are shown
+  r.pick:SetAllPoints()
+  for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", nil, 1 }, { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+                          { "TOPLEFT", "BOTTOMLEFT", 1, nil }, { "TOPRIGHT", "BOTTOMRIGHT", 1, nil } }) do
+    local t = r.pick:CreateTexture(nil, "OVERLAY")
+    t:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+    t:SetBlendMode("ADD")
+    t:SetPoint(side[1])
+    t:SetPoint(side[2])
+    if side[3] then t:SetWidth(side[3]) else t:SetHeight(side[4]) end
+  end
+  r.pick:Hide()
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(20, 20)
   r.icon:SetPoint("LEFT", 4, 0)

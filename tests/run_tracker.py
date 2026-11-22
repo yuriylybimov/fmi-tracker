@@ -112,8 +112,13 @@ local function widget(kind, parent, template)
   return w
 end
 function is_widget(x) return type(x) == "table" and getmetatable(x) == WMT end
-function M.CreateFontString(self, name, layer, template) return widget("FontString", self, template) end
-function M.CreateTexture(self, name, layer, template) return widget("Texture", self, template) end
+function M.CreateFontString(self, name, layer, template)
+  local w = widget("FontString", self, template); w._layer, w._sublevel = layer, 0; return w
+end
+function M.CreateTexture(self, name, layer, template, sublevel)
+  local w = widget("Texture", self, template); w._layer, w._sublevel = layer, sublevel or 0; return w
+end
+function M.SetDrawLayer(self, layer, sublevel) self._layer, self._sublevel = layer, sublevel or 0 end
 function M.SetText(self, t)
   self._text = t
   if t ~= nil and tostring(t) ~= "" then _texts[#_texts + 1] = tostring(t) end

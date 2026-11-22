@@ -53,6 +53,8 @@
 --                                         every box to the last applied value (opts.onCancel())
 --   K.Progress(parent)                    a flat 20 px bar (dark track, dimmed gold fill, 1 px border), centred body
 --                                         text; :Set(done, total[, text])
+--   K.PlaceBar(win, bar)                  anchors an action bar across the window's bottom, inside its edge and
+--                                         clear of the grip; insets end K.BOTTOM above the edge
 --   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
 --                                         ({ kind, label, onClick, width }, the primary last = rightmost); the
 --                                         buttons keep their width when their label changes
@@ -766,7 +768,7 @@ function K.Table(parent, columns, visible, opts)
   bar.up, bar.down = up, down
   local function placeDown()
     down:ClearAllPoints()
-    down:SetPoint("TOPRIGHT", 0, -(HEAD + t.visible * ROW - 16))
+    down:SetPoint("TOPRIGHT", 0, -(HEAD + math.max(t.visible, 2) * ROW - 16))   -- never above the up arrow
   end
   placeDown()
   local moving = false
@@ -784,9 +786,10 @@ function K.Table(parent, columns, visible, opts)
     local list, n = t.display, #t.display
     local last = math.max(0, n - t.visible)
     t.offset = math.max(0, math.min(t.offset, last))
-    bar:SetShown(n > t.visible)
-    up:SetShown(n > t.visible)
-    down:SetShown(n > t.visible)
+    local over = n > t.visible
+    bar:SetShown(over and t.visible > 2)                -- two rows or fewer: no room for a slider between the arrows
+    up:SetShown(over and t.visible >= 2)                 -- one row: the wheel only
+    down:SetShown(over and t.visible >= 2)
     placeDown()
     moving = true
     bar:SetMinMaxValues(0, last)
@@ -1207,7 +1210,7 @@ function K.Progress(parent)
   b.edges = {}                                           -- a 1 px border in the insets' border colour
   for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
                        { "TOPRIGHT", "BOTTOMRIGHT" } }) do
-    local x = b:CreateTexture(nil, "BORDER")
+    local x = b:CreateTexture(nil, "OVERLAY", nil, 1)     -- above the fill (ARTWORK), below the text
     x:SetColorTexture(K.color("edge"))
     x:SetPoint(e[1], 0, 0)
     x:SetPoint(e[2], 0, 0)
@@ -1215,6 +1218,7 @@ function K.Progress(parent)
     b.edges[#b.edges + 1] = x
   end
   b.text = b:CreateFontString(nil, "OVERLAY", FONT.body)
+  b.text:SetDrawLayer("OVERLAY", 7)
   b.text:SetPoint("CENTER", 0, 0)
   b.text:SetJustifyH("CENTER")
   b:SetMinMaxValues(0, 1)
@@ -1231,8 +1235,7 @@ end
 
 -- The bar at the bottom of a screen: the progress bar, then the buttons at its right, the last one rightmost (put the
 -- primary last). buttons = { { kind, label, onClick, width } ... }; .progress, .buttons[i]. K.PlaceBar(win, bar) puts it
--- inside a window's bottom edge (K.MARGIN up, clear of the grip); insets end K.BOTTOM above the edge. Else the caller
--- anchors it across
+-- across the window's bottom, inside its edge; or the caller anchors it across
 -- the bottom of the window (BOTTOMLEFT and BOTTOMRIGHT); it is 24 px high.
 function K.ActionBar(parent, buttons)
   local f = CreateFrame("Frame", nil, parent)
@@ -1253,10 +1256,12 @@ function K.ActionBar(parent, buttons)
   return f
 end
 
+-- The action bar across a window's bottom: K.MARGIN above the frame's edge, K.GRIP_ROOM from the right (clear of the
+-- border and the resize grip). The window's insets end K.BOTTOM above the edge.
 function K.PlaceBar(win, bar)
   bar:ClearAllPoints()
-  bar:SetPoint("BOTTOMLEFT", K.PAD, K.MARGIN)
-  bar:SetPoint("BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
+  bar:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", K.PAD, K.MARGIN)
+  bar:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
 end
 
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)

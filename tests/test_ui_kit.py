@@ -643,11 +643,31 @@ class Kit(Base):
                 self.assertTrue(self.ev('function(t, b) return t._all == b end')(tex, b))  # its art kept inside
         self.assertEqual(list(list(up._points.values())[-1].values())[-1], -24)          # from the first row
         self.assertEqual(list(list(down._points.values())[-1].values())[-1], -(24 + 4 * 20 - 16))   # to the last one
-        self.assertGreaterEqual(600 - 16, 600 - 20)                                       # rows end 20 px before
-        r = self.ev('_t.rows[1]')
-        self.assertEqual(list(list(r._points.values())[-1].values())[-2], -20)
+        for r in self.ev('_t.rows').values():                                            # every row ends left of them
+            right = [list(p.values()) for p in r._points.values() if p[1] == 'TOPRIGHT'][-1]
+            self.assertLessEqual(right[-2], list(list(up._points.values())[-1].values())[-2] - up._width)
         self.run_('_t:SetSize(600, 24 + 6 * 20); ns.Kit.flush()')                         # follows the row count
         self.assertEqual(list(list(self.ev('_t.bar.down')._points.values())[-1].values())[-1], -(24 + 6 * 20 - 16))
+
+    def test_the_progress_border_is_drawn_above_the_fill_and_below_the_text(self):
+        self.run_('_g = ns.Kit.Progress(P)')
+        g = self.ev('_g')
+        for e in g.edges.values():
+            self.assertEqual(e._layer, 'OVERLAY')                                        # the fill is ARTWORK
+            self.assertLess(e._sublevel, g.text._sublevel)
+        self.assertEqual(g.text._layer, 'OVERLAY')
+
+    def test_a_short_table_keeps_its_scroll_controls_sane(self):
+        self.flex_table()
+        self.run_('_t:SetSize(600, 24 + 2 * 20); ns.Kit.flush()')                        # 2 rows: arrows, no slider
+        self.assertTrue(self.ev('_t.bar.up._shown') and self.ev('_t.bar.down._shown'))
+        self.assertFalse(self.ev('_t.bar._shown'))
+        self.run_('_t:SetSize(600, 24 + 1 * 20); ns.Kit.flush()')                        # 1 row: the wheel only
+        self.assertFalse(self.ev('_t.bar.up._shown') or self.ev('_t.bar.down._shown') or self.ev('_t.bar._shown'))
+        self.run_('_t._h.OnMouseWheel(_t, -1)')
+        self.assertEqual(self.ev('_t.offset'), 1)
+        self.run_('_t:SetSize(600, 24 + 3 * 20); ns.Kit.flush()')
+        self.assertTrue(self.ev('_t.bar._shown'))
 
     def test_a_window_without_resize_limits_does_not_resize(self):
         self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
@@ -942,8 +962,9 @@ class Preview(Base):
         self.run_('relayout(FMITracker.kitPreview())')
         bar = self.ev('FMITracker.kitPreview().bottom')
         pts = {p[1]: list(p.values()) for p in bar._points.values()}
-        self.assertEqual(pts['BOTTOMLEFT'][1:], [8, 12])                                 # the standard bottom margin
-        self.assertEqual(pts['BOTTOMRIGHT'][1:], [-28, 12])                              # left of the grip (16 + 4 + 8)
+        self.assertEqual(pts['BOTTOMLEFT'][-2:], [8, 12])                                # the standard bottom margin
+        self.assertEqual(pts['BOTTOMRIGHT'][-2:], [-28, 12])                             # left of the grip (16 + 4 + 8)
+        self.assertTrue(self.ev('FMITracker.kitPreview().bottom._points[1][2] == FMITracker.kitPreview()'))
         self.assertEqual(self.ev('ns.Kit.BOTTOM'), 12 + 24 + 8)                          # insets end above the bar
         self.assertEqual(bar._height, 24)
         self.assertTrue(all(b._height <= 24 for b in bar.buttons.values()))              # nothing taller than the bar
@@ -952,6 +973,11 @@ class Preview(Base):
         self.assertEqual(spts['BOTTOMLEFT'][-1], 12 + 24 + 8)
         bounds = list(w._bounds.values())
         self.assertGreaterEqual(bounds[1], 64 + 516 + 12 + 24 + 8)                       # the minimum height has room
+
+    def test_a_saved_height_below_the_minimum_restores_at_the_minimum(self):
+        self.run_('FMITrackerDB.opt.pos = { kit = { "CENTER", "CENTER", 0, 0, 1008, 620 } }')
+        w = self.open()
+        self.assertEqual((w._width, w._height), (1008, 624))
 
     def test_the_fields_labels_have_their_own_column(self):
         w = self.open()

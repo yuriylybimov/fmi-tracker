@@ -9,16 +9,19 @@
 --   than the app's data, at most 6 h old and read at this auction house (its side; on Retail its realm) ("scan": its
 --   real price, else the app's market price ("app"), else its lowest; a plain item the scan did not see has no
 --   competition; gear in the bags by its variant name, else the lowest of its other suffixes: "similar", N lots), else
---   the app's market price, else its lowest ("app"), else none. Only the current entry is searched live (ns.Book), when it becomes current and again before
---   Post when its book is older than 60 s; a search still waiting for an entry the player left is dropped.
+--   the app's market price, else its lowest ("app"), else none. Only the current entry is searched live (ns.Book),
+--   when it becomes current and again before Post when its book is older than 60 s; a search still waiting for an
+--   entry the player left is dropped, one already sent is waited for when the entry is opened again (never sent twice).
 -- Start() (the tab opens): builds the rows, the first open row of the view becomes the card and is searched.
 -- States: "idle" (no Start yet), "checking" (the card's live search runs), "ready" (the card can be posted), "error"
 --   (its search failed: skip it), "gone" (the items left the bags: skip it), "confirm" (the game asked the player to
 --   confirm the post in its own dialog: the card waits for AUCTION_HOUSE_AUCTION_CREATED, or a Skip), "done" (no open
---   row in the view), "closed" (the auction house closed: a new Start is needed), "stuck" (a search timed out: the
---   game's auction house stops answering until a relog, so every other search is cancelled; Post, Skip and Open are
---   refused). Stuck lasts the session: closing the auction house keeps it, and a new Start sends nothing while
---   IsThrottledMessageSystemReady() is false (a ready system clears it).
+--   row in the view), "closed" (the auction house closed: a new Start is needed), "stuck" (a search got no answer
+--   while IsThrottledMessageSystemReady() was false: the auction house stopped answering, so every search is
+--   cancelled and none is sent; the rows and the card stay with their scan / app prices; Post, Skip, Open and Set are
+--   refused). Stuck ends when the game is ready again: AUCTION_HOUSE_THROTTLED_SYSTEM_READY while the auction house is
+--   open, or a Start that sees it ready; then the card is searched again. A search with no answer while the game is
+--   ready is that row's error only (err "noanswer": skip it, or open it again later).
 -- The view (SetView(id), View()): "bags" (all bags) or "list:<id>" (To sell: not hidden, not under Vendor pays more),
 --   "vendor" (Vendor pays more: the vendor pays more than the auction house nets), "hidden" (never sell), "posted"
 --   (posted today, from the log; nothing to post there). Rows() -> the view's entries (and the card's), Counts(),
@@ -42,8 +45,10 @@ local FRESH = 60                       -- seconds a book stays good when its car
 local SCAN_AGE = 6 * 3600              -- a full scan older than this prices no row
 local entries, idx, state, gen = {}, 0, "idle", 0
 local card, faction
-local wasStuck = false                 -- a search timed out this session (until /reload or a relog)
+local wasStuck = false                 -- a search timed out with the game not ready (until it is ready again)
 local waiting                          -- {e, req}: the live search of the card's entry, until it answers
+local pending = {}                     -- [entry] = {e, req}: every search asked and not answered yet (one per entry)
+local active = false                   -- the auction house is open (Start ran, no AUCTION_HOUSE_CLOSED since)
 local view = "bags"
 local lists                            -- Lists(), kept until the next Start
 local listeners = {}
@@ -377,19 +382,28 @@ end
 
 local onBook                           -- set below (open and onBook call each other)
 
+-- The entry's live search; a search already asked for it (sent, or still waiting its turn) is waited for, never asked
+-- again (8d: a row opened again while its search was in flight sent a second one).
 local function request(e)
+  local had = pending[e]
+  if had then
+    waiting = had
+    return
+  end
   local my, w = gen, { e = e }
-  waiting = w
+  waiting, pending[e] = w, w
   w.req = ns.Book.Request(e.itemKey, function(book, err)
     if waiting == w then waiting = nil end
+    if pending[e] == w then pending[e] = nil end
     onBook(my, e, book, err)
   end, e.commodity)
 end
 
--- a search still waiting for an entry that is no longer the card is dropped (one already sent runs to its end)
+-- a search still waiting for an entry that is no longer the card is dropped (one already sent runs to its end and
+-- stays pending: opening that entry again waits for it)
 local function forget(e)
   if waiting and waiting.e ~= e then
-    if waiting.req then ns.Book.Forget(waiting.req) end
+    if waiting.req and ns.Book.Forget(waiting.req) and pending[waiting.e] == waiting then pending[waiting.e] = nil end
     waiting = nil
   end
 end
@@ -419,27 +433,55 @@ local function open(i)
 end
 
 local function close()
+  active = false
   if state == "idle" or state == "closed" then return end
   gen = gen + 1                        -- callbacks of this queue are ignored from now on
-  card, waiting = nil, nil
+  card, waiting, pending = nil, nil, {}
   setState(wasStuck and "stuck" or "closed")
   ns.Book.Cancel("closed")
 end
 
--- A search the server did not answer leaves IsThrottledMessageSystemReady() false and the auction house stuck until the
--- player logs out (measured in the game, 22 Nov): stop at the first timeout and send nothing more.
+-- A search the server did not answer while IsThrottledMessageSystemReady() stays false: the auction house stopped
+-- answering (measured in the game, 22 Nov). Every search is cancelled and nothing more is sent; the rows and the card
+-- stay (with their scan / app prices) until the game is ready again (AUCTION_HOUSE_THROTTLED_SYSTEM_READY, or a Start
+-- that sees it ready): then the card is searched again.
 local function stuck()
   gen = gen + 1                        -- the cancelled requests below are ignored
   wasStuck = true
-  card, waiting = nil, nil
+  waiting, pending = nil, {}
   setState("stuck")
   ns.Book.Cancel("stuck")
+end
+
+-- While stuck the card moves without a search (a view, a hidden row): entry i, or nothing past the last one.
+local function park(i)
+  idx = i
+  local e = entries[i]
+  card = e and makeCard(e) or nil
+  notify()
+end
+
+local function systemReady()
+  local AH = C_AuctionHouse
+  return AH ~= nil and AH.IsThrottledMessageSystemReady ~= nil and AH.IsThrottledMessageSystemReady() == true
+end
+
+-- The game is ready again: leave stuck and search the current card (no relog needed).
+local function unstick()
+  if state ~= "stuck" or not active or not systemReady() then return end
+  wasStuck = false
+  local e = card and card.entry
+  if e and not e.result and not hidden(e) and indexOf(entries, e) then
+    idx = indexOf(entries, e)
+    return check(e)
+  end
+  open(Q.Next() or (#entries + 1))
 end
 
 onBook = function(my, e, book, err)
   if my ~= gen then return end
   if err == "closed" then return close() end
-  if err == "timeout" then return stuck() end
+  if err == "timeout" then return stuck() end                -- "noanswer" (the game ready): this row's error only
   e.book, e.err = book, (not book) and (err or "unavailable") or nil
   local c = makeCard(e)                -- the entry's row is live now, the card too when it is this one
   if state == "checking" and entries[idx] == e then
@@ -452,18 +494,19 @@ end
 -- The tab opens: the rows (priced from the full scan or the app), the first open row of the view becomes the card.
 function Q.Start()
   lists = nil
+  active = true
   if view ~= "bags" and not GROUPS[view] and not listOf(view) then view = "bags" end
   if wasStuck then
-    local AH = C_AuctionHouse
-    if not (AH and AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()) then
-      entries, idx, card = Q.Build(), 0, nil           -- the rows still count in the side list
-      return setState("stuck")
+    if not systemReady() then
+      entries, idx, card = Q.Build(), 0, nil           -- the rows and the card, priced from the scan / the app
+      state = "stuck"
+      return park(Q.Next() or (#entries + 1))
     end
     wasStuck = false
   end
   local searching = waiting ~= nil
   gen = gen + 1
-  waiting = nil
+  waiting, pending = nil, {}
   if searching then ns.Book.Cancel("restart") end
   entries, idx, card = Q.Build(), 0, nil
   open(Q.Next() or (#entries + 1))
@@ -518,8 +561,10 @@ function Q.onChange(fn) listeners[#listeners + 1] = fn end
 function Q.SetView(id)
   if id ~= "bags" and not GROUPS[id] and not listOf(id) then id = "bags" end
   view = id
-  local busy = state == "idle" or state == "closed" or state == "stuck" or state == "confirm"
-  if busy or (card and inView(card.entry)) then return notify() end
+  if card and inView(card.entry) then return notify() end
+  if state == "stuck" then return park(Q.Next() or (#entries + 1)) end
+  local busy = state == "idle" or state == "closed" or state == "confirm"
+  if busy then return notify() end
   open(Q.Next() or (#entries + 1))
 end
 
@@ -697,7 +742,11 @@ function Q.Never(i, on)
   if on and state == "confirm" and card and card.entry == e then return false end   -- the game's dialog waits on it
   DB.never = DB.never or {}
   DB.never[e.key] = on and true or nil
-  if on and card and card.entry == e then advance() else notify() end
+  if on and card and card.entry == e then
+    if state == "stuck" then park(Q.Next() or (#entries + 1)) else advance() end
+  else
+    notify()
+  end
   return true
 end
 
@@ -799,6 +848,7 @@ function Q.Summary()
 end
 
 ns.On("AUCTION_HOUSE_CLOSED", function() ns.safe(close) end)
+ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() ns.safe(unstick) end)
 -- the player confirmed a post that waited in "confirm" (any other auction created leaves the queue alone)
 ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
   ns.safe(function() if state == "confirm" and card then recordPosted(card) end end)

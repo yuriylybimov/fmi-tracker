@@ -28,7 +28,8 @@ L.card = { price = "Price", qty = "Quantity", duration = "Duration", deposit = "
            de = "Disenchant" }
 -- the card's status word, a sentence each in its tooltip
 L.status = { ready = "Ready to post", checking = "Checking prices...", waiting = "Waiting for the game",
-             posted = "Posted", idle = "Idle", gone = "Not in bags", error = "No prices", stuck = "Not answering" }
+             posted = "Posted", idle = "Idle", gone = "Not in bags", error = "No prices", stuck = "Not answering",
+             noAnswer = "No answer for this item" }
 L.tips = {
   ready = "The price is live: Post puts it up.",
   checking = "Searching the auction house for this item.",
@@ -38,6 +39,7 @@ L.tips = {
   gone = "It left your bags: skip it.",
   error = "The auction house gave no prices for it: skip it.",
   stuck = "The auction house stopped answering searches.",
+  noAnswer = "The auction house answers, but not this search: skip it, or open it again later.",
   estimate = "Grey prices are from the last full scan or the app, until this item is searched.",
 }
 -- one sentence each, in the status word's tooltip
@@ -64,13 +66,14 @@ L.why = {
   price = "Set a price first: Edit.",
   none = "Nothing left to post here.",
   stuck = "The auction house is not answering.",
+  noAnswer = "No answer for this item: skip it.",
   edit = "Only a card that is ready can be edited.",
   skip = "Nothing to skip.",
 }
 -- the empty states (instead of the card and the table)
 L.empty = {
   stuckTitle = "The auction house is not answering",
-  stuckText = "Log out and back in, then open this tab again.",
+  stuckText = "This card is searched again as soon as the game is ready. If nothing changes, log out and back in.",
   noneTitle = "Nothing in your bags sells on the auction house",
   noneText = "Bound, grey and quest items stay out.",
   restTitle = "Nothing left to sell here",
@@ -170,6 +173,29 @@ L.kit = {
   emptyText = "None of your Watch items are in your bags.",
   tipUsual = "Usual price",
   tipHint = "Click: show it on the card.",
+}
+
+-- /fmit book: the last auction house searches of the FMI tab (Sell/Book.lua), newest last; times relative to now
+L.book = {
+  title = "FMI Tracker: the last auction house searches, newest last. Tab: %s; the game ready now: %s.",
+  waiting = "  Waiting for %s %s since %s.",
+  none = "  No auction house search yet this session.",
+  sent = "  %s sent: %s %s",
+  answer = "  %s answer: %s %s, %d lots",
+  timeout = "  %s no answer in 10 s: %s %s; the game ready: %s",
+  cancel = "  %s cancelled (%s): %d searches",
+  unmatched = "  %s event that answers nothing: %s %s (waiting for: %s)",
+  nothing = "nothing",
+  ago = "-%ds",
+  variant = " (level %d, suffix %d)",
+  pet = " (pet %d)",
+  commodity = "commodity",
+  item = "item",
+  yes = "yes",
+  no = "no",
+  states = { idle = "not opened", checking = "checking prices", ready = "ready", error = "a search failed",
+             gone = "not in bags", confirm = "waiting for the game's dialog", done = "nothing left",
+             closed = "closed", stuck = "the auction house is not answering" },
 }
 
 -- key bindings (Bindings.xml)

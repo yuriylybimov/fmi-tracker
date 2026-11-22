@@ -17,6 +17,38 @@ SlashCmdList["FMITRACKER"] = function(msg)
   end
   if msg == "sync" then ns.Save.now(); return end
   if msg == "kit" then safe(ns.KitPreview.Toggle); return end       -- the UI kit's preview window (UI/KitPreview.lua)
+  -- 8d: /fmit book: the last searches of the FMI tab, as evidence when the auction house seems stuck (Sell/Book.lua)
+  if msg == "book" then
+    local B, now = ns.L.book, ns.now()
+    local function ago(t) return B.ago:format(math.max(0, now - (t or now))) end
+    local function key(ev)
+      local t = tostring(ev.itemID or "?")
+      if (ev.itemLevel or 0) ~= 0 or (ev.itemSuffix or 0) ~= 0 then
+        t = t .. B.variant:format(ev.itemLevel, ev.itemSuffix)
+      end
+      if (ev.battlePetSpeciesID or 0) ~= 0 then t = t .. B.pet:format(ev.battlePetSpeciesID) end
+      return t
+    end
+    local function kind(ev) return ev.commodity and B.commodity or B.item end
+    local AH = C_AuctionHouse
+    local ready = AH and AH.IsThrottledMessageSystemReady and AH.IsThrottledMessageSystemReady()
+    print(B.title:format(B.states[ns.Queue.State()] or tostring(ns.Queue.State()), ready and B.yes or B.no))
+    local w = ns.Book.Waiting()
+    if w then print(B.waiting:format(kind(w), key(w), ago(w.at))) end
+    local all = ns.Book.Events()
+    if #all == 0 then print(B.none) end
+    for _, ev in ipairs(all) do
+      local k = ev.kind
+      if k == "sent" then print(B.sent:format(ago(ev.at), kind(ev), key(ev)))
+      elseif k == "answer" then print(B.answer:format(ago(ev.at), kind(ev), key(ev), ev.rows or 0))
+      elseif k == "timeout" then print(B.timeout:format(ago(ev.at), kind(ev), key(ev), ev.ready and B.yes or B.no))
+      elseif k == "cancel" then print(B.cancel:format(ago(ev.at), tostring(ev.reason), ev.n or 0))
+      elseif k == "unmatched" then
+        print(B.unmatched:format(ago(ev.at), kind(ev), key(ev), ev.waiting and tostring(ev.waiting) or B.nothing))
+      end
+    end
+    return
+  end
   -- 0.11.9: /fmit why [itemId]: why the tooltip of the last item (or of the id) has no FMI price lines
   if msg == "why" or msg:match("^why %d+$") then
     local id, link = tonumber(msg:match("^why (%d+)$")), nil
@@ -84,7 +116,7 @@ SlashCmdList["FMITRACKER"] = function(msg)
     end
     return
   end
-  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit duration auto|N; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on; /fmit kit (the UI kit's preview).")
+  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit duration auto|N; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on; /fmit kit (the UI kit's preview); /fmit book (the FMI tab's last searches).")
   local A = FMITrackerAppData
   if type(A) == "table" and A.items then
     local n = 0

@@ -46,7 +46,8 @@ Status words have no coloured background; their text colour follows the table ab
   Secondary = dark with border ("Skip", "Edit", "Save (3)"); Text button = no border ("Show all bags"). States: normal,
   hover, pressed, disabled with a tooltip saying why.
 - **Side list**: rows 20 px; name left, count right (grey); section headers small gold upper case; selected = lighter
-  background + 3 px gold bar on the left; hover = light highlight.
+  background + 3 px gold bar on the left; hover = light highlight, and a row that needs explaining carries one sentence
+  in its tooltip (8d: "Vendor pays more"). Every name the addon ships fits the row without truncation.
 - **Table**: rows 20 px, alternate rows slightly lighter, one gold line under the header and no other lines inside;
   text left, numbers right; header click sorts (arrow shows direction); row states selected (lighter), current (▶ in
   the first column), done (grey + ✓; on a post list the done rows go last under a "Done" label); optional 16 px item

@@ -151,6 +151,17 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Current().entry.variantName'), 'Blade of the Eagle')
         self.assertEqual(self.ev('_ah.sent[2].key.itemSuffix'), 1002)          # Post: the next one is searched
 
+    def test_a_gear_card_is_answered_by_the_games_key_for_its_item(self):
+        # 8d E2: the game's event may carry another itemLevel / itemSuffix than the key we sent; it still answers the card
+        self.run_('_names[%r] = "Blade of the Bear"; FMITrackerAppData.vn["Blade of the Bear"] = { 5000, 4000, 2, 9000 }; '
+                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(100, 22, 0, 0))] = { { buyoutAmount = 8000, quantity = 1 } }'
+                  % BEAR)
+        self.put(0, 1, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % BEAR)
+        self.run_('ns.Queue.Start(); ah_item_results(C_AuctionHouse.MakeItemKey(100, 22, 0, 0))')
+        self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 7999)
+        self.assertEqual(self.ev('ns.Queue.Current().checked'), True)
+
     def test_a_variant_whose_name_is_not_loaded_takes_the_name_in_its_link(self):
         self.run_('FMITrackerAppData.watch[100] = true; '                 # no _names entry: GetItemInfo says "n"
                   'C_Item.GetItemInfo = function() return nil end; '
@@ -454,30 +465,97 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.state(), 'ready')
         self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
 
-    def test_a_timeout_stops_the_scan_and_says_stuck(self):
-        # a search the server does not answer leaves the auction house stuck until relog: no more searches
+    def three_rows(self):
         self.commodity(2770, 600, 600, (0, 1, 20))
         self.commodity(2589, 50, 50, (0, 2, 10))
         self.commodity(3001, 10, 10, (0, 3, 10))
+
+    def test_a_timeout_while_not_ready_is_stuck_and_keeps_the_rows(self):
+        # the measured hang (22 Nov): a search the server does not answer leaves IsThrottledMessageSystemReady() false
+        self.three_rows()
         self.run_('_seen = {}; ns.Queue.onChange(function(s) _seen[#_seen + 1] = s end)')
         self.run_('ns.Queue.Start()')
         self.assertEqual(self.ev('#_ah.sent'), 1)
-        self.run_('_ah.ready = false; run_timers()')               # the first search times out
+        self.run_('_ah.ready = false; run_timers()')               # the first search times out, the game not ready
         self.assertEqual(self.state(), 'stuck')
-        self.assertIsNone(self.ev('ns.Queue.Current()'))
         self.assertEqual(self.ev('_seen[#_seen]'), 'stuck')
-        self.run_('ah_ready(); run_timers(); ah_answer_all(); run_timers()')
-        self.assertEqual(self.ev('#_ah.sent'), 1)                  # the other two are never asked
-        self.assertEqual(self.state(), 'stuck')
+        self.assertEqual(self.ids(), '2770 2589 3001')              # the rows stay, with their scan / app prices
+        self.assertEqual(self.ev('ns.Queue.Entries()[2].summary.price'), 50)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2770)   # the card it was searching
+        self.assertEqual(self.ev('ns.Queue.Current().state'), 'stuck')
+        self.run_('run_timers()')
+        self.assertEqual(self.ev('#_ah.sent'), 1)                  # nothing more is sent while stuck
         self.assertEqual(self.ev('(ns.Queue.Post(false))'), False)
         self.assertEqual(self.ev('ns.Queue.Skip()'), False)
         self.assertEqual(self.ev('ns.Queue.Open(2)'), False)
+        self.assertEqual(self.ev('ns.Queue.Set("price", 1)'), False)
+        self.run_('ns.Queue.SetView("vendor"); ns.Queue.SetView("bags"); '
+                  'ns.Queue.Never(1, true); ns.Queue.Never(1, false); run_timers()')
+        self.assertEqual(self.ev('#_ah.sent'), 1)                  # a view or a hidden row sends nothing either
+        self.assertEqual(self.state(), 'stuck')
         self.assertEqual(self.posts(), 0)
-        self.run_('ns.Queue.Start()')                              # after a relog the tab opens again
+
+    def test_stuck_leaves_when_the_game_is_ready_again_and_searches_the_card(self):
+        self.three_rows()
+        self.run_('ns.Queue.Start(); _ah.ready = false; run_timers()')
+        self.assertEqual(self.state(), 'stuck')
+        self.run_('ah_ready()')                                     # AUCTION_HOUSE_THROTTLED_SYSTEM_READY, no relog
         self.assertEqual(self.state(), 'checking')
-        self.assertEqual(self.ev('#_ah.sent'), 2)
-        self.run_('ah_answer_all()')
+        self.assertEqual((self.sent(), self.ev('_ah.sent[2].key.itemID')), (2, 2770))   # the same card, again
+        self.answer()
         self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        # stuck while the auction house was closed: the next Start that sees the game ready leaves it
+        self.run_('_ah.ready = false; run_timers()')
+        self.assertEqual(self.state(), 'stuck')
+        self.run_('fire("AUCTION_HOUSE_CLOSED"); ah_ready()')
+        self.assertEqual(self.sent(), 3)                            # closed: nothing sent
+        self.run_('ns.Queue.Start()')
+        self.assertEqual(self.state(), 'checking')
+        self.assertEqual(self.sent(), 4)
+
+    def test_a_timeout_while_the_game_is_ready_is_an_error_of_that_row_only(self):
+        self.three_rows()
+        self.run_('ns.Queue.Start(); run_timers()')                # no answer, the game ready
+        self.assertEqual(self.state(), 'error')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((c.entry.itemId, c.err, c.state), (2770, 'noanswer', 'error'))
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), (False, 'error'))
+        self.assertEqual(self.ev('ns.Queue.Skip()'), True)          # Skip moves on
+        self.assertEqual(self.state(), 'checking')
+        self.assertEqual((self.sent(), self.ev('_ah.sent[2].key.itemID')), (2, 2589))   # searching goes on
+        self.answer()
+        self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].err'), 'noanswer')
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].result.state'), 'skipped')
+        self.assertEqual(self.ev('ns.Queue.Open(1)'), True)                 # it can be opened again later
+        self.assertEqual((self.state(), self.sent(), self.ev('_ah.sent[3].key.itemID')), ('checking', 3, 2770))
+
+    def test_switching_groups_never_searches_the_card_twice(self):
+        # the owner (22 Nov): Vendor pays more, back to All bags, and the tab stuck; a row opened again while its search
+        # is in flight must wait for that search, not send a second one
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.commodity(2589, 5, 5, (0, 2, 10))
+        self.run_('FMITrackerDB.sell[2589] = { 13, _t, _t }')              # the vendor pays more for 2589
+        self.scan()
+        flight = lambda: self.sent() - self.ev('_ah.answered')
+        self.run_('ns.Queue.SetView("vendor")')
+        self.assertEqual((self.sent(), flight()), (2, 1))
+        self.run_('ns.Queue.SetView("bags")')
+        self.assertEqual(self.state(), 'ready')                          # 2770: its book is fresh
+        self.run_('ns.Queue.SetView("vendor")')
+        self.assertEqual((self.sent(), flight()), (2, 1))                # waits for the search in flight
+        self.assertEqual(self.state(), 'checking')
+        self.answer()
+        self.assertEqual(self.state(), 'ready')
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual([self.ev('_ah.sent[%d].key.itemID' % i) for i in (1, 2)], [2770, 2589])
+        self.run_('ns.Queue.SetView("bags"); ns.Queue.SetView("vendor"); ns.Queue.SetView("bags"); ah_answer_all()')
+        self.assertEqual(self.sent(), 2)                                 # both books fresh: nothing more
+        # while the card's own search is still waiting (not sent), the views drop and ask it again: one in flight
+        self.run_('_t = _t + 61; _ah.ready = false; ns.Queue.SetView("vendor"); ns.Queue.SetView("bags"); '
+                  'ns.Queue.SetView("vendor"); ah_ready(); ah_answer_all()')
+        self.assertEqual((self.sent(), self.ev('_ah.sent[3].key.itemID')), (3, 2589))
 
     def test_stuck_survives_closing_and_blocks_a_new_scan_while_not_ready(self):
         self.commodity(2770, 600, 600, (0, 1, 20))
@@ -500,7 +578,7 @@ class SellQueue(unittest.TestCase):
         self.scan()
         self.run_('_t = _t + 61; ns.Queue.Skip()')                 # the next card is searched
         self.assertEqual(self.state(), 'checking')
-        self.run_('run_timers()')
+        self.run_('_ah.ready = false; run_timers()')
         self.assertEqual(self.state(), 'stuck')
         self.assertEqual(self.ev('ns.Queue.Skip()'), False)
 

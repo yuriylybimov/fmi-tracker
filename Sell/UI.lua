@@ -20,7 +20,9 @@
 --            warning; disabled with the reason when the card is not ready). Save (N) at the top right, only while
 --            something is unsaved or the app's prices are stale.
 --   empty:   instead of the card and the table: nothing sellable in the bags; a list with none of its items in the bags
---            (and where they are); an empty group; the auction house not answering.
+--            (and where they are); an empty group. The auction house not answering (Queue "stuck") keeps the side list
+--            and the table: the card area says it, Post and Skip say why they wait, and the card is searched again
+--            when the game is ready. A search with no answer while the game is ready is that row's error only.
 -- The tab does not scan: opening it starts the queue (Queue.Start), which searches the current item only.
 -- Key bindings (Bindings.xml): FMITracker.sellPost() / sellSkip() are the two buttons; the Post key never posts on a
 -- blocking warning (Queue.Post(true)).
@@ -246,6 +248,7 @@ local function drawCard(st)
   shown = e
   card:SetItem(e.itemId, e.name ~= "" and e.name or nil)
   local word = STATUS[st] or { "idle", "off" }
+  if st == "error" and c.err == "noanswer" then word = { "noAnswer", "off" } end
   local tip = L.tips[word[1]]
   if not c.checked then tip = tip .. " " .. L.tips.estimate end
   if note then tip = tip .. " " .. note end
@@ -331,13 +334,13 @@ local function drawBar(st)
   elseif not c then reason = L.why.none
   elseif st == "checking" then reason = L.why.checking
   elseif st == "confirm" then reason = L.why.confirm
-  elseif st == "error" then reason = L.why.error
+  elseif st == "error" then reason = c.err == "noanswer" and L.why.noAnswer or L.why.error
   elseif st == "gone" then reason = L.why.gone
   elseif st ~= "ready" then reason = L.why.none
   elseif not S.ValidPrice(c.price, c.edition) then reason = L.why.price end
   ui.post:SetLabel((c and blocking(c.warnings)) and L.postAnyway or L.post)
   ui.post:SetDisabled(reason)
-  ui.skip:SetDisabled((not c or st == "stuck") and L.why.skip or nil)
+  ui.skip:SetDisabled((st == "stuck" and L.why.stuck) or (not c and L.why.skip) or nil)
   local total, posted = 0, 0
   if Q.View() ~= "posted" then
     for _, e in ipairs(Q.Rows()) do
@@ -358,15 +361,16 @@ local function whereText(w)
   return E.where:format(table.concat(parts, ", "))
 end
 
--- Which empty state the view needs, if any: its title, sentence, button (or nil), status word and tone.
+-- Which empty state the view needs, if any: its title, sentence, button (or nil), status word and tone. Stuck with rows
+-- to show is not one: the rows stay and the card area says it (ui.stuck).
 local function emptyCase(st)
   local E, v = L.empty, Q.View()
-  if st == "stuck" then return E.stuckTitle, E.stuckText, nil, "stuck", "warn" end
   if v == "posted" then
     if #Q.PostedToday() == 0 then return E.postedTitle, E.postedText, E.showAll, "idle", "off" end
     return nil
   end
   if #Q.Rows() > 0 then return nil end
+  if st == "stuck" then return E.stuckTitle, E.stuckText, nil, "stuck", "warn" end
   if #Q.Entries() == 0 then return E.noneTitle, E.noneText, nil, "idle", "off" end
   if v == "vendor" then return E.vendorTitle, E.vendorText, E.showAll, "idle", "off" end
   if v == "hidden" then return E.hiddenTitle, E.hiddenText, E.showAll, "idle", "off" end
@@ -382,8 +386,10 @@ local function draw()
   drawBar(st)
   local title, text, button, word, tone = emptyCase(st)
   local empty = title ~= nil
+  local stuckCard = st == "stuck" and not empty          -- the rows stay; the card area says the game is not answering
   ui.empty:SetShown(empty)
-  ui.card:SetShown(not empty)
+  ui.stuck:SetShown(stuckCard)
+  ui.card:SetShown(not empty and not stuckCard)
   ui.list:SetShown(not empty)
   if empty then
     closeEdit()
@@ -394,7 +400,7 @@ local function draw()
     E.button:SetShown(button ~= nil)
     if button then E.button:SetLabel(button) end
   else
-    drawCard(st)
+    if stuckCard then closeEdit() else drawCard(st) end
     drawTables(st)
   end
   local n, stale = ns.unsaved(), ns.Save.stale()
@@ -559,6 +565,14 @@ local function build(track)
   u.empty:SetPoint("TOPLEFT", x, -K.STRIP)
   u.empty:SetPoint("BOTTOMRIGHT", -K.PAD, K.BOTTOM)
   u.empty:Hide()
+  -- the auction house not answering: in the card's place, the table stays below it
+  u.stuck = K.EmptyState(f, L.status.stuck, L.empty.stuckTitle, L.empty.stuckText, L.empty.showAll, nil)
+  u.stuck:SetPoint("TOPLEFT", x, -K.STRIP)
+  u.stuck:SetPoint("TOPRIGHT", -K.PAD, -K.STRIP)
+  u.stuck:SetHeight(CARD_H)
+  u.stuck.status:Set(L.status.stuck, "warn", L.tips.stuck)
+  u.stuck.button:Hide()
+  u.stuck:Hide()
   -- Save (N): small, at the top right beside the title (only while something is unsaved or the app data is stale)
   u.save = K.Button(f, "secondary", L.saveN:format(0), function() ns.Save.now() end)
   u.save:SetPoint("TOPRIGHT", -32, -4)

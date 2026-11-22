@@ -51,26 +51,121 @@ class SellBook(unittest.TestCase):
                             'return b.commodity, table.concat(o, " "), b.at end)()')
         self.assertEqual(out, (True, '600/140/false 600/12/true 640/80/false', 1000000))
 
-    def test_item_results_use_the_full_item_key(self):
+    def test_item_results_are_read_with_the_full_item_key(self):
         self.run_('''
           local mine = C_AuctionHouse.MakeItemKey(100, 200, 0, 0)
-          local other = C_AuctionHouse.MakeItemKey(100, 200, 55, 0)
           _ah.items[ah_key(mine)] = {
             { buyoutAmount = 5000, quantity = 1, containsOwnerItem = false },
             { buyoutAmount = 9000, quantity = 2, containsOwnerItem = true },
             { quantity = 1, containsOwnerItem = false },
           }
-          _ah.items[ah_key(other)] = { { buyoutAmount = 1, quantity = 1 } }
           ask(mine, false, "i")
-          ah_item_results(other)
+          ah_item_results(C_AuctionHouse.MakeItemKey(101, 200, 0, 0))
         ''')
-        self.assertEqual(self.got(), 0)          # another suffix is ignored
+        self.assertEqual(self.got(), 0)          # another item is not the answer
         self.run_('ah_item_results(_ah.sent[1].key)')
         self.assertEqual(self.got(), 1)
         out = self.lua.eval('(function() local b, o = _got[1].book, {} for _, l in ipairs(b.levels) do '
                             'o[#o + 1] = l.price .. "/" .. l.units .. "/" .. tostring(l.own) end '
                             'return b.commodity, table.concat(o, " ") end)()')
         self.assertEqual(out, (False, '5000/1/false 9000/2/true'))      # buyoutAmount is per unit
+
+    def test_an_item_event_whose_key_differs_only_in_level_or_suffix_answers_the_request(self):
+        # 8d E2: one search is in flight at a time, so the game's event for the same item id is its answer; the rows are
+        # read with the key the event carries
+        self.run_('''
+          local mine = C_AuctionHouse.MakeItemKey(100, 0, 0, 0)
+          local theirs = C_AuctionHouse.MakeItemKey(100, 212, 1001, 0)
+          _ah.items[ah_key(theirs)] = { { buyoutAmount = 4000, quantity = 1 } }
+          ask(mine, false, "i")
+          ah_item_results(theirs)
+        ''')
+        self.assertEqual(self.got(), 1)
+        self.assertEqual(self.lua.eval('_got[1].book.levels[1].price'), 4000)
+        ev = self.lua.eval('ns.Book.Events()')
+        self.assertEqual([e.kind for e in ev.values()], ['sent', 'answer'])
+
+    def test_a_battle_pet_answer_must_be_the_same_species(self):
+        self.run_('ask(C_AuctionHouse.MakeItemKey(82800, 0, 0, 39), false, "p"); '
+                  'ah_item_results(C_AuctionHouse.MakeItemKey(82800, 0, 0, 40))')
+        self.assertEqual(self.got(), 0)
+        self.run_('ah_item_results(C_AuctionHouse.MakeItemKey(82800, 1, 0, 39))')
+        self.assertEqual(self.got(), 1)
+
+    def test_commodity_and_item_events_are_kept_apart(self):
+        self.run_('ask(C_AuctionHouse.MakeItemKey(2770), true, "c"); ah_item_results(C_AuctionHouse.MakeItemKey(2770))')
+        self.assertEqual(self.got(), 0)
+        self.run_('ah_commodity_results(2770)')
+        self.assertEqual(self.got(), 1)
+        self.run_('ask(C_AuctionHouse.MakeItemKey(7), false, "i"); ah_commodity_results(7)')
+        self.assertEqual(self.got(), 1)
+        self.run_('ah_item_results(C_AuctionHouse.MakeItemKey(7))')
+        self.assertEqual(self.got(), 2)
+
+    def test_the_last_events_are_kept_as_evidence(self):
+        # 8d E1: sent, answer, unmatched (with the key the game sent), timeout (with the throttle), cancel; 30 at most
+        self.run_('''
+          _ah.commodity[2770] = { { unitPrice = 600, quantity = 5 }, { unitPrice = 610, quantity = 5 } }
+          ask(C_AuctionHouse.MakeItemKey(2770), true, "a")
+          ah_item_results(C_AuctionHouse.MakeItemKey(100, 212, 1001, 0))
+          ah_commodity_results(2770)
+          ask(C_AuctionHouse.MakeItemKey(7, 20, 0, 0), false, "b")
+          _t = _t + 10
+          run_timers()
+          ask(C_AuctionHouse.MakeItemKey(8), false, "c")
+          _ah.ready = false
+          run_timers()
+          ask(C_AuctionHouse.MakeItemKey(9), false, "d")
+          fire("AUCTION_HOUSE_CLOSED")
+        ''')
+        ev = list(self.lua.eval('ns.Book.Events()').values())
+        self.assertEqual([e.kind for e in ev], ['sent', 'unmatched', 'answer', 'sent', 'timeout', 'sent', 'timeout',
+                                                'cancel'])
+        sent = ev[0]
+        self.assertEqual((sent.itemID, sent.commodity, sent.at), (2770, True, 1000000))
+        um = ev[1]
+        self.assertEqual((um.itemID, um.itemLevel, um.itemSuffix, um.commodity), (100, 212, 1001, False))
+        self.assertEqual(um.waiting, 2770)                                      # what was asked at that moment
+        self.assertEqual((ev[2].itemID, ev[2].rows), (2770, 2))
+        self.assertEqual((ev[3].itemID, ev[3].itemLevel, ev[3].commodity), (7, 20, False))
+        self.assertEqual((ev[4].itemID, ev[4].ready), (7, True))
+        self.assertEqual((ev[6].itemID, ev[6].ready), (8, False))
+        self.assertEqual((ev[7].reason, ev[7].n), ('closed', 1))
+        self.assertEqual(self.lua.eval('_got[2].err .. "," .. _got[3].err .. "," .. _got[4].err'),
+                         'noanswer,timeout,closed')
+        self.run_('_ah.ready = true; for i = 1, 40 do ask(C_AuctionHouse.MakeItemKey(i), true, "x"); '
+                  'ah_commodity_results(i) end')
+        ev = list(self.lua.eval('ns.Book.Events()').values())
+        self.assertEqual(len(ev), 30)
+        self.assertEqual((ev[-1].kind, ev[-1].itemID), ('answer', 40))
+        self.assertIsNone(self.lua.eval('FMITrackerDB.bookEvents'))              # in memory only
+
+    def test_slash_book_prints_the_events_with_relative_times(self):
+        self.run_('_said = {}; SlashCmdList.FMITRACKER("book")')
+        said = list(self.lua.eval('_said').values())
+        B = self.ns['L']['book']
+        self.assertIn(B['none'], said[-1])
+        self.run_('''
+          ask(C_AuctionHouse.MakeItemKey(100, 212, 1001, 0), false, "a")
+          _t = _t + 2
+          ah_item_results(C_AuctionHouse.MakeItemKey(101))
+          _t = _t + 10
+          run_timers()
+          _t = _t + 12
+          _said = {}
+          SlashCmdList.FMITRACKER("book")
+        ''')
+        said = list(self.lua.eval('_said').values())
+        text = '\n'.join(said)
+        self.assertIn(B['ago'] % 24, said[1])                                   # the oldest first: -24s
+        self.assertIn(B['ago'] % 22, said[2])
+        self.assertIn(B['ago'] % 12, said[3])
+        self.assertIn('100', said[1])
+        self.assertIn(B['variant'] % (212, 1001), said[1])
+        self.assertIn('101', said[2])
+        self.assertIn(B['yes'], said[3])                                       # the system was ready at the timeout
+        self.assertIn(B['states']['idle'], said[0])
+
 
     def test_item_buyout_is_a_unit_price(self):
         self.run_('local key = C_AuctionHouse.MakeItemKey(7); '
@@ -116,9 +211,12 @@ class SellBook(unittest.TestCase):
         self.assertEqual(self.got(), 2)
 
     def test_a_request_without_results_times_out(self):
+        # 8d E3: no answer while the system says it is ready: that item only ("noanswer"); not ready: "timeout" (a hang)
         self.run_('ask(C_AuctionHouse.MakeItemKey(1), true, "a"); ask(C_AuctionHouse.MakeItemKey(2), true, "b"); run_timers()')
-        self.assertEqual(self.lua.eval('_got[1].err'), 'timeout')
+        self.assertEqual(self.lua.eval('_got[1].err'), 'noanswer')
         self.assertEqual(self.lua.eval('#_ah.sent'), 2)      # the queue moved on
+        self.run_('_ah.ready = false; run_timers()')
+        self.assertEqual(self.lua.eval('_got[2].err'), 'timeout')
 
     def test_commodity_status_decides_when_the_caller_does_not_say(self):
         self.run_('_ah.status[2770] = 2; _ah.commodity[2770] = { { unitPrice = 5, quantity = 3 } }; '

@@ -1,19 +1,47 @@
 -- FMI Tracker: Sell from Watch, the order book of one item from the live auction house.
--- ns.Book.Request(itemKey, cb, isCommodity) -> req: cb(book) or cb(nil, "closed" | "timeout" | "unavailable"), book as in
--- Price.lua: {commodity, at, levels = {{price, units, own}, ...}} by price ascending, one level per (price, own).
+-- ns.Book.Request(itemKey, cb, isCommodity) -> req: cb(book) or cb(nil, err), book as in Price.lua: {commodity, at,
+--   levels = {{price, units, own}, ...}} by price ascending, one level per (price, own). err: "closed" (or the reason
+--   given to Cancel), "unavailable", "noanswer" (no answer in 10 s while IsThrottledMessageSystemReady() is true: the
+--   auction house answers, just not this search) or "timeout" (no answer and the system not ready: the hang measured
+--   on 22 Nov, the auction house stops answering).
 -- ns.Book.Forget(req): a request not sent yet is dropped (its cb is never called); true when it was.
 -- One request at a time, first come first served; the next starts when the system is ready and our own full scan is not
--- being read. Never buys or posts: only SendSearchQuery.
+-- being read. The request in flight is answered by the game's search event for the same item id (and battle pet
+-- species, when ours has one): an item event whose itemLevel / itemSuffix differ from our key still answers it, and its
+-- lots are read with the key the event carries; commodity and item events never answer each other.
+-- ns.Book.Events(): the last 30 events, oldest first, in memory only (/fmit book prints them): {at, kind = "sent" |
+--   "answer" (rows: lots read) | "timeout" (ready: the throttle at that moment) | "cancel" (reason, n) | "unmatched" (a
+--   search event that answered nothing, with the key the game sent; waiting: the item id asked then, or nil), itemID,
+--   itemLevel, itemSuffix, battlePetSpeciesID, commodity}. ns.Book.Waiting() -> {itemID, commodity, at} of the request
+--   in flight, or nil.
+-- Never buys or posts: only SendSearchQuery.
 local _, ns = ...
 local B = {}
 ns.Book = B
 
-local TIMEOUT, POLL = 10, 1
+local TIMEOUT, POLL, RING = 10, 1, 30
 local queue, cur, polling = {}, nil, false
+local ring = {}                          -- the last RING events, oldest first (evidence for /fmit book)
 
-local function sameKey(a, b)
-  return a.itemID == b.itemID and (a.itemLevel or 0) == (b.itemLevel or 0)
-    and (a.itemSuffix or 0) == (b.itemSuffix or 0) and (a.battlePetSpeciesID or 0) == (b.battlePetSpeciesID or 0)
+local function note(kind, key, commodity, extra)
+  local ev = extra or {}
+  ev.at, ev.kind, ev.commodity = ns.now(), kind, commodity
+  if type(key) == "table" then
+    ev.itemID, ev.itemLevel, ev.itemSuffix = key.itemID, key.itemLevel or 0, key.itemSuffix or 0
+    ev.battlePetSpeciesID = key.battlePetSpeciesID or 0
+  elseif key then
+    ev.itemID, ev.itemLevel, ev.itemSuffix, ev.battlePetSpeciesID = key, 0, 0, 0
+  end
+  ring[#ring + 1] = ev
+  if #ring > RING then table.remove(ring, 1) end
+end
+
+-- One search is in flight at a time: an item event for the same item id is its answer (the game's key may carry
+-- another itemLevel / itemSuffix than ours); a battle pet must be the same species.
+local function answers(req, key)
+  if req.key.itemID ~= key.itemID then return false end
+  local pet = req.key.battlePetSpeciesID or 0
+  return pet == 0 or pet == (key.battlePetSpeciesID or 0)
 end
 
 local function pump() end                -- set below (finish and pump call each other)
@@ -87,9 +115,16 @@ pump = function()
   -- the full scan has no event when it ends: wait and ask again once a second
   if ns.Scan.reading() or not AH.IsThrottledMessageSystemReady() then return retryLater() end
   local req = table.remove(queue, 1)
-  cur = req
+  cur, req.sentAt = req, ns.now()
+  note("sent", req.key, req.commodity)
   AH.SendSearchQuery(req.key, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }, true)
-  C_Timer.After(TIMEOUT, function() finish(req, nil, "timeout") end)
+  C_Timer.After(TIMEOUT, function()
+    if cur ~= req then return end
+    -- the hang leaves the throttle not ready; a ready system answers others, only not this search
+    local ready = AH.IsThrottledMessageSystemReady() and true or false
+    note("timeout", req.key, req.commodity, { ready = ready })
+    finish(req, nil, ready and "noanswer" or "timeout")
+  end)
 end
 
 function B.Request(itemKey, cb, isCommodity)
@@ -121,20 +156,45 @@ function B.Cancel(err)
   local all = queue
   queue = {}
   if cur then table.insert(all, 1, cur); cur = nil end
+  if #all > 0 then note("cancel", nil, nil, { reason = err, n = #all }) end
   for _, req in ipairs(all) do ns.safe(req.cb, nil, err) end
+end
+
+function B.Events()
+  local out = {}
+  for i, ev in ipairs(ring) do out[i] = ev end
+  return out
+end
+
+function B.Waiting()
+  if not cur then return nil end
+  return { itemID = cur.key.itemID, commodity = cur.commodity, at = cur.sentAt }
+end
+
+local function unmatched(key, commodity)
+  note("unmatched", key, commodity, { waiting = cur and cur.key.itemID or nil })
 end
 
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
   local req = cur
   if req and req.commodity and req.key.itemID == itemID then
-    finish(req, build(true, readCommodity(itemID)))
+    local rows = readCommodity(itemID)
+    note("answer", req.key, true, { rows = #rows })
+    finish(req, build(true, rows))
+  else
+    unmatched(itemID, true)
   end
 end)
 
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
+  if type(itemKey) ~= "table" then return end
   local req = cur
-  if req and not req.commodity and type(itemKey) == "table" and sameKey(req.key, itemKey) then
-    finish(req, build(false, readItems(req.key)))
+  if req and not req.commodity and answers(req, itemKey) then
+    local rows = readItems(itemKey)                   -- the key the game answered with
+    note("answer", itemKey, false, { rows = #rows })
+    finish(req, build(false, rows))
+  else
+    unmatched(itemKey, false)
   end
 end)
 

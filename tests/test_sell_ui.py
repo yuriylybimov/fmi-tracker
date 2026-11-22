@@ -491,13 +491,51 @@ class SellUI(unittest.TestCase):
         self.run_('FMITracker.sellUI().frame:Hide(); fire("AUCTION_HOUSE_CLOSED"); _ah.ready = true; '
                   'FMITracker.sellUI().frame:Show()')
         self.assertFalse(self.shown(u.empty))
-        self.run_('_ah.ready = false; run_timers()')                          # the search timed out
+
+    def test_stuck_keeps_the_side_list_and_the_table_and_comes_back_when_the_game_is_ready(self):
+        # 8d E3: the owner saw only the side list and an empty body; now the rows stay, the card area says why
+        self.three()
+        self.open_tab()
+        self.run_('_ah.ready = false; run_timers()')                          # no answer, the game not ready
         self.assertEqual(self.state(), 'stuck')
-        self.assertTrue(self.shown(u.empty))
-        self.assertEqual((u.empty.title._text, u.empty.text._text), (self.L('empty', 'stuckTitle'), self.L('empty', 'stuckText')))
-        self.assertEqual((u.empty.status.label._text, self.colour(u.empty.status.label)), (self.L('status', 'stuck'), 'orange'))
+        u = self.ui()
+        self.assertFalse(self.shown(u.empty))                                  # not an empty body
+        self.assertTrue(self.shown(u.list) and self.shown(u.queue))
+        self.assertEqual([r[0] for r in self.rows()], ['Copper Ore', 'Linen Cloth', 'Thing'])
+        self.assertEqual(self.cell(2, 'price').value, 500)                       # the app / scan prices
+        self.assertTrue(self.shown(u.stuck))
+        self.assertFalse(self.shown(u.card))
+        self.assertEqual(u.stuck.kitKind, 'EmptyState')
+        self.assertEqual((u.stuck.title._text, u.stuck.text._text), (self.L('empty', 'stuckTitle'), self.L('empty', 'stuckText')))
+        self.assertEqual((u.stuck.status.label._text, self.colour(u.stuck.status.label)), (self.L('status', 'stuck'), 'orange'))
+        self.assertFalse(self.shown(u.stuck.button))
+        self.assertFalse(u.post._enabled or u.skip._enabled)
+        self.assertEqual((u.post.reason, u.skip.reason), (self.L('why', 'stuck'), self.L('why', 'stuck')))
+        self.assertEqual(len(self.side()), 7)                                  # the side list stays
+        self.run_('ah_ready()')                                                # the game is ready again: no relog
+        self.assertEqual(self.state(), 'checking')
+        self.assertFalse(self.shown(u.stuck))
+        self.assertTrue(self.shown(u.card))
+        self.assertEqual(self.ev('#_ah.sent'), 2)
+        self.answer()
+        self.assertTrue(u.post._enabled)
+
+    def test_no_answer_while_the_game_is_ready_is_that_rows_error(self):
+        self.three()
+        self.open_tab()
+        self.run_('run_timers()')                                              # no answer, the game ready
+        u = self.ui()
+        self.assertEqual(self.state(), 'error')
+        self.assertFalse(self.shown(u.stuck))
+        self.assertEqual(self.rows()[0], ('Copper Ore', self.L('info', 'noAnswer'), 'current'))
+        self.assertEqual(self.L('info', 'noAnswer'), 'No answer for this item')
+        self.assertEqual(u.card.status.label._text, self.L('status', 'noAnswer'))
+        self.assertEqual(u.card.status.tip.split(' ' + self.L('tips', 'estimate'))[0], self.L('tips', 'noAnswer'))
         self.assertFalse(u.post._enabled)
-        self.assertEqual(u.post.reason, self.L('why', 'stuck'))
+        self.assertEqual(u.post.reason, self.L('why', 'noAnswer'))
+        self.run_('click(FMITracker.sellUI().skip)')                           # Skip moves on, searching goes on
+        self.assertEqual((self.cur(), self.ev('#_ah.sent'), self.state()), (2589, 2, 'checking'))
+        self.assertEqual(self.rows()[-1], ('Copper Ore', self.L('info', 'skipped'), 'done'))
 
     def colour(self, w):
         c = tuple(round(x, 2) for x in w._color.values())

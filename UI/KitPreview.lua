@@ -17,9 +17,10 @@ local P = {}
 ns.KitPreview = P
 
 local LEFT_W, MID_MIN, RIGHT_W = 180, 540, 256
-local W, H = 8 + LEFT_W + 8 + MID_MIN + 8 + RIGHT_W + 8, 620       -- the default size is the smallest
+local RIGHT_H = 140 + 8 + 112 + 8 + 156 + 8 + 84                   -- the right column's insets
+local W, H = 8 + LEFT_W + 8 + MID_MIN + 8 + RIGHT_W + 8, K.TOP + RIGHT_H + K.BOTTOM   -- the default is the smallest
 local MID_X, MID_R = 8 + LEFT_W + 8, -(8 + RIGHT_W + 8)             -- the middle: from the side list to the right column
-local TOP, BOTTOM = K.TOP, 8 + 24 + 8                              -- under the portrait; over the bottom bar
+local TOP, BOTTOM = K.TOP, K.BOTTOM                                -- under the portrait; over the bottom bar
 local LABEL_W = 56                                                 -- the fields' label column
 -- the status words, their tone (plain words, a tooltip each; orange is for warnings only)
 local STATUS = { { "ready", "on" }, { "checking", "on" }, { "waiting", "off" }, { "posted", "off" }, { "idle", "off" } }
@@ -139,8 +140,7 @@ local function build(track)
   -- the bottom bar across the window: progress, then Skip and Post (the layout every screen uses)
   win.bottom = add(K.ActionBar(win, { { kind = "secondary", label = L.kit.skip, width = 92, onClick = function() advance(win) end },
                                       { kind = "primary", label = L.kit.post, width = 92, onClick = function() advance(win) end } }))
-  win.bottom:SetPoint("BOTTOMLEFT", 8, 8)
-  win.bottom:SetPoint("BOTTOMRIGHT", -24, 8)            -- the resize grip keeps its corner
+  K.PlaceBar(win, win.bottom)                           -- inside the frame's edge, clear of the resize grip
   add(win.bottom.progress)
   add(win.bottom.buttons[1])
   add(win.bottom.buttons[2])

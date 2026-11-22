@@ -193,6 +193,12 @@ function M.GetStringWidth(self)
   return #s * 7 + icons * 14
 end
 function M.SetResizable(self, b) self._resizable = b end
+function M.SetStatusBarTexture(self, t) self._bartex = t end
+function M.SetStatusBarColor(self, ...) self._barcolor = { ... } end
+function M.SetAllPoints(self, to) self._all = to or true end
+local function stateTex(slot) return function(self) self[slot] = self[slot] or widget("Texture", self); return self[slot] end end
+M.GetPushedTexture, M.GetDisabledTexture = stateTex("_pushed"), stateTex("_disabledTex")
+M.GetHighlightTexture = stateTex("_highlightTex")
 function M.SetResizeBounds(self, ...) self._bounds = { ... } end
 -- The game's layout, for the simple case: a child anchored by its own corners or edges to the same points of its
 -- parent (SetPoint("TOPLEFT", 8, -8) and SetPoint("BOTTOMRIGHT", -8, 8)) gets the size those anchors give it.

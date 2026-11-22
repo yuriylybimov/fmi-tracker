@@ -51,7 +51,8 @@
 --   K.QtyField(parent, opts)              a quantity box + "Max" (opts.max, :SetMax(n)). Both: :SetValue(v)
 --   K.Field(parent, "money" | "qty", opts) :GetValue() :Focus(); Enter applies (opts.onApply(value)), Esc restores
 --                                         every box to the last applied value (opts.onCancel())
---   K.Progress(parent)                    a 24 px status bar with centred body text; :Set(done, total[, text])
+--   K.Progress(parent)                    a flat 20 px bar (dark track, dimmed gold fill, 1 px border), centred body
+--                                         text; :Set(done, total[, text])
 --   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
 --                                         ({ kind, label, onClick, width }, the primary last = rightmost); the
 --                                         buttons keep their width when their label changes
@@ -73,6 +74,10 @@ local K = {}
 ns.Kit = K
 
 K.PAD, K.ROW, K.TOP, K.STRIP, K.SIDE = 8, 20, 64, 32, 64
+-- the bottom of a window: the action bar sits K.MARGIN above the frame's edge and K.GRIP_ROOM left of the right edge
+-- (clear of the border and the resize grip); insets end K.BOTTOM above the edge (the bar, 24 px, and 8 over it)
+K.MARGIN, K.GRIP_ROOM = 12, 28
+K.BOTTOM = K.MARGIN + 24 + 8
 local ROW, HEAD, BAR = 20, 24, 20                -- row height; header height (row + the gold line); scroll bar room
 local HL = "Interface\\QuestFrame\\UI-QuestTitleHighlight"
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
@@ -137,6 +142,7 @@ function K.color(name, q)
   if name == "green" then return colorRGB("GREEN_FONT_COLOR", 0.1, 1, 0.1) end
   if name == "red" then return colorRGB("RED_FONT_COLOR", 1, 0.1, 0.1) end
   if name == "orange" then return colorRGB("ORANGE_FONT_COLOR", 1, 0.5, 0.25) end
+  if name == "edge" then return 0.3, 0.3, 0.3 end           -- the thin border of an inset (InsetFrameTemplate)
   if name == "quality" and q then
     local fn = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
     if fn then
@@ -251,12 +257,13 @@ function K.Window(key, title, w, h, opts)
     ns.safe(savePos, key, self)
   end)
   -- resizable from the standard bottom-right grip, within the window's bounds; the content follows its anchors
-  f:SetResizable(true)
+  local limited = true
   if f.SetResizeBounds then f:SetResizeBounds(minW, minH, maxW, maxH)
   elseif f.SetMinResize then
     f:SetMinResize(minW, minH)
     f:SetMaxResize(maxW, maxH)
-  end
+  else limited = false end                              -- a client without limits: no resizing (it could shrink to 0)
+  f:SetResizable(limited)
   local grip = CreateFrame("Button", nil, f)
   grip:SetSize(16, 16)
   grip:SetPoint("BOTTOMRIGHT", -4, 4)
@@ -269,6 +276,7 @@ function K.Window(key, title, w, h, opts)
     ns.safe(savePos, key, f)
     if K.flush then K.flush() end                      -- draw the final size at once
   end)
+  grip:SetShown(limited)
   f.grip = grip
   local inset = child(f, "Inset")                      -- ButtonFrameTemplate's own inset: screens place their own
   if inset then inset:Hide() end
@@ -717,12 +725,12 @@ function K.Table(parent, columns, visible, opts)
   end
 
   -- the scroll bar: a native slider with the game's knob and arrow buttons, shown once the rows overflow
+  -- Its column is the BAR px at the right that no row uses; the arrows are 16 px at the column's right edge, their art
+  -- held inside them, from the first row to the last visible one (never over a row, never below the rows).
   local bar = CreateFrame("Slider", nil, t)
   t.bar = bar
   bar:SetOrientation("VERTICAL")
   bar:SetWidth(16)
-  bar:SetPoint("TOPRIGHT", 0, -HEAD - 16)
-  bar:SetPoint("BOTTOMRIGHT", 0, 16)
   bar:SetThumbTexture("Interface\\Buttons\\UI-ScrollBar-Knob")
   bar:SetValueStep(1)
   if bar.SetObeyStepOnDrag then bar:SetObeyStepOnDrag(true) end
@@ -736,15 +744,31 @@ function K.Table(parent, columns, visible, opts)
       b:SetHighlightTexture(base .. "Highlight", "ADD")
     end
   end
-  local up = make("Button", bar, { "UIPanelScrollUpButtonTemplate" }, arrow("Up"))
-  up:SetSize(16, 16)
-  up:SetPoint("BOTTOM", bar, "TOP", 0, 0)
+  local function hold(b)                                 -- a template's art may be larger than the button
+    b:SetSize(16, 16)
+    for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture" }) do
+      local tex = b[get] and b[get](b)
+      if type(tex) == "table" then
+        tex:ClearAllPoints()
+        tex:SetAllPoints(b)
+      end
+    end
+  end
+  local up = make("Button", t, { "UIPanelScrollUpButtonTemplate" }, arrow("Up"))
+  hold(up)
+  up:SetPoint("TOPRIGHT", 0, -HEAD)
   up:SetScript("OnClick", function() t:Scroll(t.offset - 1) end)
-  local down = make("Button", bar, { "UIPanelScrollDownButtonTemplate" }, arrow("Down"))
-  down:SetSize(16, 16)
-  down:SetPoint("TOP", bar, "BOTTOM", 0, 0)
+  local down = make("Button", t, { "UIPanelScrollDownButtonTemplate" }, arrow("Down"))
+  hold(down)
   down:SetScript("OnClick", function() t:Scroll(t.offset + 1) end)
+  bar:SetPoint("TOP", up, "BOTTOM", 0, 0)
+  bar:SetPoint("BOTTOM", down, "TOP", 0, 0)
   bar.up, bar.down = up, down
+  local function placeDown()
+    down:ClearAllPoints()
+    down:SetPoint("TOPRIGHT", 0, -(HEAD + t.visible * ROW - 16))
+  end
+  placeDown()
   local moving = false
   bar:SetScript("OnValueChanged", function(_, v)
     if moving then return end
@@ -761,6 +785,9 @@ function K.Table(parent, columns, visible, opts)
     local last = math.max(0, n - t.visible)
     t.offset = math.max(0, math.min(t.offset, last))
     bar:SetShown(n > t.visible)
+    up:SetShown(n > t.visible)
+    down:SetShown(n > t.visible)
+    placeDown()
     moving = true
     bar:SetMinMaxValues(0, last)
     bar:SetValue(t.offset)
@@ -1170,13 +1197,23 @@ end
 function K.Progress(parent)
   local b = CreateFrame("StatusBar", nil, parent)
   b.kitKind = "Progress"
-  b:SetHeight(24)
-  b:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+  b:SetHeight(20)
+  b:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")    -- flat: a solid fill in dimmed game gold, no gradient
   local r, g, bl = K.color("gold")
-  b:SetStatusBarColor(r * 0.7, g * 0.7, bl * 0.7)
+  b:SetStatusBarColor(r * 0.6, g * 0.6, bl * 0.6)
   b.bg = b:CreateTexture(nil, "BACKGROUND")
   b.bg:SetAllPoints()
-  b.bg:SetColorTexture(0, 0, 0, 0.5)
+  b.bg:SetColorTexture(0, 0, 0, 0.4)                    -- a flat dark track
+  b.edges = {}                                           -- a 1 px border in the insets' border colour
+  for _, e in ipairs({ { "TOPLEFT", "TOPRIGHT" }, { "BOTTOMLEFT", "BOTTOMRIGHT" }, { "TOPLEFT", "BOTTOMLEFT" },
+                       { "TOPRIGHT", "BOTTOMRIGHT" } }) do
+    local x = b:CreateTexture(nil, "BORDER")
+    x:SetColorTexture(K.color("edge"))
+    x:SetPoint(e[1], 0, 0)
+    x:SetPoint(e[2], 0, 0)
+    if #b.edges < 2 then x:SetHeight(1) else x:SetWidth(1) end
+    b.edges[#b.edges + 1] = x
+  end
   b.text = b:CreateFontString(nil, "OVERLAY", FONT.body)
   b.text:SetPoint("CENTER", 0, 0)
   b.text:SetJustifyH("CENTER")
@@ -1193,7 +1230,9 @@ function K.Progress(parent)
 end
 
 -- The bar at the bottom of a screen: the progress bar, then the buttons at its right, the last one rightmost (put the
--- primary last). buttons = { { kind, label, onClick, width } ... }; .progress, .buttons[i]. The caller anchors it across
+-- primary last). buttons = { { kind, label, onClick, width } ... }; .progress, .buttons[i]. K.PlaceBar(win, bar) puts it
+-- inside a window's bottom edge (K.MARGIN up, clear of the grip); insets end K.BOTTOM above the edge. Else the caller
+-- anchors it across
 -- the bottom of the window (BOTTOMLEFT and BOTTOMRIGHT); it is 24 px high.
 function K.ActionBar(parent, buttons)
   local f = CreateFrame("Frame", nil, parent)
@@ -1212,6 +1251,12 @@ function K.ActionBar(parent, buttons)
   f.progress:SetPoint("LEFT", 0, 0)
   if right then f.progress:SetPoint("RIGHT", right, "LEFT", -8, 0) else f.progress:SetPoint("RIGHT", 0, 0) end
   return f
+end
+
+function K.PlaceBar(win, bar)
+  bar:ClearAllPoints()
+  bar:SetPoint("BOTTOMLEFT", K.PAD, K.MARGIN)
+  bar:SetPoint("BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
 end
 
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)

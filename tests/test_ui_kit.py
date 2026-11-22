@@ -426,7 +426,7 @@ class Kit(Base):
     def test_progress_bar(self):
         self.run_('_g = ns.Kit.Progress(P); _g:Set(1, 7, "Posted 1 / 7")')
         g = self.ev('_g')
-        self.assertEqual(g._height, 24)                                                # taller, larger text
+        self.assertEqual(g._height, 20)                                                # flat, 20 px, body text
         self.assertEqual(g.text._template, 'GameFontHighlight')
         self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 7))
         self.assertEqual(self.ev('_g:GetValue()'), 1)
@@ -615,6 +615,46 @@ class Kit(Base):
         self.assertIsNone(self.ev('_t._h.OnUpdate'))                                     # the OnUpdate is gone
         self.run_('_w.grip._h.OnMouseUp(_w.grip, "LeftButton")')
         self.assertEqual(self.ev('_t.draws'), 1)                                         # nothing pending: no draw
+
+    def test_the_progress_bar_is_flat(self):
+        self.run_('_g = ns.Kit.Progress(P)')
+        g = self.ev('_g')
+        self.assertEqual(g._bartex, 'Interface\\Buttons\\WHITE8X8')                  # a solid fill, no gradient
+        fill = [round(x, 2) for x in list(g._barcolor.values())[:3]]
+        self.assertEqual(fill, [round(c * 0.6, 2) for c in GOLD])                        # dimmed game gold
+        self.assertEqual(list(g.bg._colortex.values()), [0, 0, 0, 0.4])                  # a flat dark track
+        self.assertEqual(len(g.edges), 4)                                                # a 1 px border all round
+        for e in g.edges.values():
+            self.assertEqual(min(e._width or 99, e._height or 99), 1)
+            self.assertEqual([round(x, 2) for x in list(e._colortex.values())], list(self.ev('{ ns.Kit.color("edge") }').values()))
+        src = (ROOT / 'UI/Kit.lua').read_text(encoding='utf-8')
+        self.assertNotIn('UI-StatusBar', src)
+
+    def test_scroll_arrows_sit_in_their_column_within_the_rows(self):
+        self.flex_table()                                                                # 600 wide, 4 rows, 12 data
+        self.run_('_t:SetSize(600, 24 + 4 * 20 + 12); ns.Kit.flush()')                   # 12 px more than the rows
+        up, down, bar = self.ev('_t.bar.up'), self.ev('_t.bar.down'), self.ev('_t.bar')
+        for b in (up, down):
+            self.assertEqual((b._width, b._height), (16, 16))
+            pts = list(list(b._points.values())[-1].values())
+            self.assertEqual(pts[0], 'TOPRIGHT')
+            self.assertEqual(pts[-2], 0)                                                 # at the table's right edge
+            for tex in (b.GetNormalTexture(b), b.GetPushedTexture(b), b.GetDisabledTexture(b), b.GetHighlightTexture(b)):
+                self.assertTrue(self.ev('function(t, b) return t._all == b end')(tex, b))  # its art kept inside
+        self.assertEqual(list(list(up._points.values())[-1].values())[-1], -24)          # from the first row
+        self.assertEqual(list(list(down._points.values())[-1].values())[-1], -(24 + 4 * 20 - 16))   # to the last one
+        self.assertGreaterEqual(600 - 16, 600 - 20)                                       # rows end 20 px before
+        r = self.ev('_t.rows[1]')
+        self.assertEqual(list(list(r._points.values())[-1].values())[-2], -20)
+        self.run_('_t:SetSize(600, 24 + 6 * 20); ns.Kit.flush()')                         # follows the row count
+        self.assertEqual(list(list(self.ev('_t.bar.down')._points.values())[-1].values())[-1], -(24 + 6 * 20 - 16))
+
+    def test_a_window_without_resize_limits_does_not_resize(self):
+        self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
+                  'if t == "PortraitFrameTemplate" then f.SetResizeBounds = false; f.SetMinResize = false end; return f end; '
+                  '_w = ns.Kit.Window("nolimit", "T", 400, 300)')
+        self.assertFalse(self.ev('_w.grip._shown'))                                      # no grip: it never shrinks
+        self.assertFalse(self.ev('_w._resizable'))
 
     def test_action_bar_buttons_keep_their_width(self):
         self.run_('_a = ns.Kit.ActionBar(P, { { kind = "secondary", label = "Skip", width = 92 }, '
@@ -868,7 +908,7 @@ class Preview(Base):
             self.assertEqual(list(list(q.rows[n0 + 5].cells[c.key]._points.values())[-1].values())[1], c.x + c.inner)
         self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kit').values())[4:], [W + 200, H + 100])
         self.assertGreater(self.ev('FMITracker.kitPreview().card._width'), 0)
-        self.assertEqual(self.ev('FMITracker.kitPreview().bottom._width'), W + 200 - 8 - 24)   # the bar spans it
+        self.assertEqual(self.ev('FMITracker.kitPreview().bottom._width'), W + 200 - 8 - 28)   # the bar spans it
 
     def test_the_preview_words_and_the_bottom_action_bar(self):
         w = self.open()
@@ -896,6 +936,22 @@ class Preview(Base):
         r1 = self.ev('FMITracker.kitPreview().queue.rows[1]')
         self.assertNotIn(plain(r1.cells.net._text)[:1], '+-')
         self.assertEqual(self.colour(r1.cells.net), WHITE)
+
+    def test_the_action_bar_sits_inside_the_window_clear_of_the_border_and_grip(self):
+        w = self.open()
+        self.run_('relayout(FMITracker.kitPreview())')
+        bar = self.ev('FMITracker.kitPreview().bottom')
+        pts = {p[1]: list(p.values()) for p in bar._points.values()}
+        self.assertEqual(pts['BOTTOMLEFT'][1:], [8, 12])                                 # the standard bottom margin
+        self.assertEqual(pts['BOTTOMRIGHT'][1:], [-28, 12])                              # left of the grip (16 + 4 + 8)
+        self.assertEqual(self.ev('ns.Kit.BOTTOM'), 12 + 24 + 8)                          # insets end above the bar
+        self.assertEqual(bar._height, 24)
+        self.assertTrue(all(b._height <= 24 for b in bar.buttons.values()))              # nothing taller than the bar
+        side = [p for p in w.parts.values() if p.kitKind == 'Inset'][0]
+        spts = {p[1]: list(p.values()) for p in side._points.values()}
+        self.assertEqual(spts['BOTTOMLEFT'][-1], 12 + 24 + 8)
+        bounds = list(w._bounds.values())
+        self.assertGreaterEqual(bounds[1], 64 + 516 + 12 + 24 + 8)                       # the minimum height has room
 
     def test_the_fields_labels_have_their_own_column(self):
         w = self.open()

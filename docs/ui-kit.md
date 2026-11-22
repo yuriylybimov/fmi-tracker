@@ -34,7 +34,8 @@ Status words have no coloured background; their text colour follows the table ab
   and size. Insets are anchored to the window's edges, so the content reflows. Nothing under the portrait. Content only
   inside insets, except the action bar at the bottom.
 - **Action bar** (owner, 22 Nov): across the bottom of a screen: the progress bar, then the buttons at its right
-  (Skip secondary, Post primary rightmost). Every screen uses this layout.
+  (Skip secondary, Post primary rightmost). Every screen uses this layout. It sits inside the window: 12 px above the
+  frame's bottom edge and clear of the resize grip; the insets end above it, and the window's minimum height counts it.
 - **Inset**: dark panel with thin border (InsetFrameTemplate family). Padding 8 between insets, 8 inside.
 - **Money**: one element; coins as icons (the addon's existing coin helper), leading zero units omitted ("70c");
   variants plain / signed (+ green, − red) / muted grey (app price before a live search); right-aligned. "You get" is
@@ -49,8 +50,8 @@ Status words have no coloured background; their text colour follows the table ab
   the first column), done (grey + ✓; on a post list the done rows go last under a "Done" label); optional 16 px item
   icon in the first column; wheel scrolling and a scroll bar once rows overflow. Columns: at least 12 px apart, each
   header aligned like its cells; every column fits its header and its widest value (money never truncates); one
-  flexible column (the item name) takes the extra width; the scroll bar's room is outside the columns; a taller table
-  shows more rows.
+  flexible column (the item name) takes the extra width; the scroll bar's room is outside the columns, its arrows
+  inside that column from the first to the last visible row (never over a row); a taller table shows more rows.
 - **Inline switch**: underlined words ("To sell (7) | Lots"); selected gold + underline. Not buttons, not frame tabs.
 - **Item card**: icon 32 px, name in quality colour, status word right; below a 3-column grid of label: value pairs;
   "You get" larger; Edit (secondary) at the right.
@@ -59,7 +60,8 @@ Status words have no coloured background; their text colour follows the table ab
 - **Fields**: native InputBoxTemplate; money = gold / silver / copper boxes (copper hidden on Retail); quantity box +
   "Max". A label column of fixed width, the boxes start after it. Shown only in edit mode; Enter applies, Esc restores
   everything.
-- **Progress bar**: native status bar, 24 px, centred body-size text ("Posted 1 / 7"); it lives in the action bar.
+- **Progress bar** (owner, 22 Nov): flat, not 3D: a dark track (black ~40 %), a solid fill in dimmed game gold, a 1 px
+  border in the insets' border colour; 20 px, centred body-size text ("Posted 1 / 7"); it lives in the action bar.
 - **Empty state**: inset card — small status word ("Idle") right, title (body size), one grey sentence, one button.
 - **Tooltip**: native GameTooltip; first line white, then grey lines; money with coins.
 

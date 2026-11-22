@@ -287,7 +287,7 @@ class SellUI(unittest.TestCase):
         self.put(0, 5, 'id = 7, n = 1')                                  # an item: one copper under
         self.run_('FMITrackerDB.scan = { at = _t - 60, items = { [2770] = { 580, 300, _t - 60, 580 }, '
                   '[2771] = { 600, 10, _t - 60, 600 }, [2589] = { 50, 500, _t - 60, 50 }, [7] = { 1900, 1, _t - 60, 1900 }, '
-                  '[2592] = { 50, 100, _t - 60, 50 } } }; fire("ADDON_LOADED", "FMITracker")')
+                  '[2592] = { 50, 100, _t - 60, 50 } }, faction = "Horde" }; fire("ADDON_LOADED", "FMITracker")')
         self.run_('_ah.ready = false')
         self.open_tab()
         info = {r[0]: r[1] for r in self.rows() if len(r) > 1}
@@ -393,7 +393,7 @@ class SellUI(unittest.TestCase):
         bear = '|cff1eff00|Hitem:100::::::1001::::::::::|h[Blade of the Bear]|h|r'
         self.run_('C_Item.GetItemInfoInstant = function(x) if x == 100 then return x, "W", "S", "", 0, 2, 7 end return x end; '
                   '_names[%r] = "Blade of the Bear"; FMITrackerDB.scan = { at = _t - 60, items = {}, '
-                  'gear = { [100] = { ["Blade of the Owl"] = { 4000, 1, 2 } } }, gearIds = { [100] = true } }; '
+                  'gear = { [100] = { ["Blade of the Owl"] = { 4000, 1, 2 } } }, gearIds = { [100] = true }, faction = "Horde" }; '
                   'fire("ADDON_LOADED", "FMITracker")' % bear)
         self.put(0, 1, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % bear)
         self.open_tab()

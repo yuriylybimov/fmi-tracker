@@ -6,7 +6,7 @@
 --   one entry per bag slot; ordered by what it brings (the row's "you get") from the most, never re-sorted while the
 --   tab is open. key: the never-sell key (itemId, or "v<itemId>:<suffix>:<itemLevel>" for a variant).
 -- Prices before the live search (entry.est, a book of one level, estFrom): the addon's own full scan when it is newer
---   than the app's data and at most 6 h old ("scan"; a plain item the scan did not see has no competition; gear in the
+--   than the app's data, at most 6 h old and read at this auction house (its side; on Retail its realm) ("scan"; a plain item the scan did not see has no competition; gear in the
 --   bags by its variant name, else the lowest of its other suffixes: "similar", N lots), else the app's lowest price
 --   ("app"), else none. Only the current entry is searched live (ns.Book), when it becomes current and again before
 --   Post when its book is older than 60 s; a search still waiting for an entry the player left is dropped.
@@ -145,10 +145,24 @@ local function neverKey(e)
   return ("v%d:%d:%d"):format(e.itemId, k.itemSuffix or 0, k.itemLevel or 0)
 end
 
--- The full scan's time when it may price the rows: newer than the app's data and at most SCAN_AGE old.
+-- The realm in a character key: Retail "Name-Realm"; nil on Forever ("Name Surname" carries none).
+local function realmOf(key)
+  if WOW_PROJECT_ID == 18 or type(key) ~= "string" then return nil end
+  return key:match("%-(.+)$")
+end
+
+-- The full scan's time when it may price the rows: read at this auction house (FMITrackerDB is account-wide: a scan
+-- of the Horde house, or on Retail of another realm, says nothing of this one; a scan with no house recorded is not
+-- used), newer than the app's data and at most SCAN_AGE old.
 local function scanFresh()
   local at = ns.Scan.at()
   if not at or ns.now() - at > SCAN_AGE then return nil end
+  local DB = ns.DB()
+  local sc = DB and type(DB.scan) == "table" and DB.scan
+  local house = sc and sc.faction
+  if house ~= nil and house ~= "Alliance" and house ~= "Horde" then house = "Neutral" end
+  if house == nil or house ~= faction then return nil end
+  if WOW_PROJECT_ID ~= 18 and realmOf(sc.char) ~= realmOf(ns.char()) then return nil end
   local d = ns.appData()
   if num(d.at) and d.at >= at then return nil end
   return at

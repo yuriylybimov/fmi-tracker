@@ -609,14 +609,44 @@ class SellQueue(unittest.TestCase):
 
     # ---------------------------------------------------------------- 8c: no scan of its own, groups, lists
 
-    def full_scan(self, at, items, gear=None, looked=None):
-        """A saved full scan (FMITrackerDB.scan), read as after a /reload."""
+    def full_scan(self, at, items, gear=None, looked=None, faction='Horde', char=None):
+        """A saved full scan (FMITrackerDB.scan) of a house and a character, read as after a /reload."""
         rows = ', '.join('[%d] = { %d, %d, %d, %d }' % (i, lo, n, at, lo) for i, (lo, n) in items.items())
         g = ', '.join('[%d] = { %s }' % (i, ', '.join('[%r] = { %d, %d, %d }' % (nm, *v) for nm, v in by.items()))
                       for i, by in (gear or {}).items())
         ids = ', '.join('[%d] = true' % i for i in (looked or []))
-        self.run_('FMITrackerDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s } }; '
-                  'fire("ADDON_LOADED", "FMITracker")' % (at, rows, g, ids))
+        self.run_('FMITrackerDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s }, faction = %r, '
+                  'char = %s }; fire("ADDON_LOADED", "FMITracker")'
+                  % (at, rows, g, ids, faction, repr(char) if char else 'ns.char()'))
+
+    def priced_from(self):
+        return self.ev('ns.Queue.Entries()[1].summary')['from']
+
+    def test_a_scan_of_another_house_never_prices_the_rows(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.full_scan(self.ev('_t - 60'), {2770: (580, 300)})                # read at the Horde auction house
+        self.run_('_ah.ready = false; _npc = nil; FMITrackerAppData.faction = "Neutral"; ns.Queue.Start()')
+        # opened at a goblin (neutral) house: the Horde scan prices nothing, the app's data for this house does
+        self.assertEqual((self.priced_from(), self.ev('ns.Queue.Entries()[1].summary.price')), ('app', 600))
+        self.run_('_npc = "Alliance"; FMITrackerAppData.faction = "Alliance"; ns.Queue.Start()')
+        self.assertEqual(self.priced_from(), 'app')
+        self.run_('FMITrackerAppData.faction = "Horde"; ns.Queue.Start()')    # neither is of this house: no price
+        self.assertIsNone(self.ev('ns.Queue.Entries()[1].summary.price'))
+        self.run_('_npc = "Horde"; ns.Queue.Start()')
+        self.assertEqual(self.priced_from(), 'scan')
+        self.run_('FMITrackerDB.scan.faction = nil; fire("ADDON_LOADED", "FMITracker"); ns.Queue.Start()')
+        self.assertEqual(self.priced_from(), 'app')                           # an old scan: its house is unknown
+
+    def test_on_retail_a_scan_from_another_realm_never_prices_the_rows(self):
+        self.run_('WOW_PROJECT_ID = 1; fire("PLAYER_LOGIN")')
+        self.assertEqual(self.ev('ns.char()'), 'Orakh-Realm')
+        self.commodity(2770, 600, 600, (0, 1, 20))
+        self.full_scan(self.ev('_t - 60'), {2770: (580, 300)}, char='Alt-OtherRealm')
+        self.run_('_ah.ready = false; ns.Queue.Start()')
+        self.assertEqual(self.priced_from(), 'app')
+        self.full_scan(self.ev('_t - 60'), {2770: (580, 300)}, char='Alt-Realm')   # an alt of the same realm
+        self.run_('ns.Queue.Start()')
+        self.assertEqual(self.priced_from(), 'scan')
 
     def test_rows_are_priced_from_the_full_scan_when_it_is_newer_than_the_app(self):
         self.commodity(2770, 600, 600, (0, 1, 20))

@@ -17,6 +17,8 @@ Save.lua
 Scan.lua
 Disenchant.lua
 Tooltip.lua
+UI/Kit.lua
+UI/KitPreview.lua
 Sell/Price.lua
 Sell/Book.lua
 Sell/Queue.lua

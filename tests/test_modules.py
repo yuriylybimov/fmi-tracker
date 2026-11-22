@@ -11,7 +11,7 @@ except ImportError:                                  # lupa is optional (pip ins
 
 ROOT = Path(__file__).resolve().parents[1]
 LIBS = ['Libs/LibStub/LibStub.lua', 'Libs/LibAHTab/LibAHTab.lua']   # embedded, loaded first
-MODULES = LIBS + ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Sell/Queue.lua', 'Sell/UI.lua', 'Post.lua', 'Slash.lua']
+MODULES = LIBS + ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Sell/Price.lua', 'Sell/Book.lua', 'Sell/Queue.lua', 'Sell/UI.lua', 'Post.lua', 'Slash.lua']
 ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1',
                    'BINDING_HEADER_FMITRACKER', 'BINDING_NAME_FMITRACKER_POST', 'BINDING_NAME_FMITRACKER_SKIP'}
 

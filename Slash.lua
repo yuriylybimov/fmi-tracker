@@ -16,6 +16,7 @@ SlashCmdList["FMITRACKER"] = function(msg)
     return
   end
   if msg == "sync" then ns.Save.now(); return end
+  if msg == "kit" then safe(ns.KitPreview.Toggle); return end       -- the UI kit's preview window (UI/KitPreview.lua)
   -- 0.11.9: /fmit why [itemId]: why the tooltip of the last item (or of the id) has no FMI price lines
   if msg == "why" or msg:match("^why %d+$") then
     local id, link = tonumber(msg:match("^why (%d+)$")), nil
@@ -83,7 +84,7 @@ SlashCmdList["FMITRACKER"] = function(msg)
     end
     return
   end
-  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit duration auto|N; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on.")
+  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit duration auto|N; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on; /fmit kit (the UI kit's preview).")
   local A = FMITrackerAppData
   if type(A) == "table" and A.items then
     local n = 0

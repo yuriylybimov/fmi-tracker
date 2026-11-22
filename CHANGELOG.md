@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `/fmit kit` previews the addon's UI elements.
+
 ## 0.14.4 (22 Nov 2026)
 
 - **Sell from Watch: the FMI tab as a post list.** The FMI tab at the auction house, in the auction house's own look: one row per Watch item in your bags (icon, name, quantity, price, % of the usual price, "!" with every warning in its tooltip, what you get) with **Post** and **Skip** on the row. The rows are there when the tab opens, with the app's prices ("~"); the big **Scan** button makes them live. A click on a price or a quantity edits it in place (Enter applies, Esc cancels). Under the list, the auction's lots of the row under the mouse; a click on a lot puts the row's price beside it. Posted and skipped rows are dimmed; after the last one, one summary line. Post duration: the shortest that sells, or a fixed one with `/fmit duration auto|2|8|24` (Retail 12|24|48). Key bindings "FMI: Post" and "FMI: Skip" (no keys by default) act on the first open row; the Post key does nothing on a row that would sell below the vendor price or your minimum, a click on "Post anyway" does.

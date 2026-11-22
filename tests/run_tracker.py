@@ -169,6 +169,27 @@ function M.LockHighlight(self) self._locked = true end
 function M.UnlockHighlight(self) self._locked = false end
 function M.GetID(self) return self._id end
 function M.SetID(self, id) self._id = id end
+-- what the UI kit's tests read (UI/Kit.lua): sizes, alignment, fonts, texture state and a slider's or bar's value
+function M.SetSize(self, w, h) self._width, self._height = w, h end
+function M.SetWidth(self, w) self._width = w end
+function M.SetHeight(self, h) self._height = h end
+function M.SetJustifyH(self, j) self._justify = j end
+function M.SetFontObject(self, f) self._font = f end
+local function font(slot) return function(self, f) self._fonts = self._fonts or {}; self._fonts[slot] = f end end
+M.SetNormalFontObject, M.SetHighlightFontObject, M.SetDisabledFontObject = font("normal"), font("highlight"), font("disabled")
+function M.SetDesaturated(self, b) self._desat = b and true or false end
+function M.SetTexCoord(self, ...) self._coord = { ... } end
+function M.SetColorTexture(self, ...) self._colortex = { ... } end
+function M.SetMovable(self, b) self._movable = b end
+function M.SetHighlightTexture(self, t) self._hlt = t end
+function M.SetMinMaxValues(self, a, b) self._min, self._max = a, b end
+function M.GetMinMaxValues(self) return self._min or 0, self._max or 0 end
+function M.GetValue(self) return self._value or 0 end
+function M.SetValue(self, v)
+  local was = self._value
+  self._value = v
+  if was ~= v and self._h.OnValueChanged then self._h.OnValueChanged(self, v) end
+end
 function CreateFrame(kind, name, parent, template) return widget(kind, parent, template) end
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end

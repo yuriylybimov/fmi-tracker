@@ -10,15 +10,17 @@ local NoteSell, itemIdOf, isVariant, appData = ns.NoteSell, ns.itemIdOf, ns.isVa
 -- (read by the game at login or /reload). items[id] = {market, min, units, tier, perDay}; sold/bought[id] = {unit, ts}.
 local TIER = { [3] = "sells fast", [2] = "sells steadily", [1] = "sells slowly", [0] = "not selling" }
 -- Money with the game's coin icons (GetCoinTextureString does not exist on every client): 2s 9c, 1g 10s; zero units left out.
+-- coins(c, true) pads silver and copper after a higher unit to two digits (1s 05c), so a column of money lines up: the
+-- UI kit's Money element (UI/Kit.lua) uses it; the tooltip lines keep the short form.
 local ICON = { g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t", s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
                c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t" }
-local function coins(c)
+local function coins(c, pad)
   c = math.floor((tonumber(c) or 0) + 0.5)
   local g, si, co = math.floor(c / 10000), math.floor(c / 100) % 100, c % 100
   local out = {}
   if g > 0 then out[#out + 1] = g .. ICON.g end
-  if si > 0 then out[#out + 1] = si .. ICON.s end
-  if co > 0 or #out == 0 then out[#out + 1] = co .. ICON.c end
+  if si > 0 then out[#out + 1] = ((pad and #out > 0) and ("%02d"):format(si) or si) .. ICON.s end
+  if co > 0 or #out == 0 then out[#out + 1] = ((pad and #out > 0) and ("%02d"):format(co) or co) .. ICON.c end
   return table.concat(out, " ")
 end
 local function agoText(ts)

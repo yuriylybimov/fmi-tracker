@@ -56,6 +56,64 @@ L.warn = {
   stale = "App data is %d h old.",
 }
 
+-- the few words the UI kit's elements show themselves (UI/Kit.lua)
+L.ui = {
+  youGet = "You get",            -- the item card, over its larger money
+  edit = "Edit",                 -- the item card's button
+  max = "Max",                   -- beside the quantity box
+}
+
+-- the kit's preview window, /fmit kit (UI/KitPreview.lua): sample texts only
+L.kit = {
+  title = "FMI Tracker: UI kit",
+  queue = "Queue",
+  lots = "Lots",
+  lists = "Lists",
+  watch = "Watch",
+  bags = "All bags",
+  bank = "Bank",
+  gear = "Gear",
+  gearBags = "Gear in bags",
+  colItem = "Item",
+  colQty = "Qty",
+  colPrice = "Price",
+  colPct = "% usual",
+  colGet = "You get",
+  colAvail = "Available",
+  colOwn = "Yours",
+  yours = "yours",
+  buttons = "Buttons",
+  status = "Status words",
+  money = "Money",
+  fields = "Fields",
+  post = "Post",
+  skip = "Skip",
+  saveN = "Save (%d)",
+  showAll = "Show all bags",
+  whyPost = "Scan first: the prices are not live yet.",
+  whyEdit = "Posted already: nothing to edit.",
+  whyShow = "Every bag is shown already.",
+  ready = "Ready",
+  checking = "Checking",
+  waiting = "Waiting",
+  posted = "Posted",
+  idle = "Idle",
+  plain = "Plain",
+  signed = "Profit",
+  muted = "App price",
+  price = "Price",
+  qty = "Quantity",
+  deposit = "Deposit",
+  duration = "Duration",
+  usual = "Usual",
+  hours = "%d h",
+  progress = "Posted %d / %d",
+  emptyTitle = "Nothing to sell",
+  emptyText = "None of your Watch items are in your bags.",
+  tipUsual = "Usual price",
+  tipHint = "Click: show it on the card.",
+}
+
 -- key bindings (Bindings.xml)
 L.bindHeader = "FMI Tracker"
 L.bindPost = "FMI: Post"

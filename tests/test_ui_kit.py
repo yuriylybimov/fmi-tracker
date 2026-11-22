@@ -1,0 +1,618 @@
+"""The UI kit (UI/Kit.lua) and its preview window (/fmit kit, UI/KitPreview.lua) on the widget fake of run_tracker.py.
+docs/ui-kit.md is the requirement: one set of elements on native templates and font objects, few colours, spacing in
+multiples of 4, one row height. These tests read what a player would see; the look itself is judged in the game."""
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    import run_tracker as R
+except ImportError:                                  # lupa is optional (pip install lupa)
+    R = None
+
+ROOT = Path(__file__).resolve().parents[1]
+ICON_RE = r'\|TInterface\\MoneyFrame\\UI-(Gold|Silver|Copper)Icon[^|]*\|t'
+GOLD, GREY, WHITE = (1.0, 0.82, 0.0), (0.5, 0.5, 0.5), (1.0, 1.0, 1.0)
+NAMES = {2589: ('Linen Cloth', 1), 2592: ('Wool Cloth', 1), 4306: ('Silk Cloth', 1), 2770: ('Copper Ore', 1),
+         2771: ('Tin Ore', 1), 2840: ('Copper Bar', 1), 2841: ('Bronze Bar', 1), 2318: ('Light Leather', 1),
+         2319: ('Medium Leather', 1), 2447: ('Peacebloom', 1), 765: ('Silverleaf', 1), 10940: ('Strange Dust', 1),
+         10938: ('Lesser Magic Essence', 2), 10978: ('Small Glimmering Shard', 3), 4865: ('Ruined Pelt', 0),
+         2041: ('Tunic of Westfall', 2)}
+
+
+def plain(s):
+    """Money text without the coin icons: 1s 05c."""
+    return re.sub(ICON_RE, lambda m: m.group(1)[0].lower(), s or '')
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.lua = R.LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(R.PRELUDE)
+        self.lua.execute('FMITrackerDB = nil')
+        self.ns = R.load_addon(self.lua)
+        g = self.lua.globals()
+        g.ns = self.ns                                   # a test-only global of this runtime
+        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('PLAYER_LOGIN')
+        names = ', '.join('[%d] = { "%s", %d }' % (k, n, q) for k, (n, q) in NAMES.items())
+        self.run_('_known = { %s }; _cached = {}; '
+                  'C_Item.GetItemInfo = function(id) local k = _known[id]; if not (k and _cached[id] ~= false) then return nil end '
+                  '  return k[1], "|Hitem:" .. id .. "|h[" .. k[1] .. "]|h", k[2], 1, 1, "c", "s", 20, "", 0, 0 end; '
+                  'C_Item.GetItemIconByID = function(id) return 1000 + id end; '
+                  'C_Item.RequestLoadItemDataByID = function(id) end; '
+                  'ITEM_QUALITY_COLORS = { [0] = { r = 0.62, g = 0.62, b = 0.62 }, [1] = { r = 1, g = 1, b = 1 }, '
+                  '  [2] = { r = 0.12, g = 1, b = 0 }, [3] = { r = 0, g = 0.44, b = 0.87 } }; '
+                  'GameTooltip = CreateFrame("GameTooltip"); GameTooltip._lines = {}; '
+                  'GameTooltip.AddLine = function(self, t, r, g, b) self._lines[#self._lines + 1] = { t, r, g, b }; _texts[#_texts + 1] = t end; '
+                  'GameTooltip.AddDoubleLine = function(self, a, b2) self._lines[#self._lines + 1] = { a, b2 }; '
+                  '  _texts[#_texts + 1] = a; _texts[#_texts + 1] = b2 end; '
+                  'GameTooltip.ClearLines = function(self) self._lines = {} end; '
+                  'P = CreateFrame("Frame")' % names)
+
+    def run_(self, code):
+        return self.lua.execute(code)
+
+    def ev(self, code):
+        return self.lua.eval(code)
+
+    def L(self, *path):
+        t = self.ns['L']
+        for k in path:
+            t = t[k]
+        return t
+
+    def colour(self, w):
+        c = w._color
+        return tuple(round(c[i], 2) for i in (1, 2, 3)) if c else None
+
+    def tip(self):
+        return [tuple(x.values()) for x in self.ev('GameTooltip._lines').values()]
+
+
+
+@unittest.skipIf(R is None, 'lupa is not installed')
+class Kit(Base):
+    # ---------------------------------------------------------------- the module
+
+    def test_kit_loads_after_the_locale_and_before_the_screens(self):
+        toc = R.toc_files()
+        self.assertLess(toc.index('Locale.lua'), toc.index('UI/Kit.lua'))
+        self.assertLess(toc.index('UI/Kit.lua'), toc.index('UI/KitPreview.lua'))
+        self.assertLess(toc.index('UI/KitPreview.lua'), toc.index('Sell/UI.lua'))
+        self.assertLess(toc.index('UI/KitPreview.lua'), toc.index('Slash.lua'))
+
+    def test_every_constructor_builds(self):
+        self.run_('local K = ns.Kit; _b = {'
+                  ' K.Window("test", "t"), K.Inset(P), K.Money(P), K.Money(P, { signed = true }), K.Money(P, { muted = true }),'
+                  ' K.Button(P, "primary", "a"), K.Button(P, "secondary", "b"), K.Button(P, "text", "c"),'
+                  ' K.SideList(P), K.Table(P, { { key = "name", title = "N", icon = true, width = 120 } }),'
+                  ' K.Switch(P, { { id = "a", label = "A" }, { id = "b", label = "B" } }), K.ItemCard(P),'
+                  ' K.Status(P, "ready", "on"), K.MoneyField(P, {}), K.QtyField(P, { max = 5 }), K.Field(P, "money", {}),'
+                  ' K.Field(P, "qty", {}), K.Progress(P), K.EmptyState(P, "idle", "t", "s", "b", function() end),'
+                  ' K.Text(P, "body", "x") }')
+        kinds = [self.ev('_b[%d].kitKind' % (i + 1)) for i in range(int(self.ev('#_b')))]
+        self.assertEqual(kinds, ['Window', 'Inset', 'Money', 'Money', 'Money', 'Button', 'Button', 'Button', 'SideList',
+                                 'Table', 'Switch', 'ItemCard', 'Status', 'MoneyField', 'QtyField', 'MoneyField',
+                                 'QtyField', 'Progress', 'EmptyState', 'Text'])
+        self.assertEqual(self.ev('#_said'), 0)
+
+    def test_the_elements_use_native_templates_and_font_objects(self):
+        self.run_('local K = ns.Kit; _i = K.Inset(P); _p = K.Button(P, "primary", "Post"); '
+                  '_s = K.Button(P, "secondary", "Skip"); _t = K.Button(P, "text", "Show"); _m = K.Money(P); '
+                  '_x = K.Text(P, "title", "T"); _w = K.Window("w", "Title"); _f = K.MoneyField(P, {}); _q = K.QtyField(P, {});'
+                  '_g = K.Progress(P)')
+        self.assertEqual(self.ev('_i._template'), 'InsetFrameTemplate')
+        self.assertEqual(self.ev('_p._template'), 'UIPanelButtonTemplate')
+        self.assertEqual(self.ev('_s._template'), 'UIMenuButtonStretchTemplate')
+        self.assertIsNone(self.ev('_t._template'))                                # a text button: no border
+        self.assertEqual(self.ev('_t._fonts.normal'), 'GameFontNormal')
+        self.assertEqual(self.ev('_t._fonts.highlight'), 'GameFontHighlight')
+        self.assertEqual(self.ev('_t._fonts.disabled'), 'GameFontDisable')
+        self.assertEqual(self.ev('_m._template'), 'NumberFontNormal')             # numbers line up
+        self.assertEqual(self.ev('_x._template'), 'GameFontNormalLarge')
+        self.assertEqual(self.ev('_w._template'), 'PortraitFrameTemplate')
+        self.assertEqual(self.ev('_w.titleText._font'), 'GameFontNormalLarge')
+        self.assertEqual(self.ev('_w.close._template'), 'UIPanelCloseButton')
+        for k in ('gold', 'silver', 'copper'):
+            self.assertEqual(self.ev('_f.boxes.%s._template' % k), 'InputBoxTemplate')
+        self.assertEqual(self.ev('_q.box._template'), 'InputBoxTemplate')
+        self.assertEqual(self.ev('_g._kind'), 'StatusBar')
+
+    def test_a_missing_template_falls_back_to_the_next_native_one(self):
+        self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) '
+                  'if t == "PortraitFrameTemplate" or t == "UIMenuButtonStretchTemplate" then error("Couldn\'t find inherited node") end '
+                  'return cf(k, n, p, t) end; '
+                  '_w = ns.Kit.Window("w2", "x"); _s = ns.Kit.Button(P, "secondary", "Skip")')
+        self.assertEqual(self.ev('_w._template'), 'ButtonFrameTemplate')
+        self.assertEqual(self.ev('_s._template'), 'UIPanelButtonTemplate')
+
+    # ---------------------------------------------------------------- colours and money
+
+    def test_colours_come_from_the_game(self):
+        self.run_('local function fo(r, g, b) local f = CreateFrame("Frame"); f.GetTextColor = function() return r, g, b end; return f end; '
+                  'GameFontNormal = fo(0.9, 0.8, 0.1); GameFontDisable = fo(0.4, 0.4, 0.4); GameFontHighlight = fo(0.95, 0.95, 0.95)')
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("gold") }').values()), (0.9, 0.8, 0.1))
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("grey") }').values()), (0.4, 0.4, 0.4))
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("white") }').values()), (0.95, 0.95, 0.95))
+        self.run_('C_Item.GetItemQualityColor = function(q) return 0.1, 0.2, 0.3, "ff" end')
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("quality", 2) }').values()), (0.1, 0.2, 0.3))
+        self.run_('C_Item.GetItemQualityColor = nil')
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("quality", 2) }').values()), (0.12, 1.0, 0.0))
+        # without the font objects (the fake): the game's own values
+        self.run_('GameFontNormal, GameFontDisable, GameFontHighlight = nil, nil, nil')
+        self.assertEqual(tuple(round(x, 2) for x in self.ev('{ ns.Kit.color("gold") }').values()), GOLD)
+
+    def test_money_omits_leading_zero_units_and_pads_the_lower_ones(self):
+        self.run_('_m = ns.Kit.Money(P)')
+        for copper, text in ((70, '70c'), (105, '1s 05c'), (20000, '2g'), (10005, '1g 05c'), (123456, '12g 34s 56c'),
+                             (0, '0c')):
+            self.run_('_m:SetValue(%d)' % copper)
+            self.assertEqual(plain(self.ev('_m._text')), text, copper)
+            self.assertEqual(self.colour(self.ev('_m')), WHITE)
+        self.run_('_m:SetValue(-70)')                                                 # plain: the sign, no colour
+        self.assertEqual((plain(self.ev('_m._text')), self.colour(self.ev('_m'))), ('-70c', WHITE))
+        self.run_('_m:SetValue(nil)')
+        self.assertEqual(self.ev('_m._text'), '')
+        self.assertEqual(self.ev('_m._justify'), 'RIGHT')
+        self.assertEqual(plain(self.ev('ns.coins(105)')), '1s 5c')               # the tooltips keep their format
+
+    def test_signed_money_is_green_or_red_and_muted_money_grey(self):
+        self.run_('_s = ns.Kit.Money(P, { signed = true }); _m = ns.Kit.Money(P, { muted = true })')
+        self.run_('_s:SetValue(12345)')
+        self.assertEqual(plain(self.ev('_s._text')), '+1g 23s 45c')
+        self.assertEqual(self.colour(self.ev('_s')), (0.1, 1.0, 0.1))
+        self.run_('_s:SetValue(-2500)')
+        self.assertEqual(plain(self.ev('_s._text')), '-25s')
+        self.assertEqual(self.colour(self.ev('_s')), (1.0, 0.1, 0.1))
+        self.run_('_s:SetValue(0)')
+        self.assertEqual(plain(self.ev('_s._text')), '0c')
+        self.assertEqual(self.colour(self.ev('_s')), WHITE)
+        self.run_('_m:SetValue(4520)')
+        self.assertEqual(plain(self.ev('_m._text')), '45s 20c')
+        self.assertEqual(self.colour(self.ev('_m')), GREY)
+
+    # ---------------------------------------------------------------- buttons
+
+    def test_a_disabled_button_says_why_in_its_tooltip(self):
+        self.run_('_b = ns.Kit.Button(P, "primary", "Post"); _n = 0; _b:SetScript("OnClick", function() _n = _n + 1 end)')
+        self.assertEqual(self.ev('_b._text'), 'Post')
+        self.run_('click(_b)')
+        self.assertEqual(self.ev('_n'), 1)
+        self.run_('_b:SetDisabled("Scan first.")')
+        self.assertFalse(self.ev('_b._enabled'))
+        self.run_('_b._h.OnEnter(_b)')
+        lines = self.tip()
+        self.assertEqual(lines[0][0], 'Post')
+        self.assertEqual(tuple(round(x, 2) for x in lines[0][1:4]), WHITE)          # first line white
+        self.assertEqual(lines[1][0], 'Scan first.')
+        self.assertEqual(tuple(round(x, 2) for x in lines[1][1:4]), GREY)           # then grey
+        self.assertTrue(self.ev('GameTooltip._shown'))
+        self.run_('_b._h.OnLeave(_b)')
+        self.assertFalse(self.ev('GameTooltip._shown'))
+        self.run_('_b:SetDisabled(nil); GameTooltip._lines = {}; _b._h.OnEnter(_b)')
+        self.assertTrue(self.ev('_b._enabled'))
+        self.assertEqual(self.tip(), [])                                              # enabled: no reason to give
+
+    # ---------------------------------------------------------------- side list
+
+    def test_side_list_sections_rows_and_selection(self):
+        self.run_('_l = ns.Kit.SideList(P); _sel = {}; _l.onSelect = function(id) _sel[#_sel + 1] = id end; '
+                  '_l:SetItems({ { section = "Lists" }, { id = "watch", name = "Watch", count = 12 }, '
+                  '{ id = "bags", name = "Bags", count = 34 }, { section = "Gear" }, { id = "gear", name = "Gear in bags" } })')
+        rows = self.ev('_l.rows')
+        head = rows[1]
+        self.assertEqual(head.label._text, 'LISTS')
+        self.assertEqual(head.label._font, 'GameFontNormalSmall')
+        self.assertEqual(rows[2].label._font, 'GameFontHighlight')
+        self.assertEqual(self.colour(head.label), GOLD)
+        self.assertEqual((rows[2].label._text, rows[2].count._text), ('Watch', '12'))
+        self.assertEqual(self.colour(rows[2].count), GREY)
+        self.assertEqual(rows[2].count._justify, 'RIGHT')
+        self.assertEqual(rows[2].count._template, 'NumberFontNormalSmall')             # numbers line up
+        self.assertEqual(rows[5].count._text, '')
+        self.assertEqual(rows[2]._height, 20)
+        self.run_('_l:Select("bags")')
+        self.assertTrue(rows[3].bar._shown and rows[3].sel._shown)
+        self.assertEqual(rows[3].bar._width, 3)
+        self.assertFalse(rows[2].bar._shown or rows[2].sel._shown)
+        self.assertEqual(list(self.ev('_sel').values()), [])                          # Select itself does not call back
+        self.run_('click(_l.rows[5])')
+        self.assertEqual(list(self.ev('_sel').values()), ['gear'])
+        self.assertTrue(rows[5].bar._shown)
+        self.assertFalse(rows[3].bar._shown)
+        self.assertFalse(head.bar._shown)
+
+    # ---------------------------------------------------------------- table
+
+    def table(self, n=16, visible=10):
+        self.run_('_cols = { { key = "name", title = "Item", icon = true, width = 160 }, '
+                  '{ key = "qty", title = "Qty", align = "RIGHT", width = 40 }, '
+                  '{ key = "price", title = "Price", align = "RIGHT", width = 100, money = true }, '
+                  '{ key = "net", title = "Net", align = "RIGHT", width = 100, money = true, signed = true } }; '
+                  '_t = ns.Kit.Table(P, _cols, %d); _clicked = {}; '
+                  '_t.onRowClick = function(row, i) _clicked[#_clicked + 1] = row.name; _t:Select(row) end; _rows = {}; '
+                  'for i = 1, %d do _rows[i] = { name = "item" .. string.char(96 + i), qty = (i * 7) %% 11, '
+                  'price = i * 105, net = (i %% 2 == 0) and -i * 10 or i * 10, icon = 1000 + i, quality = 2 } end; '
+                  '_rows[1].state = "done"; _rows[2].state = "current"; _t:SetRows(_rows)' % (visible, n))
+
+    def shown_names(self):
+        return [r.cells.name._text if r._shown else None for r in self.ev('_t.rows').values()]
+
+    def test_table_header_is_small_upper_case_dimmed_gold_with_one_gold_line(self):
+        self.table()
+        h = self.ev('_t.heads')
+        self.assertEqual([h[i].label._text for i in (1, 2, 3, 4)], ['ITEM', 'QTY', 'PRICE', 'NET'])
+        self.assertEqual(h[1].label._template, 'GameFontNormalSmall')
+        dim = self.colour(h[1].label)
+        self.assertTrue(all(dim[i] < GOLD[i] or GOLD[i] == 0 for i in range(3)) and dim[0] > 0.5, dim)
+        self.assertEqual(h[2].label._justify, 'RIGHT')
+        self.assertEqual(h[1].label._justify, 'LEFT')
+        line = self.ev('_t.line')
+        self.assertEqual(line._height, 1)
+        self.assertEqual(tuple(round(x, 2) for x in list(line._colortex.values())[:3]), GOLD)
+
+    def test_table_rows_icons_alternate_shading_and_numbers_right(self):
+        self.table()
+        r1, r2 = self.ev('_t.rows[1]'), self.ev('_t.rows[2]')
+        self.assertEqual(r1._height, 20)
+        self.assertEqual((r1.icon._width, r1.icon._height), (16, 16))
+        self.assertEqual(r1.icon._tex, 1001)
+        self.assertFalse(r1.alt._shown)
+        self.assertTrue(r2.alt._shown)
+        self.assertEqual(r1.cells.qty._justify, 'RIGHT')
+        self.assertEqual(r1.cells.qty._template, 'NumberFontNormal')
+        self.assertEqual(r1.cells.name._template, 'GameFontHighlight')
+        self.assertEqual(plain(r2.cells.price._text), '2s 10c')
+        self.assertEqual(plain(r2.cells.net._text), '-20c')
+        self.assertEqual(self.colour(r2.cells.name), (0.12, 1.0, 0.0))             # quality colour
+
+    def test_table_row_states_done_current_selected(self):
+        self.table()
+        r1, r2, r3 = self.ev('_t.rows[1]'), self.ev('_t.rows[2]'), self.ev('_t.rows[3]')
+        # done: grey text, a grey check in the first column, the icon greyed
+        self.assertTrue(r1.check._shown)
+        self.assertTrue(r1.check._desat)
+        self.assertFalse(r1.cur._shown)
+        self.assertEqual(self.colour(r1.cells.name), GREY)
+        self.assertEqual(self.colour(r1.cells.qty), GREY)
+        self.assertEqual(self.colour(r1.cells.price), GREY)
+        self.assertTrue(r1.icon._desat)
+        # current: the arrow in the first column, normal colours
+        self.assertTrue(r2.cur._shown)
+        self.assertFalse(r2.check._shown)
+        self.assertEqual(self.colour(r2.cells.name), (0.12, 1.0, 0.0))
+        self.assertFalse(r2.icon._desat)
+        # selected: lighter background, by a click
+        self.assertFalse(r3.sel._shown)
+        self.run_('click(_t.rows[3])')
+        self.assertEqual(list(self.ev('_clicked').values()), ['itemc'])
+        self.assertTrue(r3.sel._shown)
+        self.assertFalse(r2.sel._shown)
+        self.assertTrue(self.ev('_t.rows[3]._hlt') is not None)                       # hover: a light highlight
+
+    def test_table_sorts_by_header_click_with_an_arrow(self):
+        self.table()
+        self.assertEqual(self.shown_names()[:3], ['itema', 'itemb', 'itemc'])           # unsorted: the given order
+        self.assertFalse(self.ev('_t.heads[3].arrow._shown'))
+        self.run_('click(_t.heads[2])')                                                # Qty, ascending
+        qty = [int(self.ev('_t.rows[%d].cells.qty._text' % i)) for i in range(1, 11)]
+        self.assertEqual(qty, sorted(qty))
+        self.assertTrue(self.ev('_t.heads[2].arrow._shown'))
+        self.assertFalse(self.ev('_t.heads[1].arrow._shown'))
+        up = list(self.ev('_t.heads[2].arrow._coord').values())
+        self.run_('click(_t.heads[2])')                                                # again: descending
+        qty = [int(self.ev('_t.rows[%d].cells.qty._text' % i)) for i in range(1, 11)]
+        self.assertEqual(qty, sorted(qty, reverse=True))
+        down = list(self.ev('_t.heads[2].arrow._coord').values())
+        self.assertNotEqual(up, down)                                                  # the arrow turned
+        self.run_('click(_t.heads[3])')                                                # money: by value
+        self.assertEqual(self.shown_names()[:2], ['itema', 'itemb'])
+        self.run_('click(_t.heads[3])')
+        self.assertEqual(self.shown_names()[:2], ['itemp', 'itemo'])
+        self.run_('click(_t.heads[1])')                                                # text
+        self.assertEqual(self.shown_names()[:2], ['itema', 'itemb'])
+        self.run_('_rows[3].state = "done"; _t:SetRows(_rows)')                       # new rows keep the sort
+        self.assertEqual(self.shown_names()[:2], ['itema', 'itemb'])
+        self.assertTrue(self.ev('_t.heads[1].arrow._shown'))
+
+    def test_table_scrolls_with_the_wheel_and_a_scroll_bar_once_rows_overflow(self):
+        self.table(n=16, visible=10)
+        bar = self.ev('_t.bar')
+        self.assertTrue(bar._shown)
+        self.assertEqual(tuple(self.ev('{ _t.bar:GetMinMaxValues() }').values()), (0, 6))
+        self.run_('_t._h.OnMouseWheel(_t, -1)')                                        # down one row
+        self.assertEqual(self.shown_names()[0], 'itemb')
+        self.assertEqual(self.ev('_t.bar:GetValue()'), 1)
+        self.run_('for i = 1, 20 do _t._h.OnMouseWheel(_t, -1) end')
+        self.assertEqual(self.shown_names()[0], 'itemg')                               # never past the end
+        self.assertEqual(self.shown_names()[-1], 'itemp')
+        self.run_('_t.bar:SetValue(2)')                                                # dragging the bar
+        self.assertEqual(self.shown_names()[0], 'itemc')
+        self.assertFalse(self.ev('_t.rows[1].alt._shown'))                             # 3rd data row: not shaded
+        self.assertTrue(self.ev('_t.rows[2].alt._shown'))
+        self.run_('_t:SetRows({ _rows[1], _rows[2], _rows[3] })')
+        self.assertFalse(self.ev('_t.bar._shown'))
+        self.assertEqual(self.shown_names(), ['itema', 'itemb', 'itemc'] + [None] * 7)
+
+    # ---------------------------------------------------------------- switch, card, status, progress, empty
+
+    def test_switch_selected_word_is_gold_and_underlined(self):
+        self.run_('_w = ns.Kit.Switch(P, { { id = "queue", label = "Queue" }, { id = "lots", label = "Lots" } }); '
+                  '_got = {}; _w.onSelect = function(id) _got[#_got + 1] = id end')
+        q, l = self.ev('_w.words[1]'), self.ev('_w.words[2]')
+        self.assertTrue(q.line._shown)                                                 # the first is selected
+        self.assertFalse(l.line._shown)
+        self.assertEqual(self.colour(q.label), GOLD)
+        self.assertEqual(self.colour(l.label), GREY)
+        self.assertIsNone(q._template)                                                 # words, not buttons or tabs
+        self.run_('click(_w.words[2])')
+        self.assertEqual(list(self.ev('_got').values()), ['lots'])
+        self.assertTrue(l.line._shown)
+        self.assertFalse(q.line._shown)
+        self.assertEqual(self.colour(l.label), GOLD)
+        self.assertEqual(self.ev('_w.selected'), 'lots')
+        self.run_('_w:Select("queue")')
+        self.assertEqual(self.colour(q.label), GOLD)
+        self.assertEqual(list(self.ev('_got').values()), ['lots'])
+
+    def test_item_card(self):
+        self.run_('_c = ns.Kit.ItemCard(P); _c:SetItem(10938); _c:SetStatus("ready", "on"); '
+                  '_c:SetFields({ { label = "Price", value = 105, money = true }, { label = "Stack", value = "20" }, '
+                  '{ label = "Deposit", value = 70, money = true } }); _c:SetYouGet(12345)')
+        c = self.ev('_c')
+        self.assertEqual(c._template, 'InsetFrameTemplate')
+        self.assertEqual((c.icon._width, c.icon._height), (32, 32))
+        self.assertEqual(c.icon._tex, 11938)
+        self.assertEqual(c.name._text, 'Lesser Magic Essence')
+        self.assertEqual(self.colour(c.name), (0.12, 1.0, 0.0))
+        self.assertEqual(c.status._text, 'READY')
+        self.assertEqual([c.cells[i].label._text for i in (1, 2, 3)], ['Price:', 'Stack:', 'Deposit:'])
+        self.assertEqual(plain(c.cells[1].money._text), '1s 05c')
+        self.assertEqual(c.cells[2].value._text, '20')
+        self.run_('_c:SetFields({ { label = "Stack", value = 20 } })')
+        self.assertEqual(self.ev('_c.cells[1].value._font'), 'NumberFontNormal')
+        self.assertFalse(self.ev('_c.cells[2]._shown'))
+        self.assertFalse(c.cells[4]._shown)
+        self.assertEqual(self.colour(c.cells[1].label), GREY)
+        self.assertEqual(c.youGetLabel._text, self.L('ui', 'youGet'))
+        self.assertEqual(c.youGet._template, 'GameFontHighlightLarge')               # the only larger text
+        self.assertEqual(plain(c.youGet._text), '1g 23s 45c')
+        self.assertEqual(c.edit.kitKind, 'Button')
+        self.assertEqual(c.edit._template, 'UIMenuButtonStretchTemplate')
+        self.run_('_cached[2770] = false; _c:SetItem(2770)')                           # not loaded yet: its id
+        self.assertEqual(self.ev('_c.name._text'), '2770')
+
+    def test_status_words_are_one_upper_case_word_coloured_by_tone(self):
+        self.run_('_s = ns.Kit.Status(P, "waiting", "warn")')
+        s = self.ev('_s')
+        self.assertEqual(s._text, 'WAITING')
+        self.assertEqual(s._template, 'GameFontHighlightSmall')
+        self.assertEqual(self.colour(s), (1.0, 0.5, 0.25))                             # orange
+        self.run_('_s:Set("posted", "off")')
+        self.assertEqual((s._text, self.colour(s)), ('POSTED', GREY))
+        self.run_('_s:Set("ready", "on")')
+        self.assertEqual((s._text, self.colour(s)), ('READY', WHITE))
+        self.run_('_s:Set("idle")')
+        self.assertEqual((s._text, self.colour(s)), ('IDLE', GREY))
+
+    def test_progress_bar(self):
+        self.run_('_g = ns.Kit.Progress(P); _g:Set(1, 7, "Posted 1 / 7")')
+        g = self.ev('_g')
+        self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 7))
+        self.assertEqual(self.ev('_g:GetValue()'), 1)
+        self.assertEqual(g.text._text, 'Posted 1 / 7')
+        self.assertEqual(g.text._justify, 'CENTER')
+        self.run_('_g:Set(0, 0)')
+        self.assertEqual(tuple(self.ev('{ _g:GetMinMaxValues() }').values()), (0, 1))
+        self.assertEqual(g.text._text, '0 / 0')
+
+    def test_empty_state(self):
+        self.run_('_n = 0; _e = ns.Kit.EmptyState(P, "idle", "Nothing to sell", "None in bags.", "Show all bags", '
+                  'function() _n = _n + 1 end)')
+        e = self.ev('_e')
+        self.assertEqual(e._template, 'InsetFrameTemplate')
+        self.assertEqual((e.status._text, self.colour(e.status)), ('IDLE', GREY))
+        self.assertEqual(e.title._template, 'GameFontHighlight')                     # body size
+        self.assertEqual(e.text._text, 'None in bags.')
+        self.assertEqual(self.colour(e.text), GREY)
+        self.assertEqual(e.button._text, 'Show all bags')
+        self.run_('click(_e.button)')
+        self.assertEqual(self.ev('_n'), 1)
+
+    # ---------------------------------------------------------------- fields
+
+    def test_money_field_enter_applies_esc_restores(self):
+        self.run_('_ap, _cn = {}, 0; _f = ns.Kit.MoneyField(P, { onApply = function(v) _ap[#_ap + 1] = v end, '
+                  'onCancel = function() _cn = _cn + 1 end }); _f:SetValue(12345)')
+        B = lambda k: self.ev('_f.boxes.%s._text' % k)
+        self.assertEqual((B('gold'), B('silver'), B('copper')), ('1', '23', '45'))
+        self.assertTrue(self.ev('_f.boxes.copper._shown'))                            # Forever: copper
+        self.run_('type_in(_f.boxes.gold, "5"); type_in(_f.boxes.silver, "1"); _f.boxes.silver._h.OnEscapePressed(_f.boxes.silver)')
+        self.assertEqual((B('gold'), B('silver'), B('copper')), ('1', '23', '45'))     # everything restored
+        self.assertEqual((self.ev('_cn'), len(self.ev('_ap'))), (1, 0))
+        self.assertFalse(self.ev('_f.boxes.silver._focus'))
+        self.run_('type_in(_f.boxes.gold, "5"); _f.boxes.gold._h.OnEnterPressed(_f.boxes.gold)')
+        self.assertEqual(list(self.ev('_ap').values()), [52345])
+        self.assertEqual(self.ev('_f:GetValue()'), 52345)
+        self.run_('type_in(_f.boxes.copper, "9"); _f.boxes.copper._h.OnEscapePressed(_f.boxes.copper)')
+        self.assertEqual(B('copper'), '45')                                            # back to what Enter applied
+        self.run_('_f:SetValue(nil)')
+        self.assertEqual((B('gold'), B('silver'), B('copper')), ('', '', ''))
+        self.assertIsNone(self.ev('_f:GetValue()'))
+
+    def test_money_field_hides_copper_on_retail(self):
+        self.run_('WOW_PROJECT_ID = 1; _ap = {}; _f = ns.Kit.MoneyField(P, { onApply = function(v) _ap[#_ap + 1] = v end }); '
+                  '_f:SetValue(12345)')
+        self.assertFalse(self.ev('_f.boxes.copper._shown'))
+        self.assertFalse(self.ev('_f.icons.copper._shown'))
+        self.assertEqual(self.ev('_f.boxes.silver._text'), '23')
+        self.run_('_f.boxes.gold._h.OnEnterPressed(_f.boxes.gold)')
+        self.assertEqual(list(self.ev('_ap').values()), [12300])                       # whole silver only
+
+    def test_quantity_field_with_max(self):
+        self.run_('_ap, _cn = {}, 0; _q = ns.Kit.QtyField(P, { max = 40, onApply = function(v) _ap[#_ap + 1] = v end, '
+                  'onCancel = function() _cn = _cn + 1 end }); _q:SetValue(20)')
+        self.assertEqual(self.ev('_q.box._text'), '20')
+        self.assertEqual(self.ev('_q.max._text'), self.L('ui', 'max'))
+        self.assertEqual(self.ev('_q.max.kitKind'), 'Button')
+        self.run_('type_in(_q.box, "33"); _q.box._h.OnEscapePressed(_q.box)')
+        self.assertEqual((self.ev('_q.box._text'), self.ev('_cn')), ('20', 1))
+        self.run_('type_in(_q.box, "30"); _q.box._h.OnEnterPressed(_q.box)')
+        self.assertEqual(list(self.ev('_ap').values()), [30])
+        self.run_('click(_q.max)')
+        self.assertEqual(self.ev('_q.box._text'), '40')
+        self.assertEqual(list(self.ev('_ap').values()), [30, 40])
+        self.run_('_q:SetMax(nil)')
+        self.assertFalse(self.ev('_q.max._enabled'))
+
+    # ---------------------------------------------------------------- window
+
+    def test_window_moves_remembers_its_position_and_has_a_close_button(self):
+        self.run_('_w = ns.Kit.Window("kitTest", "Title", 400, 300)')
+        w = self.ev('_w')
+        self.assertFalse(w._shown)                                                    # opened by its owner
+        self.assertEqual(w.titleText._text, 'Title')
+        self.assertTrue(self.ev('_w._movable'))
+        self.run_('_w:Open()')
+        self.assertTrue(self.ev('_w._shown'))
+        self.run_('_w.GetPoint = function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 120, 640 end; '
+                  '_w._h.OnDragStart(_w); _w._h.OnDragStop(_w)')
+        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitTest').values()), ['TOPLEFT', 'BOTTOMLEFT', 120, 640])
+        self.run_('_w2 = ns.Kit.Window("kitTest", "Again")')                         # the next session
+        pts = [list(p.values()) for p in self.ev('_w2._points').values()]
+        self.assertEqual(pts[-1][0], 'TOPLEFT')
+        self.assertEqual(pts[-1][2:], ['BOTTOMLEFT', 120, 640])
+        self.run_('click(_w.close)')
+        self.assertFalse(self.ev('_w._shown'))
+        self.assertIsNone(self.ev('UISpecialFrames'))                                  # Esc would need a global name
+
+    # ---------------------------------------------------------------- spacing
+
+    def test_spacing_is_in_multiples_of_four(self):
+        allowed = {1, 3}                                                               # the gold line, the gold bar
+        for name in ('UI/Kit.lua', 'UI/KitPreview.lua'):
+            src = (ROOT / name).read_text(encoding='utf-8')
+            for call in re.finditer(r'(?:SetPoint|SetSize|SetWidth|SetHeight)\(([^()]*)\)', src):
+                for n in re.findall(r'(?<![\w.\[])-?\d+(?:\.\d+)?(?![\w.])', call.group(1)):
+                    v = abs(float(n))
+                    self.assertTrue(v % 4 == 0 or v in allowed, '%s: %s' % (name, call.group(0)))
+
+
+@unittest.skipIf(R is None, 'lupa is not installed')
+class Preview(Base):
+    """/fmit kit: every element in every state, on sample data from real item ids."""
+
+    def open(self):
+        self.run_('SlashCmdList.FMITRACKER("kit")')
+        return self.ev('FMITracker.kitPreview()')
+
+    def test_slash_kit_opens_and_closes_the_preview(self):
+        self.assertIsNone(self.ev('FMITracker.kitPreview()'))                          # built on first use
+        w = self.open()
+        self.assertTrue(w._shown)
+        self.assertEqual(w.kitKind, 'Window')
+        self.assertEqual(w.titleText._text, self.L('kit', 'title'))
+        self.run_('SlashCmdList.FMITRACKER("kit")')
+        self.assertFalse(self.ev('FMITracker.kitPreview()._shown'))
+        self.run_('SlashCmdList.FMITRACKER("kit")')
+        self.assertTrue(self.ev('FMITracker.kitPreview()._shown'))
+        self.assertEqual(self.ev('#_said'), 0)
+
+    def test_the_preview_shows_every_element_kind_and_state(self):
+        w = self.open()
+        parts = self.ev('FMITracker.kitPreview().parts')
+        kinds = {self.ev('function(t) return t.kitKind end')(p) for p in parts.values()}
+        for k in ('Window', 'Inset', 'Money', 'Button', 'SideList', 'Table', 'Switch', 'ItemCard', 'Status',
+                  'MoneyField', 'QtyField', 'Progress', 'EmptyState', 'Text'):
+            self.assertIn(k, kinds, k)
+        buttons = [p for p in parts.values() if p.kitKind == 'Button']
+        for kind in ('primary', 'secondary', 'text'):
+            states = {bool(b._enabled) for b in buttons if b.buttonKind == kind}
+            self.assertEqual(states, {True, False}, kind)                              # normal and disabled
+        words = {p._text for p in parts.values() if p.kitKind == 'Status'}
+        for st in ('ready', 'checking', 'waiting', 'posted', 'idle'):
+            self.assertIn(self.L('kit', st).upper(), words, st)
+        money = [p for p in parts.values() if p.kitKind == 'Money']
+        self.assertTrue({'plain', 'signed', 'muted'} <= {m.moneyKind for m in money})
+        signs = {plain(m._text)[:1] for m in money if m.moneyKind == 'signed'}
+        self.assertTrue({'+', '-'} <= signs)
+        t = w.queue
+        rows = t.rows
+        self.assertTrue(t.bar._shown)                                                  # enough rows to scroll
+        self.assertTrue(any(r.check._shown for r in rows.values()))                    # done rows
+        self.assertTrue(any(r.cur._shown for r in rows.values()))                      # the current row
+        self.assertTrue(rows[1].icon._tex)                                             # icons
+        self.assertTrue(any(r.sel._shown for r in rows.values()))                      # a selection
+        self.assertTrue(any(r.bar._shown for r in w.side.rows.values()))               # the side list's selection
+        self.assertTrue(w.moneyField.boxes.gold._shown)                                 # fields in edit mode
+        for p in parts.values():                                                       # content only inside insets
+            if p.kitKind not in ('Window', 'Inset', 'ItemCard', 'EmptyState'):
+                self.assertFalse(self.ev('function(p, w) return p._parent == w end')(p, w), p.kitKind)
+
+    def test_the_preview_uses_real_items_and_refreshes_when_the_game_loads_them(self):
+        self.run_('_cached[4306] = false; _cached[2041] = false')
+        w = self.open()
+        names = [r.cells.name._text for r in w.queue.rows.values() if r._shown]
+        self.assertIn('Linen Cloth', names)
+        self.assertIn('4306', names)                                                   # not loaded yet: the id
+        self.run_('_cached[4306] = nil; _cached[2041] = nil; fire("GET_ITEM_INFO_RECEIVED", 4306, true)')
+        names = [r.cells.name._text for r in self.ev('FMITracker.kitPreview().queue.rows').values() if r._shown]
+        self.assertIn('Silk Cloth', names)
+        self.assertNotIn('4306', names)
+        self.assertEqual(self.ev('FMITracker.kitPreview().queue.rows[1].icon._tex'), 1000 + 2589)
+
+    def test_clicking_a_row_puts_its_item_on_the_card_and_hover_shows_a_tooltip(self):
+        w = self.open()
+        self.run_('click(FMITracker.kitPreview().queue.rows[4])')
+        row4 = self.ev('FMITracker.kitPreview().queue.rows[4]')
+        self.assertTrue(row4.sel._shown)
+        self.assertEqual(self.ev('FMITracker.kitPreview().card.name._text'), row4.cells.name._text)
+        self.run_('local r = FMITracker.kitPreview().queue.rows[4]; r._h.OnEnter(r)')
+        lines = self.tip()
+        self.assertEqual(lines[0][0], row4.cells.name._text)
+        self.assertTrue(any(re.search(ICON_RE, str(x[-1] or '')) for x in lines[1:]))    # money with coins
+        self.run_('local w = FMITracker.kitPreview(); click(w.switch.words[2])')
+        self.assertTrue(self.ev('FMITracker.kitPreview().lots._shown'))
+        self.assertFalse(self.ev('FMITracker.kitPreview().queue._shown'))
+
+    def test_the_preview_changes_nothing_outside_and_adds_no_globals(self):
+        before = set(self.lua.globals().keys())
+        n = self.ev('#FMITrackerDB.log')
+        self.open()
+        self.run_('local w = FMITracker.kitPreview(); click(w.queue.rows[3]); click(w.queue.heads[2]); '
+                  'click(w.side.rows[3]); click(w.switch.words[2]); w:Hide()')
+        self.assertEqual(set(self.lua.globals().keys()) - before, set())
+        self.assertEqual(self.ev('#FMITrackerDB.log'), n)
+        self.assertEqual(self.ev('#_ah.sent + #_ah.posts'), 0)
+        self.assertEqual(self.ev('ns.unsaved()'), 0)
+
+    def test_every_visible_string_of_the_preview_comes_from_the_locale_table(self):
+        self.run_('local function mark(t) for k, v in pairs(t) do '
+                  'if type(v) == "table" then mark(v) else t[k] = "\\1" .. v .. "\\2" end end end; mark(ns.L)')
+        self.run_('_texts = {}')
+        self.open()
+        self.run_('local w = FMITracker.kitPreview(); local r = w.queue.rows[4]; r._h.OnEnter(r); '
+                  'for _, p in ipairs(w.parts) do if p.kitKind == "Button" and not p._enabled then p._h.OnEnter(p) end end; '
+                  'click(w.switch.words[2]); click(w.queue.heads[1])')
+        texts = list(self.ev('_texts').values())
+        self.assertGreater(len(texts), 40)
+        names = sorted((n for n, _ in NAMES.values()), key=len, reverse=True)
+        left = []
+        for t in texts:
+            s, n = t, 1
+            while n:
+                s, n = re.subn('\x01[^\x01\x02]*\x02', '', s)
+            s = re.sub(r'\|T.*?\|t', '', s)
+            s = re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', s)
+            for nm in names:
+                s = s.replace(nm, '')
+            if re.search('[A-Za-z]', s):
+                left.append(t)
+        self.assertEqual(left, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

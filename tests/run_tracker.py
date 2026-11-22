@@ -143,7 +143,8 @@ function M.RegisterEvent(self, e) _events[e] = true end
 function M.SetTextColor(self, r, g, b) self._color = { r, g, b } end
 function M.SetVertexColor(self, r, g, b) self._vertex = { r, g, b } end
 function M.GetNormalTexture(self) self._normal = self._normal or widget("Texture", self); return self._normal end
-function M.GetFontString(self) self._fs = self._fs or widget("FontString", self); return self._fs end
+-- a button's font string holds the button's text (as in the game), so its width can be measured
+function M.GetFontString(self) self._fs = self._fs or widget("FontString", self); self._fs._text = self._text; return self._fs end
 function M.IsObjectType(self, t) return t == "Frame" or t == self._kind end
 function M.GetObjectType(self) return self._kind end
 function M.GetParent(self) return self._parent end

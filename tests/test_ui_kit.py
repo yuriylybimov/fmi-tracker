@@ -552,7 +552,7 @@ class Kit(Base):
                   '{ key = "pct", title = "% usual", align = "RIGHT", width = 32 }, '
                   '{ key = "get", title = "You get", align = "RIGHT", money = true } }, 4); '
                   '_rows = {}; for i = 1, 12 do _rows[i] = { name = "item" .. i, qty = i, price = i * 1234567, pct = i, '
-                  'get = i * 99 } end; _t:SetRows(_rows); _t:SetSize(600, 24 + 4 * 20)')
+                  'get = i * 99 } end; _t:SetRows(_rows); _t:SetSize(600, 24 + 4 * 20); ns.Kit.flush()')
         cols = self.ev('_t.columns')
         return [cols[i] for i in range(1, 6)]
 
@@ -586,7 +586,7 @@ class Kit(Base):
         w0 = cols[0].w
         others = [(c.x - cols[0].w, c.w) for c in cols[1:]]
         self.assertEqual(sum(1 for r in self.ev('_t.rows').values() if r._shown), 4)
-        self.run_('_t:SetSize(800, 24 + 8 * 20)')
+        self.run_('_t:SetSize(800, 24 + 8 * 20); ns.Kit.flush()')
         cols = self.ev('_t.columns')
         cols = [cols[i] for i in range(1, 6)]
         self.assertEqual(cols[0].w, w0 + 200)                                            # the item name takes it
@@ -596,6 +596,51 @@ class Kit(Base):
         r = self.ev('_t.rows[8]')
         pts = list(list(r.cells.qty._points.values())[-1].values())
         self.assertEqual(pts[1], cols[1].x)                                              # new rows aligned too
+
+    def test_resize_redraws_are_throttled_and_flushed_when_sizing_stops(self):
+        self.flex_table()
+        self.run_('_t.draws, _t.fits = 0, 0')
+        self.run_('for i = 1, 30 do _t:SetSize(600, 104 + i * 4); if _t._h.OnUpdate then _t._h.OnUpdate(_t, 0.016) end end')
+        self.assertLessEqual(self.ev('_t.draws'), 10)                                   # ~every 0.05 s, not 30 times
+        self.assertGreater(self.ev('_t.draws'), 0)
+        self.assertEqual(self.ev('_t.fits'), 0)                                          # only the height changed
+        self.run_('_t.draws = 0; for i = 1, 30 do _t:SetSize(600 + i * 4, 224) end')    # no frame passed yet
+        self.assertEqual(self.ev('_t.draws'), 0)
+        self.run_('_w = ns.Kit.Window("kitT", "T", 400, 300); _w.grip._h.OnMouseUp(_w.grip, "LeftButton")')
+        self.assertEqual((self.ev('_t.draws'), self.ev('_t.fits')), (1, 1))             # once, when sizing stops
+        self.assertEqual(sum(1 for r in self.ev('_t.rows').values() if r._shown), 10)   # (224 - 24) / 20
+        cols = self.ev('_t.columns')
+        self.assertEqual(cols[2].x, cols[1].w + 12)
+        self.assertEqual(cols[1].x + cols[1].w, cols[2].x - 12)
+        self.assertIsNone(self.ev('_t._h.OnUpdate'))                                     # the OnUpdate is gone
+        self.run_('_w.grip._h.OnMouseUp(_w.grip, "LeftButton")')
+        self.assertEqual(self.ev('_t.draws'), 1)                                         # nothing pending: no draw
+
+    def test_action_bar_buttons_keep_their_width(self):
+        self.run_('_a = ns.Kit.ActionBar(P, { { kind = "secondary", label = "Skip", width = 92 }, '
+                  '{ kind = "primary", label = "Post" } })')
+        w1, w2 = self.ev('_a.buttons[1]._width'), self.ev('_a.buttons[2]._width')
+        self.assertEqual(w1, 92)
+        self.run_('_a.buttons[1]:SetLabel("Skip all of them, every one"); _a.buttons[2]:SetLabel("Post anyway, now")')
+        self.assertEqual((self.ev('_a.buttons[1]._width'), self.ev('_a.buttons[2]._width')), (w1, w2))
+        self.run_('_b = ns.Kit.Button(P, "primary", "x"); _b:SetLabel("a much longer label here")')
+        self.assertGreater(self.ev('_b._width'), 80)                                     # other buttons still fit
+
+    def test_a_restored_size_never_exceeds_the_screen(self):
+        self.run_('UIParent.GetWidth = function() return 900 end; UIParent.GetHeight = function() return 500 end; '
+                  'FMITrackerDB.opt.pos = { big = { "CENTER", "CENTER", 0, 0, 1500, 1100 } }; '
+                  '_w = ns.Kit.Window("big", "T", 400, 300, { maxWidth = 2000, maxHeight = 2000 })')
+        self.assertEqual((self.ev('_w._width'), self.ev('_w._height')), (900, 500))
+
+    def test_the_old_resize_limits_are_used_without_set_resize_bounds(self):
+        self.run_('local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
+                  'if t == "PortraitFrameTemplate" then f.SetResizeBounds = false; '
+                  'f.SetMinResize = function(self, w, h) self._minr = { w, h } end; '
+                  'f.SetMaxResize = function(self, w, h) self._maxr = { w, h } end end; return f end; '
+                  '_w = ns.Kit.Window("old", "T", 400, 300, { maxWidth = 800, maxHeight = 600 })')
+        self.assertEqual(list(self.ev('_w._minr').values()), [400, 300])
+        self.assertEqual(list(self.ev('_w._maxr').values()), [800, 600])
+        self.assertEqual(self.ev('#_said'), 0)
 
     def test_done_rows_go_last_under_a_group_label(self):
         self.run_('_t = ns.Kit.Table(P, { { key = "name", title = "Item", width = 120 }, '
@@ -805,7 +850,7 @@ class Preview(Base):
 
     def test_the_preview_resizes_reflows_and_remembers_its_size(self):
         w = self.open()
-        self.run_('relayout(FMITracker.kitPreview())')
+        self.run_('relayout(FMITracker.kitPreview()); ns.Kit.flush()')
         q = self.ev('FMITracker.kitPreview().queue')
         n0 = sum(1 for r in q.rows.values() if r._shown)
         flex0 = q.columns[1].w

@@ -38,6 +38,8 @@
 --                                         alternate rows lighter, done = grey + check, current = arrow, wheel + bar.
 --                                         Columns 12 px apart, each fits its header and widest value; the flex one
 --                                         takes the rest of the width; resized, it shows as many rows as fit
+--                                         (redrawn at most every 0.05 s while sizing, columns only when the width
+--                                         changed; K.flush() draws what waits, the window's grip calls it on release)
 --   K.Switch(parent, { { id =, label = } ... })  underlined words; :Select(id); a click calls .onSelect(id); .selected
 --   K.ItemCard(parent[, width])           inset: 32 px icon, quality-coloured name, status word right, a 3-column
 --                                         label: value grid, larger "You get", .edit (a secondary button).
@@ -51,7 +53,8 @@
 --                                         every box to the last applied value (opts.onCancel())
 --   K.Progress(parent)                    a 24 px status bar with centred body text; :Set(done, total[, text])
 --   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
---                                         ({ kind, label, onClick, width }, the primary last = rightmost)
+--                                         ({ kind, label, onClick, width }, the primary last = rightmost); the
+--                                         buttons keep their width when their label changes
 --   K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)  inset: status word right, title (body),
 --                                         one grey sentence, one secondary button
 --   K.Tip(owner, first, lines)            GameTooltip: first line white, then grey lines; { left, right } pairs for
@@ -264,6 +267,7 @@ function K.Window(key, title, w, h, opts)
   grip:SetScript("OnMouseUp", function()
     f:StopMovingOrSizing()
     ns.safe(savePos, key, f)
+    if K.flush then K.flush() end                      -- draw the final size at once
   end)
   f.grip = grip
   local inset = child(f, "Inset")                      -- ButtonFrameTemplate's own inset: screens place their own
@@ -306,7 +310,11 @@ function K.Window(key, title, w, h, opts)
   if type(pos) == "table" and pos[1] then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   else f:SetPoint("CENTER", UIParent, "CENTER", 0, 0) end
   if type(pos) == "table" and tonumber(pos[5]) and tonumber(pos[6]) then
-    f:SetSize(clamp(pos[5], minW, maxW), clamp(pos[6], minH, maxH))
+    local sw = UIParent and UIParent.GetWidth and tonumber(UIParent:GetWidth())     -- never bigger than the screen
+    local sh = UIParent and UIParent.GetHeight and tonumber(UIParent:GetHeight())
+    local hiW = (sw and sw > 0) and math.min(maxW, sw) or maxW
+    local hiH = (sh and sh > 0) and math.min(maxH, sh) or maxH
+    f:SetSize(clamp(pos[5], math.min(minW, hiW), hiW), clamp(pos[6], math.min(minH, hiH), hiH))
   end
   f:Hide()
   f.Open = function(self) self:Show() end
@@ -399,13 +407,14 @@ function K.Button(parent, kind, label, onClick)
   else
     b = make("Button", parent, { "UIPanelButtonTemplate" })
   end
-  b.kitKind, b.buttonKind, b.reason, b.kitTip = "Button", kind, false, false
+  b.kitKind, b.buttonKind, b.reason, b.kitTip, b.fixedWidth = "Button", kind, false, false, false
   if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end   -- the reason shows on hover
   b.SetLabel = function(self, t)
     self:SetText(t)
     local fs = self:GetFontString()
     local px = fs and fs.GetStringWidth and fs:GetStringWidth()
-    if kind == "text" then self:SetSize(width4((tonumber(px) or 64) + 8, 24), 20)
+    if self.fixedWidth then self:SetSize(self.fixedWidth, kind == "text" and 20 or 24)       -- e.g. the action bar's
+    elseif kind == "text" then self:SetSize(width4((tonumber(px) or 64) + 8, 24), 20)
     else self:SetSize(width4((tonumber(px) or 56) + 24, 80), 24) end
   end
   b.SetDisabled = function(self, reason)
@@ -525,6 +534,18 @@ local function before(a, b, key, asc)
 end
 
 local GAP = 12                                          -- between two columns: headers never run together
+local THROTTLE = 0.05                                   -- seconds between two redraws while a window is resized
+local PENDING = {}                                      -- tables with a redraw waiting
+
+-- Every waiting redraw, now: when sizing stops (the grip's mouse up), so the last size is always drawn.
+function K.flush()
+  local list = {}
+  for t in pairs(PENDING) do list[#list + 1] = t end
+  for _, t in ipairs(list) do
+    PENDING[t] = nil
+    ns.safe(t.Flush)
+  end
+end
 
 local function ceil4(px) return math.ceil((tonumber(px) or 0) / 4) * 4 end
 local function floor4(px) return math.floor((tonumber(px) or 0) / 4) * 4 end
@@ -536,6 +557,7 @@ function K.Table(parent, columns, visible, opts)
   t.heads, t.rows, t.data, t.display = {}, {}, {}, {}
   t.sortKey, t.sortAsc, t.offset, t.selected = false, true, 0, false
   t.onRowClick, t.onRowEnter, t.width = false, false, false
+  t.draws, t.fits = 0, 0                                 -- how often it redrew / laid out its columns
   t.doneLabel = opts.doneLabel or false
   t:SetHeight(HEAD + t.visible * ROW)
   local hasIcon, flex = false, nil
@@ -676,6 +698,7 @@ function K.Table(parent, columns, visible, opts)
     end
   end
   local function fit()
+    t.fits = t.fits + 1
     if flex and t.width then
       local fixed = GAP * (#columns - 1)
       for _, c in ipairs(columns) do if c ~= flex then fixed = fixed + c.w end end
@@ -730,7 +753,10 @@ function K.Table(parent, columns, visible, opts)
   t:EnableMouseWheel(true)
   t:SetScript("OnMouseWheel", function(self, delta) self:Scroll(self.offset - delta) end)
 
+  local ensureRows
   local function draw()
+    t.draws = t.draws + 1
+    ensureRows()                                         -- a redraw before a pending resize: rows for t.visible
     local list, n = t.display, #t.display
     local last = math.max(0, n - t.visible)
     t.offset = math.max(0, math.min(t.offset, last))
@@ -787,7 +813,7 @@ function K.Table(parent, columns, visible, opts)
     end
   end
 
-  local function ensureRows()
+  ensureRows = function()
     for i = #t.rows + 1, t.visible do makeRow(i) end
   end
 
@@ -811,12 +837,39 @@ function K.Table(parent, columns, visible, opts)
     for _, x in ipairs(done) do t.display[#t.display + 1] = x.row end
   end
 
-  t:SetScript("OnSizeChanged", function(self, w, h)
-    self.width = (tonumber(w) and w > 0) and w or false
-    if tonumber(h) and h >= HEAD + ROW then self.visible = math.floor((h - HEAD) / ROW) end
+  -- A resize only marks the table: the redraw runs at most every THROTTLE seconds while the window is being sized
+  -- (an OnUpdate that removes itself), and once more when sizing stops (K.flush, from the window's grip). The
+  -- columns are laid out again only when the width changed.
+  local widthDirty, pending, waited = false, false, 0
+  local function flush()
+    if not pending then return end
+    pending = false
+    t:SetScript("OnUpdate", nil)
     ensureRows()
-    fit()
+    if widthDirty then
+      widthDirty = false
+      fit()
+    end
     draw()
+  end
+  t.Flush = function() flush() end
+  t:SetScript("OnSizeChanged", function(self, w, h)
+    local width = (tonumber(w) and w > 0) and w or false
+    if width ~= self.width then
+      self.width = width
+      widthDirty = true
+    end
+    if tonumber(h) and h >= HEAD + ROW then self.visible = math.floor((h - HEAD) / ROW) end
+    if pending then return end
+    pending, waited = true, 0
+    PENDING[self] = true
+    self:SetScript("OnUpdate", function(_, elapsed)
+      waited = waited + (tonumber(elapsed) or 0)
+      if waited >= THROTTLE then
+        PENDING[self] = nil
+        ns.safe(flush)
+      end
+    end)
   end)
 
   t.SetRows = function(self, rows)
@@ -1150,7 +1203,8 @@ function K.ActionBar(parent, buttons)
   for i = #(buttons or {}), 1, -1 do
     local d = buttons[i]
     local b = K.Button(f, d.kind, d.label, d.onClick)
-    if d.width then b:SetWidth(d.width) end
+    b.fixedWidth = d.width or b:GetWidth()             -- a new label never moves the bar's buttons
+    b:SetWidth(b.fixedWidth)
     if right then b:SetPoint("RIGHT", right, "LEFT", -8, 0) else b:SetPoint("RIGHT", 0, 0) end
     f.buttons[i], right = b, b
   end

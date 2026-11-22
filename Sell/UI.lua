@@ -1,28 +1,37 @@
 -- FMI Tracker: Sell from Watch, the screen: the "FMI" tab at the auction house (LibAHTab, so the bags stay untainted).
--- It only shows ns.Queue and forwards clicks and keys to it: prices, warnings, deposits, durations and states all come
--- from Sell/Queue.lua and Sell/Price.lua. Every visible text is in ns.L (Locale.lua).
---   top:    "Sell from Watch"   "Bags: N of M Watch items"   [Scan] (or "Scan 4 / 12" while scanning)
---   list:   one row per entry: name, xqty, price, mark (ok / ! / posted / skipped / gone); a click opens its card;
---           the mouse wheel scrolls when there are more entries than rows
---   card:   name, the app's data in one line, up to 5 price levels, Post [qty] at [g][s][c] for [2 h][8 h][24 h],
---           deposit and what you get, one warning sentence (the others behind "i"), a state note, [Post] [Skip]
---   one sentence instead when there is nothing to do (no app data, empty Watch, none in the bags, the AH not answering)
--- The tab does not scan by itself: the Scan button starts the queue. Key bindings (Bindings.xml): FMITracker.sellPost()
--- posts like a click but never on a blocking warning; FMITracker.sellSkip().
+-- A TSM-style post list in the auction house's own look (Blizzard templates only; colours only on text). It only shows
+-- ns.Queue and forwards clicks and keys to it: prices, warnings, deposits, durations and states all come from
+-- Sell/Queue.lua and Sell/Price.lua. Every visible text is in ns.L (Locale.lua).
+--   top:   [Scan] (or "Scan 4 / 12" while scanning), one sentence about the app's data when needed, [Save (N)] at the
+--          right (hidden when nothing is unsaved and the app's prices are fresh)
+--   list:  one row per entry: icon, name (quality colour), xqty, price ("~price" from the app before the scan),
+--          % of the usual, "!" (a tooltip with every warning), what you get or the row's state, [Post] [Skip];
+--          a click on the price or the quantity edits it in place (Enter or leaving the box applies, Esc cancels);
+--          posted and skipped rows are dimmed; the mouse wheel scrolls
+--   lots:  the auction's lots of the hovered row (else the card's, else the first open row): Price, Available,
+--          % usual, yours; a click on a level sets that row's price beside it
+--   one sentence instead of the list when there is nothing to do (no app data, empty Watch, none in the bags, the
+--   auction house not answering); one summary line under the list when every row is done
+-- The tab does not scan by itself: the Scan button starts the queue. Post on a row: Open(i) and Post in the same click.
+-- Key bindings (Bindings.xml): FMITracker.sellPost() / sellSkip() act on the first open row, top-down; the Post key
+-- never posts on a blocking warning.
 local _, ns = ...
 local L, Q, S = ns.L, ns.Queue, ns.Sell
 local coins = ns.coins
 
 local TAB_ID = "FMITrackerSell"
-local ROWS, ROW_H = 8, 18
+local ROWS, ROW_H = 9, 24
+local LOTS = 6
 local SKIPPABLE = { ready = true, confirm = true, gone = true, error = true, refreshing = true }
 local SCANNABLE = { idle = true, done = true, closed = true, stuck = true }   -- a scan never drops a running queue
-local GREY = "|cff9d9d9d"
+local ROW_STATE = { gone = true, error = true, confirm = true, refreshing = true }   -- the card's states a row shows
 local ui                                  -- the widgets, made once when the auction house first opens
 local offset, lastCur = 0, nil            -- the list's scroll position, and the entry the list last followed
-local shownEntry, shownState              -- the card the boxes were last filled from, and its state then
+local hovered                             -- the entry whose row the mouse was last on (its lots are shown)
+local edit                                -- the edit in place: {entry, kind = "price" | "qty"} or nil
+local cancelling = false                  -- the boxes lose focus because the edit is dropped: nothing is applied
 local drawing = false                     -- a redraw is running (ClearFocus inside it asks for another)
-local BOXES = { "qty", "gold", "silver", "copper" }
+local PRICE_BOXES, ALL_BOXES = { "gold", "silver", "copper" }, { "qty", "gold", "silver", "copper" }
 
 BINDING_HEADER_FMITRACKER = L.bindHeader
 BINDING_NAME_FMITRACKER_POST = L.bindPost
@@ -34,21 +43,13 @@ local function count(t)
   return n
 end
 
-local function distinctItems(entries)
-  local seen, n = {}, 0
-  for _, e in ipairs(entries) do
-    if not seen[e.itemId] then seen[e.itemId], n = true, n + 1 end
-  end
-  return n
-end
-
 local function indexOf(list, v)
   for i, x in ipairs(list) do if x == v then return i end end
   return nil
 end
 
 -- One warning as a sentence, with the numbers Price.lua put in it.
-local function warnText(w, c)
+local function warnText(w)
   local t, code = L.warn[w.code], w.code
   if not t then return "" end
   if code == "vendor" then return t:format(coins(w.vendorTotal or 0), coins(w.net or 0)) end
@@ -62,7 +63,7 @@ local function warnText(w, c)
   return t
 end
 
--- Yellow when the card has a warning, else the button's own colour.
+-- Yellow when the row has a warning, else the button's own colour.
 local function tint(btn, warn)
   local r, g, b = 1, 1, 1
   if warn then r, g, b = 1, 0.82, 0 end
@@ -74,149 +75,238 @@ local function tint(btn, warn)
   if n then n:SetVertexColor(r, g, b) end
 end
 
-local function markOf(e, c, state)
-  local r = e.result
-  if r then return r.state == "posted" and L.markPosted or L.markSkipped end
-  if c and e == c.entry then
-    if state == "gone" then return L.markGone end
-    if state == "error" then return L.markFail end
-    if #(c.warnings or {}) > 0 then return L.markWarn end
-    if state == "ready" then return L.markOk end
-    return ""
-  end
-  if e.err then return L.markFail end
-  local sm = e.summary
-  if sm and sm.warn then return L.markWarn end
-  if sm and sm.price then return L.markOk end
-  return ""
+local function pctOf(price, usual)
+  if not (price and usual and usual > 0) then return "" end
+  return L.pct:format(math.floor(price * 100 / usual + 0.5))
 end
 
-local function drawRows(entries, c, state)
+local function iconOf(id)
+  local fn = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+  local ok, icon = false, nil
+  if fn then ok, icon = pcall(fn, id) end
+  return ok and icon or "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+local function qualityColour(e)
+  local q
+  if C_Item and C_Item.GetItemQualityByID then
+    local ok, v = pcall(C_Item.GetItemQualityByID, e.link or e.itemId)
+    if ok then q = v end
+  end
+  local c = q and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q]
+  if c then return c.r, c.g, c.b end
+  return 1, 1, 1
+end
+
+local function blocking(ws)
+  for _, w in ipairs(ws or {}) do if S.Blocking(w.code) then return true end end
+  return false
+end
+
+-- ---------------------------------------------------------------- the edit in place
+
+local function boxesOf(kind) return kind == "qty" and { "qty" } or PRICE_BOXES end
+
+local function editFocus()
+  if not edit then return false end
+  for _, k in ipairs(boxesOf(edit.kind)) do if ui.edit[k]:HasFocus() then return true end end
+  return false
+end
+
+-- Drop the edit: what was typed and not applied is thrown away, the boxes go.
+local function dropEdit()
+  cancelling = true
+  for _, k in ipairs(ALL_BOXES) do
+    local b = ui.edit[k]
+    if b:HasFocus() then b:ClearFocus() end
+    b:Hide()
+  end
+  for _, k in ipairs({ "goldicon", "silvericon", "coppericon" }) do ui.edit[k]:Hide() end
+  cancelling = false
+  edit = nil
+end
+
+-- what the three money boxes say, in copper; all empty: no price
+local function readPrice()
+  local E = ui.edit
+  local g, s = E.gold:GetText() or "", E.silver:GetText() or ""
+  local c = E.copper:IsShown() and (E.copper:GetText() or "") or ""
+  if g == "" and s == "" and c == "" then return nil end
+  return (tonumber(g) or 0) * 10000 + (tonumber(s) or 0) * 100 + (tonumber(c) or 0)
+end
+
+local function applyEdit()
+  if not edit then return end
+  if edit.kind == "qty" then Q.Set("qty", ui.edit.qty:GetText()) else Q.Set("price", readPrice()) end
+end
+
+-- The boxes show the card's numbers: what Post sends.
+local function fillEdit(c)
+  local E = ui.edit
+  if edit.kind == "qty" then
+    E.qty:SetText(tostring(c.qty or ""))
+    return
+  end
+  local p = c.price
+  if p then
+    local g, s = math.floor(p / 10000), math.floor(p / 100) % 100
+    E.gold:SetText(g > 0 and tostring(g) or "")
+    E.silver:SetText((g > 0 or s > 0) and tostring(s) or "")
+    E.copper:SetText(tostring(p % 100))
+  else
+    E.gold:SetText(""); E.silver:SetText(""); E.copper:SetText("")
+  end
+end
+
+-- Put the boxes over the row being edited (its price or quantity is hidden under them).
+local function placeEdit(row, c)
+  local E = ui.edit
+  if edit.kind == "qty" then
+    E.qty:ClearAllPoints()
+    E.qty:SetPoint("RIGHT", row.qtyBtn, "RIGHT", 0, 0)
+    E.qty:Show()
+    return
+  end
+  local retail = c.edition == "retail"               -- whole silver only: no copper box
+  E.gold:ClearAllPoints()
+  E.gold:SetPoint("LEFT", row.priceBtn, "LEFT", 6, 0)
+  for _, k in ipairs({ "gold", "goldicon", "silver", "silvericon" }) do E[k]:Show() end
+  E.copper:SetShown(not retail)
+  E.coppericon:SetShown(not retail)
+end
+
+-- A click on Post, Skip, a lot or another row first ends any typing: what was typed is applied, so the boxes showed
+-- what gets posted.
+local function endTyping()
+  if not edit then return end
+  for _, k in ipairs(ALL_BOXES) do
+    if ui.edit[k]:HasFocus() then ui.edit[k]:ClearFocus() end      -- applies (OnEditFocusLost)
+  end
+  dropEdit()
+end
+
+-- ---------------------------------------------------------------- drawing
+
+-- The entry whose lots are shown: the hovered row while it is open, else the card's, else the first open row.
+local function selected(entries, c)
+  if hovered and not hovered.result and indexOf(entries, hovered) then return hovered end
+  if c and indexOf(entries, c.entry) then return c.entry end
+  local i = Q.Next()
+  return i and entries[i] or nil
+end
+
+local function drawRow(row, e, c, state, scanned, sel)
+  local isCur = c ~= nil and e == c.entry
+  local r, sm = e.result, e.summary
+  row.icon:SetTexture(iconOf(e.itemId))
+  row.name:SetText(e.name)
+  row.name:SetTextColor(qualityColour(e))
+  row:SetAlpha(r and 0.5 or 1)
+  row.sel:SetShown(e == sel)
+
+  local qty, price, live = e.qty, nil, false
+  if r and r.state == "posted" then qty, price, live = r.qty or qty, r.price, true
+  elseif r then price = nil
+  elseif sm then qty, price, live = sm.qty or qty, sm.price, true end
+  row.qty:SetText(L.qty:format(qty))
+  local usual = (sm and sm.usual) or (e.app and e.app.usual)
+  if live then
+    row.price:SetText(price and coins(price) or ((not r) and L.setPrice or ""))
+  else
+    local app = e.app and not e.app.otherHouse and (e.app.usual or e.app.market)
+    row.price:SetText((not r and app) and L.approx:format(coins(app)) or "")
+  end
+  row.pct:SetText(live and pctOf(price, usual) or "")
+  local ws = (not r) and sm and sm.warnings or {}
+  row.warnings = ws
+  row.warn:SetShown(#ws > 0)
+
+  local word
+  if r then word = L.state[r.state]
+  elseif isCur and ROW_STATE[state] then word = L.state[state]
+  elseif e.err then word = L.state.error end
+  if word then row.get:SetText(word)
+  elseif live and sm and sm.net then
+    row.get:SetText(sm.net >= 0 and L.youGet:format(coins(sm.net)) or L.youLose:format(coins(-sm.net)))
+  else row.get:SetText("") end
+
+  -- Post and Skip: on every open row; usable once the scan is over, never past the game's own dialog
+  row.post:SetShown(not r)
+  row.skip:SetShown(not r)
+  if not r then
+    local touch = scanned and c ~= nil and (isCur or state ~= "confirm")
+    local valid = S.ValidPrice(isCur and c.price or (sm and sm.price), isCur and c.edition or Q.Edition())
+    row.post:SetText(blocking(ws) and L.postAnyway or L.post)
+    tint(row.post, #ws > 0)
+    row.post:SetEnabled(touch and valid and e.book ~= nil and ((not isCur) or state == "ready"))
+    row.skip:SetEnabled(touch and ((not isCur) or SKIPPABLE[state] == true))
+  end
+
+  local editing = edit ~= nil and edit.entry == e
+  row.price:SetShown(not (editing and edit.kind == "price"))
+  row.pct:SetShown(not (editing and edit.kind == "price"))
+  row.qty:SetShown(not (editing and edit.kind == "qty"))
+  if editing then
+    placeEdit(row, c)
+    if not editFocus() then fillEdit(c) end
+  end
+end
+
+local function drawLots(e)
+  local lots = ui.lots
+  local book = e and e.book
+  lots:SetShown(book ~= nil)
+  if not book then return end
+  local levels = book.levels or {}
+  local usual = (e.summary and e.summary.usual) or (e.app and e.app.usual)
+  lots.entry = e
+  lots.empty:SetShown(#levels == 0)
+  lots.empty:SetText(L.noLots)
+  for k, r in ipairs(lots.rows) do
+    local lv = levels[k]
+    r:SetShown(lv ~= nil)
+    if lv then
+      r.level = k
+      r.price:SetText(coins(lv.price))
+      r.avail:SetText(tostring(lv.units or 0))
+      r.pct:SetText(pctOf(lv.price, usual))
+      r.own:SetText(lv.own and L.yours or "")
+    end
+  end
+end
+
+local function drawRows(entries, c, state, scanned)
   local cur = c and indexOf(entries, c.entry)
   if cur and cur ~= lastCur then                    -- a new card: keep its row in sight
     if cur <= offset then offset = cur - 1 elseif cur > offset + ROWS then offset = cur - ROWS end
   end
   lastCur = cur
   offset = math.max(0, math.min(offset, #entries - ROWS))
+  local sel = scanned and selected(entries, c) or nil
+  local seen = false
   for i = 1, ROWS do
     local row, e = ui.rows[i], entries[offset + i]
     row:SetShown(e ~= nil)
+    row.entry = e
     if e then
-      local isCur = c ~= nil and e == c.entry
-      local price
-      if e.result then price = e.result.price
-      elseif isCur then price = c.price
-      else price = e.summary and e.summary.price end
-      row.index = offset + i
-      row.name:SetText(e.name)
-      row.qty:SetText(L.qty:format(e.qty))
-      row.price:SetText(price and coins(price) or "")
-      row.mark:SetText(markOf(e, c, state))
-      row.sel:SetShown(isCur)
+      if edit and edit.entry == e then seen = true end
+      drawRow(row, e, c, state, scanned, sel)
     end
   end
-  ui.position:SetText(cur and L.position:format(cur, #entries) or "")
-end
-
-local function anyFocus()
-  return ui.gold:HasFocus() or ui.silver:HasFocus() or ui.copper:HasFocus()
-end
-
-local function drawCard(c, state)
-  ui.name:SetText(c.entry.name)
-  local parts = {}
-  if c.otherHouse then parts[#parts + 1] = L.otherHouse end
-  if c.usual then parts[#parts + 1] = L.usual:format(coins(c.usual)) end
-  if c.vendor then parts[#parts + 1] = L.vendor:format(coins(c.vendor)) end
-  local hours = S.HoursToSell(c.book, c.price, c.qty, c.perDay)
-  if hours then parts[#parts + 1] = L.sells:format(math.ceil(hours)) end
-  local v = tonumber(ns.appData().v)
-  if not v or v < 2 then parts[#parts + 1] = GREY .. L.oldFormat .. "|r" end     -- the app writes no usual price yet
-  ui.data:SetText(table.concat(parts, L.sep))
-
-  local levels = c.book and c.book.levels or {}
-  if #levels == 0 then
-    ui.levels:SetText(c.book and L.noLots or "")
-  else
-    local t = {}
-    for i = 1, math.min(5, #levels) do
-      local lv = levels[i]
-      t[i] = L.level:format(coins(lv.price), lv.units) .. (lv.own and (" " .. L.you) or "")
-    end
-    ui.levels:SetText(L.auctionNow .. "  " .. table.concat(t, "   "))
-  end
-
-  -- The boxes always show what Post sends: on another card, outside "ready" and on the way back to it, what was typed
-  -- is dropped and the card's numbers are shown again; the player types only while the card is ready.
-  local ready = state == "ready"
-  local reset = c.entry ~= shownEntry or not ready or shownState ~= "ready"
-  shownEntry, shownState = c.entry, state
-  for _, k in ipairs(BOXES) do
-    local b = ui[k]
-    if reset and b:HasFocus() then b:ClearFocus() end
-    b:SetEnabled(ready)
-  end
-  local retail = c.edition == "retail"               -- whole silver only: no copper box
-  ui.copper:SetShown(not retail)
-  ui.coppericon:SetShown(not retail)
-  ui.forHours:ClearAllPoints()
-  ui.forHours:SetPoint("LEFT", retail and ui.silvericon or ui.coppericon, "RIGHT", 10, 0)
-  if reset or not ui.qty:HasFocus() then ui.qty:SetText(tostring(c.qty or "")) end
-  if reset or not anyFocus() then
-    local p = c.price
-    if p then
-      local g, s = math.floor(p / 10000), math.floor(p / 100) % 100
-      ui.gold:SetText(g > 0 and tostring(g) or "")
-      ui.silver:SetText((g > 0 or s > 0) and tostring(s) or "")
-      ui.copper:SetText(tostring(p % 100))
-    else
-      ui.gold:SetText(""); ui.silver:SetText(""); ui.copper:SetText("")
-    end
-  end
-  local durs = S.Durations(c.edition)
-  for i, b in ipairs(ui.dur) do
-    local h = durs[i]
-    b:SetShown(h ~= nil)
-    if h then
-      b.hours = h
-      b:SetText(L.hours:format(h))
-      if h == c.duration then b:LockHighlight() else b:UnlockHighlight() end
-    end
-  end
-  local money = {}
-  if c.deposit then money[#money + 1] = L.deposit:format(coins(c.deposit)) end
-  if c.net then
-    money[#money + 1] = c.net >= 0 and L.youGet:format(coins(c.net)) or L.youLose:format(coins(-c.net))
-  end
-  ui.deposit:SetText(table.concat(money, L.sep))
-
-  local ws = c.warnings or {}
-  ui.warn:SetShown(#ws > 0)
-  if ws[1] then ui.warn:SetText(warnText(ws[1], c)) end
-  ui.info:SetShown(#ws > 1)
-
-  local note = ""
-  if state == "refreshing" then note = L.refreshing
-  elseif state == "confirm" then note = L.confirm
-  elseif state == "gone" then note = L.gone
-  elseif state == "error" then note = L.failed
-  elseif not c.price and c.proposal and c.proposal.reason == "none" then note = L.noPrice end
-  ui.note:SetText(note)
-  ui.note:SetShown(note ~= "")
-
-  local blocking = false
-  for _, w in ipairs(ws) do if S.Blocking(w.code) then blocking = true end end
-  ui.post:SetText(blocking and L.postAnyway or L.post)
-  ui.post:SetEnabled(state == "ready" and S.ValidPrice(c.price, c.edition))
-  tint(ui.post, #ws > 0)
-  ui.skip:SetEnabled(SKIPPABLE[state] == true)
+  if edit and not seen then dropEdit() end
+  drawLots(sel)
 end
 
 local function draw()
   local state, progress = Q.State()
   local d, c = ns.appData(), Q.Current()
-  local entries = (state == "idle" or state == "closed") and Q.Build() or Q.Entries()
+  local fresh = state == "idle" or state == "closed"
+  local entries = fresh and Q.Build() or Q.Entries()
+  local scanned = not fresh and state ~= "scanning" and state ~= "stuck"
   local noApp = next(d) == nil or count(d.watch) == 0
+  -- the edit stays only on the card it was opened for, while that card is ready
+  if edit and not (c and c.entry == edit.entry and state == "ready") then dropEdit() end
+
   local msg
   if next(d) == nil then msg = L.noData
   elseif count(d.watch) == 0 then msg = L.watchEmpty
@@ -228,8 +318,6 @@ local function draw()
     msg = L.summary:format(s.posted, got, coins(s.deposit), s.skipped)
   end
 
-  ui.bags:SetShown(not noApp)
-  if not noApp then ui.bags:SetText(L.bags:format(distinctItems(entries), count(d.watch))) end
   ui.scan:SetShown(not noApp)
   if state == "scanning" then
     ui.scan:SetText(L.scanning:format(progress.done, progress.total))
@@ -238,17 +326,34 @@ local function draw()
   end
   ui.scan:SetEnabled(SCANNABLE[state] == true)
 
+  local n, stale = ns.unsaved(), ns.Save.stale()
+  ui.save:SetShown(n > 0 or stale)
+  ui.save:SetText(n > 0 and L.saveN:format(n) or L.loadPrices)
+
+  local note
+  local v = tonumber(d.v)
+  if not noApp then
+    if entries[1] and entries[1].app and entries[1].app.otherHouse then note = L.otherHouse
+    elseif not v or v < 2 then note = L.oldFormat end             -- the app writes no usual price yet
+  end
+  ui.note:SetShown(note ~= nil)
+  if note then ui.note:SetText(note) end
+
   local showList = not noApp and state ~= "stuck" and #entries > 0
   ui.list:SetShown(showList)
-  if showList then drawRows(entries, c, state) end
+  if showList then drawRows(entries, c, state, scanned)
+  else
+    ui.lots:Hide()
+    if edit then dropEdit() end
+  end
   ui.message:ClearAllPoints()
-  ui.message:SetPoint("TOPLEFT", showList and ui.list or ui.frame, showList and "BOTTOMLEFT" or "TOPLEFT", 8,
-                      showList and -12 or -48)
+  if showList then
+    ui.message:SetPoint("TOPLEFT", ui.list, "BOTTOMLEFT", 8, -10)
+  else
+    ui.message:SetPoint("TOPLEFT", ui.frame, "TOPLEFT", 8, -48)
+  end
   ui.message:SetShown(msg ~= nil)
   if msg then ui.message:SetText(msg) end
-
-  ui.card:SetShown(c ~= nil and not noApp)
-  if c and not noApp then drawCard(c, state) else shownEntry, shownState = nil, nil end
 end
 
 local function redraw()
@@ -259,20 +364,54 @@ local function redraw()
   if not ok then error(err, 0) end
 end
 
--- a click on Post or Skip first ends any typing, so the card's own numbers are what gets posted
-local function endTyping()
-  for _, k in ipairs(BOXES) do
-    if ui[k]:HasFocus() then ui[k]:ClearFocus() end
-  end
+-- ---------------------------------------------------------------- what clicks and keys do
+
+-- Make entry i the card (it may already be): false when the queue refuses (the game's dialog is pending, the scan
+-- is not over, the entry is already posted).
+local function focus(i)
+  local c = Q.Current()
+  if not c then return false end
+  if c.entry == Q.Entries()[i] then return true end
+  return Q.Open(i)
 end
 
--- what the three money boxes say, in copper; all empty: no price
-local function readPrice()
-  local g, s = ui.gold:GetText() or "", ui.silver:GetText() or ""
-  local c = ui.copper:IsShown() and (ui.copper:GetText() or "") or ""
-  if g == "" and s == "" and c == "" then return nil end
-  return (tonumber(g) or 0) * 10000 + (tonumber(s) or 0) * 100 + (tonumber(c) or 0)
+local function rowIndex(row) return row.entry and indexOf(Q.Entries(), row.entry) end
+
+-- Post and Skip on a row, in the click itself (the game's Post needs the click)
+local function rowPost(row)
+  endTyping()
+  local i = rowIndex(row)
+  if i and focus(i) then Q.Post(false) end            -- a click may post on any warning
 end
+
+local function rowSkip(row)
+  endTyping()
+  local i = rowIndex(row)
+  if i and focus(i) then Q.Skip() end
+end
+
+local function beginEdit(row, kind)
+  endTyping()
+  local i = rowIndex(row)
+  if not (i and focus(i)) or (Q.State()) ~= "ready" then return end
+  edit = { entry = Q.Current().entry, kind = kind }
+  redraw()
+  local first = kind == "qty" and ui.edit.qty or ui.edit.gold
+  first:SetFocus()
+  first:HighlightText()
+end
+
+local function lotClick(r)
+  endTyping()
+  local e = ui.lots.entry
+  local i = e and indexOf(Q.Entries(), e)
+  if not (i and r.level and focus(i)) then return end
+  local c = Q.Current()
+  local lv = c and c.book and c.book.levels and c.book.levels[r.level]
+  if lv and (Q.State()) == "ready" then Q.Set("price", S.Beside(c.book, lv, c.edition)) end
+end
+
+-- ---------------------------------------------------------------- building
 
 local function text(parent, font, justify)
   local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
@@ -286,16 +425,24 @@ local function button(parent, w, h)
   return b
 end
 
-local function box(parent, w, letters, onChange)
+local function box(parent, w, letters)
   local e = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
   e:SetSize(w, 20)
   e:SetAutoFocus(false)
   e:SetNumeric(true)
   e:SetMaxLetters(letters)
-  e:SetScript("OnTextChanged", function(self, userInput) if userInput then ns.safe(onChange, self) end end)
-  e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  e:HookScript("OnEditFocusLost", function() ns.safe(redraw) end)
+  e:Hide()
+  e:SetScript("OnEnterPressed", function()
+    ns.safe(function() applyEdit(); dropEdit(); redraw() end)
+  end)
+  e:SetScript("OnEscapePressed", function() ns.safe(function() dropEdit(); redraw() end) end)
+  e:SetScript("OnEditFocusLost", function()
+    if cancelling then return end
+    ns.safe(applyEdit)
+    -- the edit closes once no box of it has the focus (moving from gold to silver keeps it open)
+    local function close() if edit and not editFocus() then dropEdit(); redraw() end end
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() ns.safe(close) end) else ns.safe(close) end
+  end)
   return e
 end
 
@@ -304,149 +451,167 @@ local function coinIcon(parent, file, after)
   t:SetTexture(file)
   t:SetSize(13, 13)
   t:SetPoint("LEFT", after, "RIGHT", 2, 0)
+  t:Hide()
   return t
 end
 
-local function rule(parent, y)                 -- a thin line across the parent
-  local t = parent:CreateTexture(nil, "ARTWORK")
-  t:SetColorTexture(1, 1, 1, 0.15)
-  t:SetHeight(1)
-  t:SetPoint("TOPLEFT", 0, y)
-  t:SetPoint("TOPRIGHT", 0, y)
-  return t
+-- the row's entry becomes the one whose lots are shown
+local function hover(row)
+  if row.entry and hovered ~= row.entry then
+    hovered = row.entry
+    ns.safe(redraw)
+  end
+end
+
+local function buildRow(list, i)
+  local r = CreateFrame("Frame", nil, list)
+  r:SetHeight(ROW_H)
+  r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * ROW_H)
+  r:SetPoint("TOPRIGHT", -4, -4 - (i - 1) * ROW_H)
+  r:EnableMouse(true)
+  r:SetScript("OnEnter", hover)
+  r.sel = r:CreateTexture(nil, "BACKGROUND")
+  r.sel:SetAllPoints()
+  r.sel:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+  r.sel:SetBlendMode("ADD")
+  r.sel:SetAlpha(0.35)
+  r.icon = r:CreateTexture(nil, "ARTWORK")
+  r.icon:SetSize(20, 20)
+  r.icon:SetPoint("LEFT", 4, 0)
+  r.name = text(r)
+  r.name:SetPoint("LEFT", 30, 0)
+  r.name:SetWidth(206)
+  r.name:SetWordWrap(false)
+
+  local function clickable(x, w, kind)              -- the quantity and the price: a click edits them in place
+    local b = CreateFrame("Button", nil, r)
+    b:SetSize(w, ROW_H - 4)
+    b:SetPoint("LEFT", x, 0)
+    b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    b:SetScript("OnClick", function() ns.safe(beginEdit, r, kind) end)
+    b:SetScript("OnEnter", function() hover(r) end)
+    local fs = text(b, "GameFontHighlight", "RIGHT")
+    fs:SetPoint("RIGHT", -2, 0)
+    return b, fs
+  end
+  r.qtyBtn, r.qty = clickable(240, 48, "qty")
+  r.priceBtn, r.price = clickable(292, 116, "price")
+  r.pct = text(r, "GameFontHighlightSmall", "RIGHT")
+  r.pct:SetPoint("LEFT", 410, 0)
+  r.pct:SetWidth(42)
+
+  r.warn = CreateFrame("Button", nil, r)
+  r.warn:SetSize(16, 16)
+  r.warn:SetPoint("LEFT", 456, 0)
+  r.warn:SetNormalTexture("Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew")
+  r.warn:SetScript("OnEnter", function(self)
+    hover(r)
+    ns.safe(function()
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:ClearLines()
+      for _, w in ipairs(r.warnings or {}) do GameTooltip:AddLine(warnText(w), 1, 0.82, 0, true) end
+      GameTooltip:Show()
+    end)
+  end)
+  r.warn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  r.get = text(r, "GameFontHighlightSmall")
+  r.get:SetPoint("LEFT", 476, 0)
+  r.get:SetWidth(124)
+  r.get:SetWordWrap(false)
+
+  r.skip = button(r, 58, 22)
+  r.skip:SetPoint("RIGHT", -2, 0)
+  r.skip:SetText(L.skip)
+  r.skip:SetScript("OnClick", function() ns.safe(rowSkip, r) end)
+  r.skip:HookScript("OnEnter", function() hover(r) end)
+  r.post = button(r, 88, 22)
+  r.post:SetPoint("RIGHT", r.skip, "LEFT", -4, 0)
+  r.post:SetText(L.post)
+  r.post:SetScript("OnClick", function() ns.safe(rowPost, r) end)
+  r.post:HookScript("OnEnter", function() hover(r) end)
+  return r
+end
+
+local function buildLots(frame, list)
+  local lots = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
+  lots:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -6)
+  lots:SetSize(330, 22 + LOTS * 18)
+  lots.rows = {}
+  local cols = { { "price", 8, 110, "RIGHT" }, { "avail", 124, 80, "RIGHT" }, { "pct", 210, 60, "RIGHT" },
+                 { "own", 278, 46, "LEFT" } }
+  local heads = { price = L.colPrice, avail = L.colAvail, pct = L.colPct, own = "" }
+  for _, col in ipairs(cols) do
+    local h = text(lots, "GameFontNormalSmall", col[4])
+    h:SetPoint("TOPLEFT", col[2], -6)
+    h:SetWidth(col[3])
+    h:SetText(heads[col[1]])
+  end
+  for k = 1, LOTS do
+    local r = CreateFrame("Button", nil, lots)
+    r:SetHeight(18)
+    r:SetPoint("TOPLEFT", 4, -4 - k * 18)
+    r:SetPoint("TOPRIGHT", -4, -4 - k * 18)
+    r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    r:SetScript("OnClick", function(self) ns.safe(lotClick, self) end)
+    for _, col in ipairs(cols) do
+      local fs = text(r, "GameFontHighlightSmall", col[4])
+      fs:SetPoint("LEFT", col[2] - 4, 0)
+      fs:SetWidth(col[3])
+      r[col[1]] = fs
+    end
+    lots.rows[k] = r
+  end
+  lots.empty = text(lots, "GameFontDisableSmall")
+  lots.empty:SetPoint("TOPLEFT", 8, -26)
+  lots:Hide()
+  return lots
+end
+
+local function buildEdit(list)
+  local E = {}
+  E.qty = box(list, 44, 6)
+  E.gold = box(list, 52, 7)
+  E.goldicon = coinIcon(list, "Interface\\MoneyFrame\\UI-GoldIcon", E.gold)
+  E.silver = box(list, 26, 2)
+  E.silver:SetPoint("LEFT", E.goldicon, "RIGHT", 6, 0)
+  E.silvericon = coinIcon(list, "Interface\\MoneyFrame\\UI-SilverIcon", E.silver)
+  E.copper = box(list, 26, 2)
+  E.copper:SetPoint("LEFT", E.silvericon, "RIGHT", 6, 0)
+  E.coppericon = coinIcon(list, "Interface\\MoneyFrame\\UI-CopperIcon", E.copper)
+  return E
 end
 
 local function build(frame)
-  local u = { frame = frame, rows = {}, dur = {} }
-  u.title = text(frame, "GameFontNormalLarge")
-  u.title:SetPoint("TOPLEFT", 6, -6)
-  u.title:SetText(L.title)
-  u.scan = button(frame, 120)
-  u.scan:SetPoint("TOPRIGHT", -6, -2)
+  local u = { frame = frame, rows = {} }
+  u.scan = button(frame, 160, 26)
+  u.scan:SetPoint("TOPLEFT", 4, -4)
   u.scan:SetText(L.scan)
   u.scan:SetScript("OnClick", function()
-    if SCANNABLE[(Q.State())] then ns.safe(Q.Start) end
+    if SCANNABLE[(Q.State())] then ns.safe(function() endTyping(); Q.Start() end) end
   end)
-  u.bags = text(frame, "GameFontHighlight", "RIGHT")
-  u.bags:SetPoint("RIGHT", u.scan, "LEFT", -12, 0)
+  u.note = text(frame, "GameFontHighlightSmall")
+  u.note:SetPoint("LEFT", u.scan, "RIGHT", 12, 0)
+  u.note:SetWidth(440)
+  u.save = button(frame, 110, 22)
+  u.save:SetPoint("TOPRIGHT", -4, -6)
+  u.save:SetScript("OnClick", function() ns.Save.now() end)
   u.message = text(frame, "GameFontHighlight")
-  u.message:SetWidth(700)
+  u.message:SetWidth(740)
 
-  local list = CreateFrame("Frame", nil, frame)
+  local list = CreateFrame("Frame", nil, frame, "InsetFrameTemplate")
   u.list = list
-  list:SetPoint("TOPLEFT", 0, -30)
-  list:SetPoint("TOPRIGHT", 0, -30)
-  list:SetHeight(ROWS * ROW_H)
+  list:SetPoint("TOPLEFT", 0, -36)
+  list:SetPoint("TOPRIGHT", 0, -36)
+  list:SetHeight(ROWS * ROW_H + 8)
   list:EnableMouseWheel(true)
   list:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta
     ns.safe(redraw)
   end)
-  rule(frame, -28)
-  for i = 1, ROWS do
-    local r = CreateFrame("Button", nil, list)
-    r:SetHeight(ROW_H)
-    r:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
-    r:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW_H)
-    r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-    r.sel = r:CreateTexture(nil, "BACKGROUND")
-    r.sel:SetAllPoints()
-    r.sel:SetColorTexture(1, 0.82, 0, 0.12)
-    r.name = text(r)
-    r.name:SetPoint("LEFT", 8, 0)
-    r.name:SetWidth(300)
-    r.qty = text(r, "GameFontHighlight", "RIGHT")
-    r.qty:SetPoint("LEFT", 310, 0)
-    r.qty:SetWidth(60)
-    r.price = text(r, "GameFontHighlight", "RIGHT")
-    r.price:SetPoint("LEFT", 380, 0)
-    r.price:SetWidth(140)
-    r.mark = text(r, "GameFontNormal")
-    r.mark:SetPoint("LEFT", 536, 0)
-    r.mark:SetWidth(90)
-    r:SetScript("OnClick", function(self) if self.index then ns.safe(Q.Open, self.index) end end)
-    u.rows[i] = r
-  end
-  u.position = text(list, "GameFontDisableSmall", "RIGHT")
-  u.position:SetPoint("TOPRIGHT", -8, -3)
-
-  local card = CreateFrame("Frame", nil, frame)
-  u.card = card
-  card:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -10)
-  card:SetPoint("BOTTOMRIGHT", 0, 0)
-  rule(card, 0)
-  u.name = text(card, "GameFontNormal")
-  u.name:SetPoint("TOPLEFT", 8, -8)
-  u.data = text(card, "GameFontHighlightSmall", "RIGHT")
-  u.data:SetPoint("TOPRIGHT", -8, -10)
-  u.levels = text(card)
-  u.levels:SetPoint("TOPLEFT", 8, -30)
-  u.levels:SetWidth(740)
-
-  local postQty = text(card)
-  postQty:SetPoint("TOPLEFT", 8, -62)
-  postQty:SetText(L.postQty)
-  u.qty = box(card, 50, 6, function(self) Q.Set("qty", self:GetText()) end)
-  u.qty:SetPoint("LEFT", postQty, "RIGHT", 10, 0)
-  local at = text(card)
-  at:SetPoint("LEFT", u.qty, "RIGHT", 8, 0)
-  at:SetText(L.at)
-  local function onPrice() Q.Set("price", readPrice()) end
-  u.gold = box(card, 56, 7, onPrice)
-  u.gold:SetPoint("LEFT", at, "RIGHT", 10, 0)
-  local gi = coinIcon(card, "Interface\\MoneyFrame\\UI-GoldIcon", u.gold)
-  u.silver = box(card, 26, 2, onPrice)
-  u.silver:SetPoint("LEFT", gi, "RIGHT", 8, 0)
-  local si = coinIcon(card, "Interface\\MoneyFrame\\UI-SilverIcon", u.silver)
-  u.silvericon = si
-  u.copper = box(card, 26, 2, onPrice)
-  u.copper:SetPoint("LEFT", si, "RIGHT", 8, 0)
-  local ci = coinIcon(card, "Interface\\MoneyFrame\\UI-CopperIcon", u.copper)
-  u.coppericon = ci
-  local forHours = text(card)
-  u.forHours = forHours
-  forHours:SetPoint("LEFT", ci, "RIGHT", 10, 0)
-  forHours:SetText(L.forHours)
-  local prev = forHours
-  for i = 1, 3 do
-    local b = button(card, 52)
-    b:SetPoint("LEFT", prev, "RIGHT", i == 1 and 8 or 2, 0)
-    b:SetScript("OnClick", function(self) if self.hours then ns.safe(Q.Set, "duration", self.hours) end end)
-    u.dur[i], prev = b, b
-  end
-  u.deposit = text(card, "GameFontHighlightSmall")
-  u.deposit:SetPoint("LEFT", prev, "RIGHT", 12, 0)
-
-  u.info = CreateFrame("Button", nil, card)
-  u.info:SetSize(16, 16)
-  u.info:SetPoint("TOPLEFT", 8, -94)
-  u.info:SetNormalTexture("Interface\\common\\help-i")
-  u.info:SetScript("OnEnter", function(self)
-    ns.safe(function()
-      local c = Q.Current()
-      if not (c and GameTooltip) then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:ClearLines()
-      for i = 2, #(c.warnings or {}) do GameTooltip:AddLine(warnText(c.warnings[i], c), 1, 0.82, 0, true) end
-      GameTooltip:Show()
-    end)
-  end)
-  u.info:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  u.warn = text(card, "GameFontNormal")
-  u.warn:SetPoint("TOPLEFT", 28, -96)
-  u.warn:SetWidth(720)
-  u.note = text(card)
-  u.note:SetPoint("TOPLEFT", 8, -120)
-  u.note:SetWidth(740)
-
-  u.skip = button(card, 90, 24)
-  u.skip:SetPoint("BOTTOMRIGHT", -8, 8)
-  u.skip:SetText(L.skip)
-  u.skip:SetScript("OnClick", function() ns.safe(endTyping); ns.safe(Q.Skip) end)
-  u.post = button(card, 120, 24)
-  u.post:SetPoint("RIGHT", u.skip, "LEFT", -8, 0)
-  u.post:SetText(L.post)
-  u.post:SetScript("OnClick", function() ns.safe(endTyping); ns.safe(Q.Post, false) end)       -- a click may post on any warning
+  for i = 1, ROWS do u.rows[i] = buildRow(list, i) end
+  u.edit = buildEdit(list)
+  u.lots = buildLots(frame, list)
   return u
 end
 
@@ -460,6 +625,7 @@ local function createTab()
   frame:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", -10, 28)
   ui = build(frame)
   frame:SetScript("OnShow", function() ns.safe(redraw) end)
+  frame:SetScript("OnHide", function() ns.safe(dropEdit) end)
   lib:CreateTab(TAB_ID, frame, L.tab)
 end
 
@@ -470,8 +636,17 @@ end)
 ns.On("AUCTION_HOUSE_SHOW", function() ns.safe(createTab) end)
 ns.On("BAG_UPDATE_DELAYED", function() ns.safe(redraw) end)
 Q.onChange(function() redraw() end)                        -- Queue calls its listeners through ns.safe
+ns.Save.onChange(redraw)                                   -- one more unsaved entry: "Save (N)"
 
--- key bindings: only while the tab is open
-function FMITracker.sellPost() if ui and ui.frame:IsVisible() then ns.safe(Q.Post, true) end end
-function FMITracker.sellSkip() if ui and ui.frame:IsVisible() then ns.safe(Q.Skip) end end
+-- key bindings: only while the tab is open; the first open row, top-down
+local function keyRow(fn)
+  if not (ui and ui.frame:IsVisible()) then return end
+  ns.safe(function()
+    endTyping()
+    local i = Q.Next()
+    if i and focus(i) then fn() end
+  end)
+end
+function FMITracker.sellPost() keyRow(function() Q.Post(true) end) end
+function FMITracker.sellSkip() keyRow(Q.Skip) end
 FMITracker.sellUI = function() return ui end

@@ -62,12 +62,28 @@ SlashCmdList["FMITRACKER"] = function(msg)
   local m = msg:match("^reminder (%a+)$") or ({ ["prompt off"] = "off", ["prompt on"] = "popup" })[msg]
   if m == "button" or m == "popup" or m == "off" then
     DB.opt.save = m
+    DB.opt.m0144 = true                              -- a choice: never turned off by the 0.14.4 default change
     if m ~= "popup" then ns.Save.hidePrompt() end
     safe(ns.Save.update)
     print("|cff66ccffFMI Tracker|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /fmit save still save)" })[m] .. ".")
     return
   end
-  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on.")
+  -- 0.14.4: /fmit duration auto|2|8|24 (Retail 12|24|48): the duration of the FMI tab's posts
+  local du = msg:match("^duration (%w+)$")
+  if du then
+    local list = ns.Sell.Durations(ns.Queue.Edition())
+    local h = tonumber(du)
+    local ok = du == "auto"
+    for _, x in ipairs(list) do if x == h then ok = true end end
+    if ok then
+      DB.opt.duration = h
+      print("|cff66ccffFMI Tracker|r: post duration " .. (h and (h .. " h") or "auto (the shortest that sells)") .. ".")
+    else
+      print("|cff66ccffFMI Tracker|r: /fmit duration auto|" .. table.concat(list, "|") .. ".")
+    end
+    return
+  end
+  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit duration auto|N; /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on.")
   local A = FMITrackerAppData
   if type(A) == "table" and A.items then
     local n = 0

@@ -40,9 +40,9 @@ local function agoTextShort()
   return d < 7200 and (math.floor(d / 60) .. " min") or (math.floor(d / 3600) .. " h")
 end
 -- 0.11.0: sync on its own when a mailbox, a merchant or the auction house closes, if there is something to save or the
--- app's prices are stale: never in combat or an instance, at most every 20 min. /fmit autosync off switches it off.
+-- app's prices are stale: never in combat or an instance, at most every 20 min. 0.14.4: only after /fmit autosync on.
 local function AutoSync()
-  if not DB or (DB.opt and DB.opt.autosync == false) then return end
+  if not (DB and DB.opt and DB.opt.autosync == true) then return end
   if not (ns.unsaved() > 0 or appStale()) or quietPlace() then return end
   if now() - (DB.lastAuto or 0) < 1200 then return end
   DB.lastAuto = now()
@@ -87,7 +87,7 @@ local function SavePrompt()
   return p
 end
 local snoozeUntil = 0
-local function saveMode() return (DB and DB.opt and DB.opt.save) or "button" end
+local function saveMode() return (DB and DB.opt and DB.opt.save) or "off" end        -- 0.14.4: off by default
 local function OfferSave()
   if not DB or saveMode() ~= "popup" then return end
   if ns.unsaved() < 1 or ns.unsaved() <= snoozedAt or now() < snoozeUntil then return end
@@ -102,8 +102,9 @@ local function OfferSave()
   if C_Timer and C_Timer.After then C_Timer.After(45, function() if promptShown and ns.unsaved() == shownAt then HidePrompt() end end) end
 end
 -- for other addons and the tests: how many entries wait for the next write, and whether the plate is up
--- The quiet way (default): a small button under the mailbox or the merchant window, only while one is open and
--- something is unsaved. Nothing pops up.
+-- /fmit reminder button: a small button inside the mailbox, merchant or auction house window, above its bottom-right
+-- corner (a child of the window: it hides with it and covers none of the tabs under it), only while one is open and
+-- something is unsaved. Nothing pops up. Off by default since 0.14.4.
 local saveBtn, btnShown = nil, false
 local function hostFrame()
   return (ns.host == "mail" and MailFrame) or (ns.host == "merchant" and MerchantFrame)
@@ -119,9 +120,8 @@ local function UpdateSaveButton()
     return
   end
   if not saveBtn then
-    saveBtn = CreateFrame("Button", "FMITrackerSaveButton", UIParent, "UIPanelButtonTemplate")
+    saveBtn = CreateFrame("Button", "FMITrackerSaveButton", host or UIParent, "UIPanelButtonTemplate")
     saveBtn:SetSize(176, 22)
-    saveBtn:SetFrameStrata("HIGH")
     saveBtn:SetScript("OnClick", SaveNow)
     saveBtn:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
@@ -136,19 +136,32 @@ local function UpdateSaveButton()
     end)
     saveBtn:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
+  saveBtn:SetParent(host or UIParent)
   saveBtn:ClearAllPoints()
-  if host then saveBtn:SetPoint("TOPRIGHT", host, "BOTTOMRIGHT", 0, -2) else saveBtn:SetPoint("TOP", UIParent, "TOP", 0, -110) end
+  if host then
+    saveBtn:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -8, 8)
+    local lvl = host.GetFrameLevel and host:GetFrameLevel()
+    if lvl then saveBtn:SetFrameLevel(lvl + 20) end
+  else
+    saveBtn:SetPoint("TOP", UIParent, "TOP", 0, -110)
+  end
   saveBtn:SetText(ns.unsaved() > 0 and ("Save for the app (%d)"):format(ns.unsaved()) or "Load the app's prices")
   saveBtn:Show()
   btnShown = true
 end
-ns.afterLog = function() if ns.host then UpdateSaveButton() end end
+local listeners = {}                     -- the FMI tab's "Save (N)" (Sell/UI.lua)
+ns.afterLog = function()
+  if ns.host then UpdateSaveButton() end
+  for _, fn in ipairs(listeners) do safe(fn) end
+end
 local function later() snoozedAt = ns.unsaved(); snoozeUntil = now() + 1800; HidePrompt() end
 FMITracker.unsaved = ns.unsaved
 FMITracker.promptShown = function() return promptShown end
 FMITracker.buttonShown = function() return btnShown end
+FMITracker.saveButton = function() return saveBtn end
 FMITracker.offer, FMITracker.save, FMITracker.later = OfferSave, SaveNow, later
-ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton }
+ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton, stale = appStale,
+            onChange = function(fn) listeners[#listeners + 1] = fn end }
 
 -- Ledger.lua has already set ns.host for the mailbox and the merchant and runs the merchant's own steps; the steps here
 -- follow it. The merchant opening is finished in Ledger.lua (it must write its Dbg line after the button).
@@ -174,5 +187,7 @@ ns.On("AUCTION_HOUSE_CLOSED", function()
   safe(UpdateSaveButton)
   safe(AutoSync)
 end)
+-- a window closed: the button goes with it (it is the window's child; this also clears ns.host)
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function() safe(UpdateSaveButton) end)
 ns.On("PLAYER_REGEN_ENABLED", function() if pending then safe(OfferSave) end end)
 ns.On("PLAYER_ENTERING_WORLD", function() if pending then safe(OfferSave) end end)

@@ -24,6 +24,8 @@
 -- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
 -- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
 -- merchant window while something is unsaved. /fmit reminder button|popup|off (popup at most every 30 min).
+-- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout, and the FMI tab
+-- at the auction house has a small "Save (N)" button.
 -- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
 -- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
 -- vendors do not buy it. "since" is when that price was first seen, "checked" the last time. The app uses it instead of
@@ -40,7 +42,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.14.3"
+local VERSION = "0.14.4"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -209,7 +211,13 @@ ns.On("ADDON_LOADED", function()
   for _, fn in ipairs(dbUsers) do fn(DB) end
   DB.version, DB.log, DB.seen, DB.chars = VERSION, DB.log or {}, DB.seen or {}, DB.chars or {}
   DB.opt = DB.opt or {}
-  if DB.opt.save == nil then DB.opt.save = (DB.opt.prompt == false) and "off" or "button" end   -- 0.7.0: quiet by default
+  if DB.opt.save == nil and DB.opt.prompt == false then DB.opt.save = "off" end      -- 0.4.0's switch-off stays off
+  -- 0.14.4: no button under the windows by default. 0.7.0-0.14.3 wrote "button" as the default, so a stored "button"
+  -- is turned off once; a choice made with /fmit reminder from now on is kept.
+  if not DB.opt.m0144 then
+    if DB.opt.save == "button" then DB.opt.save = nil end
+    DB.opt.m0144 = true
+  end
   DB.live = DB.live or {}
 end)
 

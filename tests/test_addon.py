@@ -738,6 +738,7 @@ class Addon(unittest.TestCase):
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):
+        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync on")')     # 0.14.4: off by default
         self.lua.execute('_t = 3000000; FMITrackerAppData = nil')
         self.g.fire('MAIL_SHOW')
         self.sale()
@@ -753,6 +754,7 @@ class Addon(unittest.TestCase):
     def test_the_autosync_waits_for_a_scan_that_is_being_read(self):
         # 0.11.7: closing the auction house right after the list came started a reload 1 s later and cut the Forever read at 45%
         self.lua.execute(self.REPL)
+        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync on")')
         self.lua.execute('_t = 3000000; FMITrackerAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}; '
                          'for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end')
         self.g.fire('AUCTION_HOUSE_SHOW')
@@ -779,7 +781,7 @@ class Addon(unittest.TestCase):
         self.assertIn('this item is in it', self.lua.eval('_said[#_said - 1]'))
 
     def test_stale_app_prices_show_the_button_at_the_auction_house_once_per_sync(self):
-        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync off")')
+        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync off"); SlashCmdList["FMITRACKER"]("reminder button")')
         self.lua.execute('_t = 3000000; FMITrackerAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertTrue(self.btn())
@@ -808,7 +810,8 @@ class Addon(unittest.TestCase):
     def btn(self):
         return bool(self.lua.eval('FMITracker.buttonShown()'))
 
-    def test_by_default_a_button_under_the_open_window_and_no_plate(self):
+    def test_the_reminder_button_under_the_open_window_and_no_plate(self):
+        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder button")')
         self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'button')
         self.g.fire('MAIL_SHOW')
         self.assertFalse(self.btn())                                    # nothing unsaved yet
@@ -840,6 +843,48 @@ class Addon(unittest.TestCase):
         self.lua.execute('SlashCmdList["FMITRACKER"]("reminder off")')
         self.assertFalse(self.shown())
         self.g.fire('MAIL_SHOW')
+        self.assertFalse(self.btn())
+
+    # ------------------------------------------------------------ no automatic reloads by default (0.14.4)
+    def test_no_autosync_by_default(self):
+        self.lua.execute('_t = 3000000; FMITrackerAppData = nil')
+        self.g.fire('MAIL_SHOW')
+        self.sale()
+        self.assertFalse(self.btn())                                    # no button under the window either
+        self.g.fire('MAIL_CLOSED'); self.g.run_timers()
+        self.g.fire('AUCTION_HOUSE_SHOW'); self.g.fire('AUCTION_HOUSE_CLOSED'); self.g.run_timers()
+        self.assertEqual(self.lua.eval('_reloads'), 0)
+        self.assertFalse(self.shown())
+        self.assertEqual(self.lua.eval('FMITracker.unsaved()'), 1)
+
+    def test_an_old_default_button_turns_off_once_and_a_new_choice_stays(self):
+        self.lua.execute('FMITrackerDB.opt = {save = "button"}')        # written by 0.7.0-0.14.3 as the default
+        self.g.fire('ADDON_LOADED', 'FMITracker')
+        self.g.fire('MAIL_SHOW')
+        self.sale()
+        self.assertFalse(self.btn())
+        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder button")')
+        self.g.fire('ADDON_LOADED', 'FMITracker')                       # the next session
+        self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'button')
+        self.lua.execute('FMITrackerDB.opt = {autosync = true}')        # an explicit autosync on stays
+        self.g.fire('ADDON_LOADED', 'FMITracker')
+        self.assertEqual(self.lua.eval('FMITrackerDB.opt.autosync'), True)
+
+    def test_reminder_button_is_a_child_of_its_window_and_covers_no_tabs(self):
+        self.lua.execute('MailFrame = CreateFrame("Frame"); SlashCmdList["FMITRACKER"]("reminder button")')
+        self.g.fire('MAIL_SHOW')
+        self.sale()
+        self.assertTrue(self.btn())
+        b = self.lua.eval('FMITracker.saveButton()')
+        self.assertEqual(self.lua.eval('FMITracker.saveButton():GetParent() == MailFrame'), True)
+        pts = self.lua.eval('FMITracker.saveButton()._points')
+        self.assertEqual(len(pts), 1)
+        p = pts[1]
+        self.assertEqual((p[1], p[3], p[4], p[5]), ('BOTTOMRIGHT', 'BOTTOMRIGHT', -8, 8))   # inside, above the corner
+        self.assertEqual(self.lua.eval('FMITracker.saveButton()._points[1][2] == MailFrame'), True)
+        self.assertTrue(b._shown)
+        self.lua.execute('MailFrame:Hide()')
+        self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 17)
         self.assertFalse(self.btn())
 
     def test_an_old_switch_off_stays_off(self):

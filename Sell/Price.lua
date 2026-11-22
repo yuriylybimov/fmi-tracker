@@ -76,6 +76,8 @@ local function beside(book, level, edition)
   if book.commodity and S.LIFO then return fit(level.price, edition) end
   return fit(level.price - 1, edition)
 end
+S.Beside = beside                     -- the screen's click on a price level
+
 
 function S.Propose(book, ctx)
   ctx = ctx or {}

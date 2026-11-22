@@ -1,5 +1,6 @@
 """Sell from Watch, the screen: the "FMI" tab at the auction house (Sell/UI.lua) on the widget fake of run_tracker.py.
-The screen only shows ns.Queue and forwards clicks and keys to it; these tests read what a player would see."""
+The screen only shows ns.Queue and forwards clicks and keys to it; these tests read what a player would see.
+0.14.4: a TSM-style post list (one row per entry, Post / Skip on the row, inline edits, the lots of one row below)."""
 import re
 import sys
 import unittest
@@ -66,13 +67,28 @@ class SellUI(unittest.TestCase):
     def scan(self):
         self.run_('click(FMITracker.sellUI().scan); ah_answer_all()')
 
+    def row(self, i):
+        return self.ev('FMITracker.sellUI().rows[%d]' % i)
+
+    def cur(self):
+        return self.ev('ns.Queue.Current().entry.itemId')
+
+    def coins(self, c):
+        return self.ev('ns.coins(%d)' % c)
+
+    def three(self):
+        """Three watched commodities, in the queue's order 2770, 2589, 3001."""
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 40))
+        self.commodity(2589, 500, [(500, 100)], (0, 2, 30))
+        self.commodity(3001, 400, [(400, 100)], (0, 3, 20))
+
     def state(self):
         return self.ev('(ns.Queue.State())')
 
     def shown(self, w):
         return bool(w._shown)
 
-    # ---------------------------------------------------------------- the brief's tests
+    # ---------------------------------------------------------------- the tab
 
     def test_tab_is_created_once_when_the_auction_house_opens(self):
         g = self.lua.globals()
@@ -93,8 +109,6 @@ class SellUI(unittest.TestCase):
         self.assertEqual(self.ev('#_ah.sent'), 0)                     # the tab never scans by itself
         self.assertEqual(self.state(), 'idle')
         self.assertEqual(self.ui().scan._text, self.L('scan'))
-        self.assertEqual(self.ui().title._text, self.L('title'))
-        self.assertEqual(self.ui().bags._text, self.L('bags') % (1, 1))
         self.run_('click(FMITracker.sellUI().scan)')
         self.assertEqual(self.ev('#_ah.sent'), 1)
         self.assertEqual(self.ui().scan._text, self.L('scanning') % (0, 1))
@@ -116,94 +130,329 @@ class SellUI(unittest.TestCase):
         self.lua.globals().fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW', AUCTIONEER)
         self.assertEqual(self.ev('#_ahtabs'), 1)
 
-    def test_card_shows_one_warning_and_the_rest_behind_i(self):
+    def test_the_screen_uses_blizzard_templates(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        u = self.ui()
+        for w in (u.scan, u.save, self.row(1).post, self.row(1).skip):
+            self.assertEqual(w._template, 'UIPanelButtonTemplate')
+        for k in ('qty', 'gold', 'silver', 'copper'):
+            self.assertEqual(self.ev('FMITracker.sellUI().edit.%s._template' % k), 'InputBoxTemplate')
+        self.assertEqual(u.list._template, 'InsetFrameTemplate')
+        self.assertEqual(u.lots._template, 'InsetFrameTemplate')
+
+    # ---------------------------------------------------------------- the rows
+
+    def test_rows_exist_on_open_with_app_prices(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
+        self.run_('FMITrackerAppData.items[2589][7] = nil; FMITrackerAppData.items[2589][1] = 45')   # market only
+        self.run_('C_Item.GetItemIconByID = function(id) return 1000 + id end')
+        self.open_tab()
+        self.assertEqual(self.ev('#_ah.sent'), 0)                               # no search on open
+        u = self.ui()
+        self.assertTrue(self.shown(u.scan))
+        self.assertTrue(self.shown(u.list))
+        r1, r2 = self.row(1), self.row(2)
+        self.assertEqual((r1.name._text, r1.qty._text), ('Copper Ore', self.L('qty') % 20))
+        self.assertEqual((r2.name._text, r2.qty._text), ('Linen Cloth', self.L('qty') % 10))
+        self.assertEqual(r1.price._text, self.L('approx') % self.coins(600))      # the app's usual price
+        self.assertEqual(r2.price._text, self.L('approx') % self.coins(45))       # else its market price
+        self.assertEqual(self.ev('FMITracker.sellUI().rows[1].icon._tex'), 3770)
+        self.assertEqual((r1.pct._text or '', r1.get._text or ''), ('', ''))
+        self.assertFalse(self.shown(r1.warn))
+        self.assertFalse(self.shown(self.row(3)))
+        for r in (r1, r2):                                                       # nothing to post before the scan
+            self.assertTrue(self.shown(r.post))
+            self.assertFalse(r.post._enabled)
+            self.assertFalse(r.skip._enabled)
+        self.assertFalse(self.shown(u.save))                                     # nothing unsaved, data fresh
+        self.assertFalse(self.shown(u.lots))
+        self.scan()                                                              # live prices
+        self.assertEqual(r1.price._text, self.coins(600))
+        self.assertEqual(r1.pct._text, self.L('pct') % 100)
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual(r1.get._text, self.L('youGet') % self.coins(c.net))
+        self.assertTrue(r1.post._enabled and r1.skip._enabled)
+        self.assertTrue(r2.post._enabled and r2.skip._enabled)
+        self.assertEqual(r2.pct._text or '', '')                                 # no usual: no %
+
+    def test_row_post_posts_that_row(self):
+        self.three()
+        self.open_tab()
+        self.scan()
+        self.assertEqual(self.cur(), 2770)
+        self.run_('click(FMITracker.sellUI().rows[2].post)')                     # the second row, at once
+        p = self.ev('_ah.posts[1]')
+        self.assertEqual((self.ev('#_ah.posts'), p.qty, p.unitPrice), (1, 30, 500))
+        self.assertEqual(self.ev('ns.Queue.Entries()[2].result.state'), 'posted')
+        r2 = self.row(2)
+        self.assertEqual(r2.get._text, self.L('state', 'posted'))
+        self.assertEqual(r2._alpha, 0.5)                                         # dimmed
+        self.assertFalse(self.shown(r2.post))
+        self.assertEqual(self.cur(), 2770)                                       # the first open row is next
+        self.run_('FMITracker.sellPost()')                                        # the key: the first open row
+        self.assertEqual(self.ev('_ah.posts[2].unitPrice'), 600)
+        self.assertEqual(self.cur(), 3001)
+
+    def test_row_skip_skips_that_row(self):
+        self.three()
+        self.open_tab()
+        self.scan()
+        self.run_('click(FMITracker.sellUI().rows[3].skip)')
+        self.assertEqual(self.ev('ns.Queue.Entries()[3].result.state'), 'skipped')
+        self.assertIsNone(self.ev('ns.Queue.Entries()[1].result'))
+        self.assertEqual(self.row(3).get._text, self.L('state', 'skipped'))
+        self.assertEqual(self.row(3)._alpha, 0.5)
+        self.assertEqual(self.row(3).price._text or '', '')                      # skipped: no price
+        self.assertEqual(self.cur(), 2770)
+        self.run_('FMITracker.sellSkip()')
+        self.assertEqual(self.cur(), 2589)
+        self.run_('click(FMITracker.sellUI().rows[2].skip)')
+        self.assertEqual(self.state(), 'done')
+        self.assertEqual(self.ui().message._text, self.L('summary') % (0, self.L('youGet') % self.coins(0),
+                                                                      self.coins(0), 3))
+        self.assertTrue(self.shown(self.ui().list))                              # the rows stay, then one line
+
+    def test_row_buttons_wait_for_the_dialog_and_the_refresh(self):
+        self.three()
+        self.open_tab()
+        self.scan()
+        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().rows[1].post)')
+        self.assertEqual(self.state(), 'confirm')
+        r1, r2 = self.row(1), self.row(2)
+        self.assertEqual(r1.get._text, self.L('state', 'confirm'))
+        self.assertFalse(r1.post._enabled)
+        self.assertTrue(r1.skip._enabled)
+        self.assertFalse(r2.post._enabled or r2.skip._enabled)                  # the game's dialog first
+        self.run_('FMITracker.sellUI().rows[2].skip._h.OnClick(FMITracker.sellUI().rows[2].skip)')   # a stray click
+        self.assertIsNone(self.ev('ns.Queue.Entries()[1].result'))               # never skips another row
+        self.run_('click(FMITracker.sellUI().rows[1].skip); _ah.needsConfirm = false')
+        self.assertEqual(self.cur(), 2589)
+        self.run_('_t = _t + 61; click(FMITracker.sellUI().rows[2].post)')       # an old book: asked again
+        self.assertEqual(self.state(), 'refreshing')
+        self.assertEqual(r2.get._text, self.L('state', 'refreshing'))
+        self.assertFalse(r2.post._enabled)
+        self.run_('ah_answer_all(); _slots[0][2] = nil; click(FMITracker.sellUI().rows[2].post)')
+        self.assertEqual(self.state(), 'gone')
+        self.assertEqual(r2.get._text, self.L('state', 'gone'))
+        self.assertTrue(r2.skip._enabled)
+
+    def test_post_button_says_post_anyway_and_turns_yellow_on_warnings(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 500, [(300, 100)], (0, 2, 10))                    # 40% under the usual: below_min
+        self.commodity(3001, 500, [(420, 100)], (0, 3, 10))                    # 16% under: cheap
+        self.open_tab()
+        self.scan()
+        r = [self.row(i) for i in (1, 2, 3)]
+        self.assertEqual([x.post._text for x in r], [self.L('post'), self.L('postAnyway'), self.L('post')])
+        vertex = lambda i: list(self.ev('FMITracker.sellUI().rows[%d].post:GetNormalTexture()._vertex' % i).values())
+        self.assertEqual([vertex(i) for i in (1, 2, 3)], [[1, 1, 1], [1, 0.82, 0], [1, 0.82, 0]])
+        self.run_('FMITracker.sellPost()')                                        # 2770 posted
+        self.assertEqual(self.cur(), 2589)
+        self.run_('FMITracker.sellPost()')
+        self.assertEqual(self.ev('#_ah.posts'), 1)                               # the key never posts on below_min
+        self.run_('click(FMITracker.sellUI().rows[2].post)')                     # a click on "Post anyway" does
+        self.assertEqual(self.ev('#_ah.posts'), 2)
+
+    def test_warning_icon_tooltip_lists_all_warnings(self):
         # our own 50 at 3s are the lowest: proposed 300, under 70% of the usual 600 (below_min), own lots, data 7 h old
         self.commodity(2770, 600, [(300, 50, True), (310, 500)], (0, 1, 20))
+        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
         self.run_('FMITrackerAppData.at = _t - 7 * 3600')
         self.open_tab()
         self.scan()
-        codes = self.ev('(function() local o = {} for _, w in ipairs(ns.Queue.Current().warnings) do '
-                        'o[#o + 1] = w.code end return table.concat(o, ",") end)()')
-        self.assertEqual(codes, 'below_min,own,stale')
-        u = self.ui()
-        self.assertTrue(self.shown(u.card))
-        self.assertEqual(u.warn._text, self.L('warn', 'below_min') % self.ev('ns.coins(420)'))
-        self.assertTrue(self.shown(u.info))
-        self.run_('FMITracker.sellUI().info._h.OnEnter(FMITracker.sellUI().info)')
+        r1 = self.row(1)
+        self.assertTrue(self.shown(r1.warn))
+        self.run_('local w = FMITracker.sellUI().rows[1].warn; w._h.OnEnter(w)')
         lines = list(self.ev('GameTooltip._lines').values())
-        self.assertEqual(lines, [self.L('warn', 'own') % (50, self.ev('ns.coins(300)')), self.L('warn', 'stale') % 7])
-        self.assertNotIn(u.warn._text, lines)
-        # the card's other lines: the levels with ours marked, the data line, the numbers
-        self.assertEqual(u.levels._text, self.L('auctionNow') + '  ' + '   '.join([
-            self.L('level') % (self.ev('ns.coins(300)'), 50) + ' ' + self.L('you'),
-            self.L('level') % (self.ev('ns.coins(310)'), 500)]))
-        # the vendor price is the one the client knows (GetItemInfo of the fake: 10c for Copper Ore)
-        self.assertEqual(u.data._text, self.L('usual') % self.ev('ns.coins(600)') + self.L('sep')
-                         + self.L('vendor') % self.ev('ns.coins(10)'))
-        self.assertEqual(u.name._text, 'Copper Ore')
-        self.assertEqual((u.qty._text, u.gold._text, u.silver._text, u.copper._text), ('20', '', '3', '0'))
-        c = self.ev('ns.Queue.Current()')
-        self.assertEqual(u.deposit._text, self.L('deposit') % self.ev('ns.coins(%d)' % c.deposit) + self.L('sep')
-                         + self.L('youGet') % self.ev('ns.coins(%d)' % c.net))
-        # one warning: no "i"; none: no sentence (the data age is the card's: fresh data needs a new card)
-        self.run_('FMITrackerAppData.at = _t + 61; _t = _t + 61; ns.Queue.Post(false); ah_answer_all(); '
-                  'ns.Queue.Set("price", 600)')
-        self.assertEqual(u.warn._text, self.L('warn', 'own') % (50, self.ev('ns.coins(300)')))
-        self.assertFalse(self.shown(u.info))
-        self.run_('_ah.commodity[2770] = { { unitPrice = 610, quantity = 500 } }; _t = _t + 61; ns.Queue.Post(false); '
-                  'ah_answer_all()')                                  # asked again: our lots are gone
-        self.assertEqual(self.ev('#ns.Queue.Current().warnings'), 0)
-        self.assertFalse(self.shown(u.warn))
-        self.assertFalse(self.shown(u.info))
+        self.assertEqual(lines, [self.L('warn', 'below_min') % self.coins(420),
+                                 self.L('warn', 'own') % (50, self.coins(300)),
+                                 self.L('warn', 'stale') % 7])
+        self.assertTrue(self.shown(self.row(2).warn))                            # stale too
+        self.run_('FMITrackerAppData.at = _t; _t = _t + 61; click(FMITracker.sellUI().rows[2].post); ah_answer_all()')
+        self.assertFalse(self.shown(self.row(2).warn))                          # fresh data: no warning, no icon
 
-    def test_post_button_states(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+    def test_many_rows_scroll_with_the_wheel(self):
+        for i in range(12):
+            self.commodity(5000 + i, 1000 - i, [(1000 - i, 100)], (0, i + 1, 1))
         self.open_tab()
         self.scan()
-        u = self.ui()
-        post = u.post
-        self.assertEqual((post._text, post._enabled), (self.L('post'), True))          # normal
-        self.assertEqual(self.ev('FMITracker.sellUI().post:GetNormalTexture()._vertex[3]'), 1)
-        self.run_('type_in(FMITracker.sellUI().silver, "4"); type_in(FMITracker.sellUI().copper, "80")')
-        self.assertEqual(self.ev('ns.Queue.Current().price'), 480)                    # 20% under the usual: cheap
-        self.assertEqual(self.ev('ns.Queue.Current().warnings[1].code'), 'cheap')
-        self.assertEqual((post._text, post._enabled), (self.L('post'), True))          # yellow
-        self.assertEqual(list(self.ev('FMITracker.sellUI().post:GetNormalTexture()._vertex').values()), [1, 0.82, 0])
-        self.run_('type_in(FMITracker.sellUI().silver, "3")')                          # 380: below the minimum
-        self.assertEqual(self.ev('ns.Queue.Current().warnings[1].code'), 'below_min')
-        self.assertEqual((post._text, post._enabled), (self.L('postAnyway'), True))
-        self.run_('type_in(FMITracker.sellUI().silver, ""); type_in(FMITracker.sellUI().copper, "")')
-        self.assertIsNone(self.ev('ns.Queue.Current().price'))
-        self.assertFalse(post._enabled)                                                # no price
-        self.assertEqual(post._text, self.L('post'))
-        self.run_('type_in(FMITracker.sellUI().silver, "3"); type_in(FMITracker.sellUI().copper, "80")')
-        self.run_('click(FMITracker.sellUI().post)')                                   # a click posts anyway
-        self.assertEqual(self.ev('#_ah.posts'), 1)
-        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 380)
-        self.assertEqual(self.state(), 'done')
-        self.assertFalse(self.shown(u.card))
+        n = len(self.ev('FMITracker.sellUI().rows'))
+        self.assertLess(n, 12)
+        self.assertEqual(self.row(1).name._text, self.ev('ns.Queue.Entries()[1].name'))
+        self.run_('FMITracker.sellUI().list._h.OnMouseWheel(FMITracker.sellUI().list, -1)')
+        self.assertEqual(self.row(1).name._text, self.ev('ns.Queue.Entries()[2].name'))
+        self.run_('click(FMITracker.sellUI().rows[1].post)')                     # the row's own entry posts
+        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 999)
+        self.run_('ns.Queue.Open(12)')
+        self.assertEqual(self.ev('FMITracker.sellUI().rows[%d].name._text' % n), self.ev('ns.Queue.Entries()[12].name'))
 
-    def test_post_is_disabled_while_refreshing_and_on_a_retail_price_out_of_silver(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 500, [(500, 100)], (0, 2, 20))
+    # ---------------------------------------------------------------- editing in place
+
+    def boxes(self):
+        return tuple(self.ev('FMITracker.sellUI().edit.%s._text' % k) or '' for k in ('gold', 'silver', 'copper'))
+
+    def test_inline_price_edit_applies_on_enter_and_cancels_on_escape(self):
+        self.three()
         self.open_tab()
         self.scan()
-        self.run_('_t = _t + 61; click(FMITracker.sellUI().skip)')
+        e = 'FMITracker.sellUI().edit'
+        self.assertFalse(self.shown(self.ev(e + '.gold')))
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn)')
+        self.assertTrue(self.shown(self.ev(e + '.gold')))
+        self.assertFalse(self.shown(self.row(1).price))                          # the boxes stand in its place
+        self.assertEqual(self.boxes(), ('', '6', '0'))                           # what Post would send
+        self.assertTrue(self.ev(e + '.gold:HasFocus()'))
+        self.run_('type_in(%s.silver, "5")' % e)
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 600)               # nothing until Enter
+        self.run_('%s.silver._h.OnEnterPressed(%s.silver)' % (e, e))
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 500)
+        self.assertFalse(self.shown(self.ev(e + '.gold')))
+        self.assertEqual(self.row(1).price._text, self.coins(500))
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn); type_in(%s.silver, "9"); '
+                  '%s.silver._h.OnEscapePressed(%s.silver)' % (e, e, e))
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 500)               # Esc: nothing changes
+        self.assertFalse(self.shown(self.ev(e + '.silver')))
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn); type_in(%s.silver, "7"); %s.silver:ClearFocus(); '
+                  'run_timers()' % (e, e))
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 700)               # focus lost applies too
+        self.assertFalse(self.shown(self.ev(e + '.silver')))
+        # the quantity, on another row: the row becomes the card; the typed number is clamped to the bags
+        self.run_('click(FMITracker.sellUI().rows[2].qtyBtn)')
+        self.assertEqual(self.cur(), 2589)
+        self.assertTrue(self.shown(self.ev(e + '.qty')))
+        self.assertEqual(self.ev(e + '.qty._text'), '30')
+        self.run_('type_in(%s.qty, "500"); %s.qty._h.OnEnterPressed(%s.qty)' % (e, e, e))
+        self.assertEqual(self.ev('ns.Queue.Current().qty'), 30)
+        self.assertEqual(self.row(2).qty._text, self.L('qty') % 30)
+        self.run_('click(FMITracker.sellUI().rows[2].qtyBtn); type_in(%s.qty, "12"); %s.qty._h.OnEnterPressed(%s.qty)'
+                  % (e, e, e))
+        self.assertEqual(self.row(2).qty._text, self.L('qty') % 12)
+        self.run_('click(FMITracker.sellUI().rows[2].post)')
+        self.assertEqual(self.ev('_ah.posts[1].qty'), 12)
+
+    def test_typing_never_carries_to_another_row_and_post_sends_what_the_box_shows(self):
+        self.three()
+        self.open_tab()
+        self.scan()
+        e = 'FMITracker.sellUI().edit'
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn); type_in(%s.silver, "9")' % e)
+        self.run_('click(FMITracker.sellUI().rows[2].skip)')                     # ends the typing first: applied
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].summary.price'), 900)
+        self.assertFalse(self.shown(self.ev(e + '.silver')))
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn); type_in(%s.silver, "8")' % e)
+        self.run_('ns.Queue.Open(3)')                                            # the card changes under the boxes
+        self.assertFalse(self.shown(self.ev(e + '.silver')))
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 400)               # not the typed 8s
+        self.assertEqual(self.ev('ns.Queue.Entries()[1].summary.price'), 900)
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn); type_in(%s.silver, "8")' % e)
+        self.run_('click(FMITracker.sellUI().rows[1].post)')                     # posts what was typed
+        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 800)
+        self.run_('_t = _t + 61; ns.Queue.Post(false); click(FMITracker.sellUI().rows[3].priceBtn)')   # asked again
         self.assertEqual(self.state(), 'refreshing')
+        self.assertFalse(self.shown(self.ev(e + '.gold')))
+
+    def test_retail_hides_the_copper_box(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.run_('WOW_PROJECT_ID = 1')
+        self.open_tab()
+        self.scan()
+        e = 'FMITracker.sellUI().edit'
+        self.run_('click(FMITracker.sellUI().rows[1].priceBtn)')
+        self.assertFalse(self.shown(self.ev(e + '.copper')))
+        self.assertFalse(self.shown(self.ev(e + '.coppericon')))
+        self.assertEqual(self.ev(e + '.gold._max'), 7)
+        self.run_('%s.copper._text = "55"; type_in(%s.silver, "7"); %s.silver._h.OnEnterPressed(%s.silver)'
+                  % (e, e, e, e))
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 700)               # the hidden copper box counts 0
+        self.assertTrue(self.row(1).post._enabled)
+
+    # ---------------------------------------------------------------- the lots under the list
+
+    def test_lot_click_sets_the_row_price(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 500, [(480, 3, True), (500, 40), (520, 200)], (0, 2, 10))
+        self.run_('FMITrackerAppData.watch[4000] = true; FMITrackerAppData.items[4000] = { 900, 900, 1, 1, nil, 0, 900 }; '
+                  '_slots[0][3] = { id = 4000, n = 1 }; '
+                  '_ah.items["4000:0:0:0"] = { { buyoutAmount = 880, quantity = 1 }, { buyoutAmount = 950, quantity = 1 } }')
+        self.open_tab()
+        self.scan()
         u = self.ui()
-        self.assertFalse(u.post._enabled)
-        self.assertTrue(u.skip._enabled)
-        self.assertEqual(u.note._text, self.L('refreshing'))
-        self.run_('ah_answer_all(); ns.Queue.Current().edition = "retail"; ns.Queue.Set("price", 550)')
-        self.assertFalse(u.post._enabled)                                              # retail takes whole silver
+        lots = lambda k: self.ev('FMITracker.sellUI().lots.rows[%d]' % k)
+        self.assertTrue(self.shown(u.lots))                                      # the first open row's lots
+        self.assertEqual(lots(1).price._text, self.coins(600))
+        self.assertFalse(self.shown(lots(2)))
+        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnEnter(r)')       # a hovered row's lots
+        self.assertEqual([lots(k).price._text for k in (1, 2, 3)], [self.coins(p) for p in (480, 500, 520)])
+        self.assertEqual([lots(k).avail._text for k in (1, 2, 3)], ['3', '40', '200'])
+        self.assertEqual([lots(k).pct._text for k in (1, 2, 3)], [self.L('pct') % p for p in (96, 100, 104)])
+        self.assertEqual([lots(k).own._text or '' for k in (1, 2, 3)], [self.L('yours'), '', ''])
+        self.assertTrue(self.shown(self.row(2).sel))
+        self.run_('click(FMITracker.sellUI().lots.rows[3])')                     # a commodity: the level's price
+        self.assertEqual(self.cur(), 2589)
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 520)
+        self.assertEqual(self.row(2).price._text, self.coins(520))
+        self.run_('local r = FMITracker.sellUI().rows[3]; r._h.OnEnter(r); click(FMITracker.sellUI().lots.rows[2])')
+        self.assertEqual(self.cur(), 4000)
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 949)               # an item: one copper below
+        self.run_('_ah.items["4000:0:0:0"] = {}; _t = _t + 61; click(FMITracker.sellUI().rows[3].skip); '
+                  'ns.Queue.Open(3); ah_answer_all()')
+        self.assertEqual(u.lots.empty._text, self.L('noLots'))
+
+    def test_lots_are_capped_at_six(self):
+        self.commodity(2770, 600, [(600 + i, 10) for i in range(9)], (0, 1, 20))
+        self.open_tab()
+        self.scan()
+        self.assertEqual(len(self.ev('FMITracker.sellUI().lots.rows')), 6)
+
+    # ---------------------------------------------------------------- the top line
+
+    def test_save_button_shows_unsaved_count(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        u = self.ui()
+        self.assertFalse(self.shown(u.save))
+        self.run_('ns.Noted(); ns.Noted()')
+        self.assertTrue(self.shown(u.save))
+        self.assertEqual(u.save._text, self.L('saveN') % 2)
+        self.assertEqual(u.save._template, 'UIPanelButtonTemplate')
+        self.run_('click(FMITracker.sellUI().save)')
+        self.assertEqual(self.ev('_reloads'), 1)
+        self.assertFalse(self.ev('FMITracker.buttonShown()'))                     # no second button under the window
+
+    def test_save_button_loads_stale_app_prices(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.run_('FMITrackerAppData.written = _t - 7200')
+        self.open_tab()
+        u = self.ui()
+        self.assertTrue(self.shown(u.save))
+        self.assertEqual(u.save._text, self.L('loadPrices'))
+
+    def test_duration_setting_fixed_value_is_used(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.open_tab()
+        slash = lambda m: self.run_('SlashCmdList["FMITRACKER"]("%s")' % m)
+        slash('duration 12')                                                     # not a Forever duration
+        self.assertIsNone(self.ev('FMITrackerDB.opt.duration'))
+        slash('duration 8')
+        self.assertEqual(self.ev('FMITrackerDB.opt.duration'), 8)
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Current().duration'), 8)
+        self.run_('click(FMITracker.sellUI().rows[1].post)')
+        self.assertEqual(self.ev('_ah.posts[1].duration'), 2)                    # 8 h is the second index
+        slash('duration auto')
+        self.assertIsNone(self.ev('FMITrackerDB.opt.duration'))
+
+    # ---------------------------------------------------------------- one sentence instead of the list
 
     def test_empty_states_say_what_to_do(self):
         self.run_('FMITrackerAppData = nil')
         self.open_tab()
         u = self.ui()
         self.assertEqual((u.message._text, self.shown(u.message)), (self.L('noData'), True))
-        self.assertFalse(self.shown(u.card))
         self.assertFalse(self.shown(u.list))
+        self.assertFalse(self.shown(u.lots))
         self.assertFalse(self.shown(u.scan))
         self.run_('FMITrackerAppData = { v = 2, faction = "Horde", at = _t, watch = {}, items = {} }; '
                   'FMITracker.sellUI().frame:Hide(); FMITracker.sellUI().frame:Show()')
@@ -211,12 +460,64 @@ class SellUI(unittest.TestCase):
         self.assertFalse(self.shown(u.scan))
         self.run_('FMITrackerAppData.watch[2770] = true; fire("BAG_UPDATE_DELAYED")')  # watched, not in the bags
         self.assertEqual(u.message._text, self.L('noneInBags'))
-        self.assertEqual(u.bags._text, self.L('bags') % (0, 1))
         self.assertTrue(self.shown(u.scan))
         self.run_('click(FMITracker.sellUI().scan)')
         self.assertEqual(self.state(), 'done')
         self.assertEqual(u.message._text, self.L('noneInBags'))
         self.assertFalse(self.shown(u.list))
+
+    def test_stuck_state_says_relog(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.commodity(2589, 50, [(50, 100)], (0, 2, 20))
+        self.open_tab()
+        self.run_('click(FMITracker.sellUI().scan); run_timers()')       # the first search times out
+        self.assertEqual(self.state(), 'stuck')
+        u = self.ui()
+        self.assertEqual((u.message._text, self.shown(u.message)), (self.L('stuck'), True))
+        self.assertFalse(self.shown(u.list))
+        self.assertFalse(self.shown(u.lots))
+        self.assertEqual((u.scan._text, u.scan._enabled), (self.L('scan'), True))   # scan again after a relog
+
+    def test_the_app_data_note_is_one_sentence_by_the_scan_button(self):
+        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
+        self.run_('FMITrackerAppData.v = nil; FMITrackerAppData.faction = nil')
+        self.open_tab()
+        u = self.ui()
+        self.assertEqual((u.note._text, self.shown(u.note)), (self.L('oldFormat'), True))
+        self.run_('FMITrackerAppData.v = 2; FMITrackerAppData.faction = "Alliance"; fire("BAG_UPDATE_DELAYED")')
+        self.assertEqual(u.note._text, self.L('otherHouse'))
+        self.assertEqual(self.row(1).price._text or '', '')                      # no app price for this house
+        self.run_('FMITrackerAppData.faction = "Horde"; fire("BAG_UPDATE_DELAYED")')
+        self.assertFalse(self.shown(u.note))
+
+    def test_a_negative_summary_says_you_lose(self):
+        # vendor-priced junk posted anyway: the deposit is more than the sale
+        self.commodity(2589, 1, [(1, 100)], (0, 1, 10))
+        self.open_tab()
+        self.scan()
+        self.run_('click(FMITracker.sellUI().rows[1].post)')
+        s = self.ev('ns.Queue.Summary()')
+        self.assertLess(s.gold, 0)
+        self.assertEqual(self.ui().message._text, self.L('summary') % (
+            1, self.L('youLose') % self.coins(-s.gold), self.coins(s.deposit), 0))
+
+    def test_scan_cannot_restart_a_running_queue(self):
+        self.three()
+        self.open_tab()
+        scan = self.ui().scan
+        self.assertTrue(scan._enabled)
+        self.run_('click(FMITracker.sellUI().scan)')
+        self.assertFalse(scan._enabled)                                         # scanning
+        self.run_('ah_answer_all()')
+        self.assertFalse(scan._enabled)                                         # ready
+        sent = self.ev('#_ah.sent')
+        self.run_('FMITracker.sellUI().scan._h.OnClick(FMITracker.sellUI().scan)')   # even a stray click
+        self.assertEqual((self.state(), self.ev('#_ah.sent')), ('ready', sent))
+        self.run_('FMITracker.sellSkip(); FMITracker.sellSkip(); FMITracker.sellSkip()')
+        self.assertEqual(self.state(), 'done')
+        self.assertTrue(scan._enabled)                                          # done: scan again
+
+    # ---------------------------------------------------------------- the rules of the screen
 
     def test_every_visible_string_comes_from_the_locale_table(self):
         # every text of the locale table is marked; every text the screen shows, without the marked parts, the item
@@ -232,27 +533,32 @@ class SellUI(unittest.TestCase):
         self.commodity(2770, 600, [(300, 50, True), (310, 500)], (0, 1, 20), per_day=500)
         self.commodity(2589, 50, [(5, 100)], (0, 2, 10))
         self.run_('FMITrackerDB.sell[2589] = { 13, _t, _t }; FMITrackerDB.sell[2770] = { 1, _t, _t }')
-        self.run_('click(FMITracker.sellUI().scan); ah_answer_all()')                         # scanning, then a card
-        self.run_('FMITracker.sellUI().info._h.OnEnter(FMITracker.sellUI().info)')
+        self.run_('fire("BAG_UPDATE_DELAYED"); ns.Noted()')                                  # rows with "~", Save (1)
+        self.run_('click(FMITracker.sellUI().scan); ah_answer_all()')                         # scanning, then rows
+        self.run_('local w = FMITracker.sellUI().rows[1].warn; w._h.OnEnter(w)')
         self.run_('ns.Queue.Set("price", 460)')                                                # cheap
         self.run_('ns.Queue.Set("price", 5000)')                                               # high, slow
-        self.run_('FMITracker.sellUI().info._h.OnEnter(FMITracker.sellUI().info)')
+        self.run_('local w = FMITracker.sellUI().rows[1].warn; w._h.OnEnter(w)')
         self.run_('ns.Queue.Set("price", 1)')                                                  # vendor, below_min
-        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().post)')                 # confirm
-        self.run_('click(FMITracker.sellUI().skip)')                                           # the next card
-        self.run_('_ah.needsConfirm = false; _slots[0][2] = nil; click(FMITracker.sellUI().post)')   # gone
-        self.run_('click(FMITracker.sellUI().skip)')                                           # done: the summary
+        self.run_('local w = FMITracker.sellUI().rows[1].warn; w._h.OnEnter(w)')
+        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().rows[1].post)')         # confirm
+        self.run_('click(FMITracker.sellUI().rows[1].skip)')                                   # skipped
+        self.run_('_ah.needsConfirm = false; _slots[0][2] = nil; click(FMITracker.sellUI().rows[2].post)')   # gone
+        self.run_('click(FMITracker.sellUI().rows[2].skip)')                                   # done: the summary
         self.run_('FMITrackerAppData.faction = "Alliance"; click(FMITracker.sellUI().scan); ah_answer_all(); '
-                  'click(FMITracker.sellUI().skip)')                                             # other house
+                  'FMITracker.sellSkip()')                                                       # other house
         self.run_('_slots[0][2] = { id = 2589, n = 10 }; _ah.commodity[2589] = {}; FMITrackerAppData.faction = "Horde"; '
                   'FMITrackerAppData.items[2589] = nil; '
-                  'click(FMITracker.sellUI().scan); ah_answer_all(); click(FMITracker.sellUI().skip)')  # no lots, no price
+                  'click(FMITracker.sellUI().scan); ah_answer_all(); FMITracker.sellSkip()')    # no lots, no price
+        self.run_('local r = FMITracker.sellUI().rows[2]; r._h.OnEnter(r)')
         self.run_('_ah.commodity[2589] = { { unitPrice = 5, quantity = 2 }, { unitPrice = 50, quantity = 500 } }; '
-                  'click(FMITracker.sellUI().skip); '
-                  'click(FMITracker.sellUI().scan); ah_answer_all(); click(FMITracker.sellUI().skip)')  # bait
-        self.run_('FMITrackerAppData.v = 1')                                                   # format 1
-        self.run_('_t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all(); FMITrackerAppData.v = 2')
-        self.run_('click(FMITracker.sellUI().post)')                                           # posted
+                  'FMITracker.sellSkip(); '
+                  'click(FMITracker.sellUI().scan); ah_answer_all(); FMITracker.sellSkip()')    # bait
+        self.run_('local w = FMITracker.sellUI().rows[2].warn; w._h.OnEnter(w)')               # the bait row
+        self.run_('FMITrackerAppData.v = 1; fire("BAG_UPDATE_DELAYED")')                       # format 1
+        self.run_('_t = _t + 61; click(FMITracker.sellUI().rows[2].post)')                     # refreshing
+        self.run_('ah_answer_all(); FMITrackerAppData.v = 2')
+        self.run_('click(FMITracker.sellUI().rows[2].post)')                                   # posted
         self.run_('click(FMITracker.sellUI().scan); run_timers()')                             # stuck
         names = ['Copper Ore', 'Linen Cloth']
         texts = list(self.ev('_texts').values())
@@ -270,39 +576,30 @@ class SellUI(unittest.TestCase):
                 left.append(t)
         self.assertEqual(left, [])
         shown = ''.join(texts)
-        for key in ('noData', 'watchEmpty', 'noneInBags', 'scanning', 'confirm', 'gone', 'summary', 'stuck', 'oldFormat',
-                    'otherHouse', 'noLots', 'noPrice', 'postAnyway', 'markPosted', 'markSkipped'):
+        for key in ('noData', 'watchEmpty', 'noneInBags', 'scanning', 'summary', 'stuck', 'oldFormat', 'otherHouse',
+                    'noLots', 'setPrice', 'postAnyway', 'approx', 'saveN', 'colPrice', 'colAvail', 'colPct', 'yours'):
             self.assertIn(self.L(key).split('%')[0], shown, key)
+        for st in ('posted', 'skipped', 'gone', 'confirm', 'refreshing'):
+            self.assertIn(self.L('state', st), shown, st)
         for code in ('vendor', 'below_min', 'cheap', 'bait', 'slow', 'high', 'own', 'stale'):
             self.assertIn(self.L('warn', code).split('%')[0], shown, code)
 
-    # ---------------------------------------------------------------- the rulings
+    def test_the_old_card_texts_are_gone(self):
+        for key in ('title', 'bags', 'position', 'markOk', 'markWarn', 'markFail', 'markPosted', 'markSkipped',
+                    'markGone', 'auctionNow', 'level', 'postQty', 'at', 'forHours', 'hours', 'deposit', 'sells',
+                    'refreshing', 'confirm', 'gone', 'failed', 'noPrice'):
+            self.assertIsNone(self.ns['L'][key], key)
+        ui = (ROOT / 'Sell/UI.lua').read_text(encoding='utf-8')
+        self.assertNotIn('SetColorTexture', ui)                                  # no colours of our own
+        self.assertNotIn('SetBackdrop', ui)
 
-    def test_stuck_state_says_relog(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 50, [(50, 100)], (0, 2, 20))
-        self.open_tab()
-        self.run_('click(FMITracker.sellUI().scan); run_timers()')       # the first search times out
-        self.assertEqual(self.state(), 'stuck')
-        u = self.ui()
-        self.assertEqual((u.message._text, self.shown(u.message)), (self.L('stuck'), True))
-        self.assertFalse(self.shown(u.card))
-        self.assertEqual((u.scan._text, u.scan._enabled), (self.L('scan'), True))   # scan again after a relog
-
-    def test_confirm_state_shows_skip(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 50, [(50, 100)], (0, 2, 20))
-        self.open_tab()
-        self.scan()
-        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().post)')
-        self.assertEqual(self.state(), 'confirm')
-        u = self.ui()
-        self.assertFalse(u.post._enabled)
-        self.assertTrue(u.skip._enabled)
-        self.assertEqual(u.note._text, self.L('confirm'))
-        self.run_('click(FMITracker.sellUI().skip)')
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
-        self.assertEqual(u.rows[1].mark._text, self.L('markSkipped'))
+    def test_post_and_skip_are_reached_only_from_clicks_and_keys(self):
+        ui = (ROOT / 'Sell/UI.lua').read_text(encoding='utf-8')
+        posts = [ln for ln in ui.splitlines() if 'Q.Post' in ln and not ln.lstrip().startswith('--')]
+        self.assertEqual(len(posts), 2, posts)                                   # rowPost (OnClick) and the key
+        new_globals = set(re.findall(r'^([A-Z][A-Za-z_]+)\s*=', ui, re.M))
+        self.assertEqual(new_globals, {'BINDING_HEADER_FMITRACKER', 'BINDING_NAME_FMITRACKER_POST',
+                                       'BINDING_NAME_FMITRACKER_SKIP'})
 
     def test_bindings_call_post_from_key_and_skip(self):
         root = ET.parse(ROOT / 'Bindings.xml').getroot()
@@ -317,248 +614,32 @@ class SellUI(unittest.TestCase):
         self.assertEqual(g.BINDING_HEADER_FMITRACKER, self.L('bindHeader'))
         self.assertEqual(g.BINDING_NAME_FMITRACKER_POST, self.L('bindPost'))
         self.assertEqual(g.BINDING_NAME_FMITRACKER_SKIP, self.L('bindSkip'))
-        # a blocking card (the vendor pays more): the key does not post, Skip by key goes on, the next card posts
+        # a blocking row (the vendor pays more): the key does not post, Skip by key goes on, the next row posts
         self.commodity(2589, 50, [(5, 100)], (0, 1, 10))
         self.run_('FMITrackerDB.sell[2589] = { 13, _t, _t }')
         self.commodity(2770, 1, [(600, 100)], (0, 2, 20))
         self.open_tab()
         self.scan()
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
+        self.assertEqual(self.cur(), 2589)
         self.run_('FMITracker.sellPost()')
         self.assertEqual(self.ev('#_ah.posts'), 0)
         self.run_('FMITracker.sellSkip()')
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2770)
+        self.assertEqual(self.cur(), 2770)
         self.run_('FMITracker.sellUI().frame:Hide(); FMITracker.sellPost()')           # another tab is open
         self.assertEqual(self.ev('#_ah.posts'), 0)
         self.run_('FMITracker.sellUI().frame:Show(); FMITracker.sellPost()')
         self.assertEqual(self.ev('#_ah.posts'), 1)
         self.assertEqual(self.state(), 'done')
 
-    def test_every_row_shows_its_price_and_mark_after_the_scan(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))                    # no warning
-        self.commodity(2589, 500, [(300, 100)], (0, 2, 10))                    # 40% under the usual: below_min
-        self.commodity(3001, 10, [(10, 100)], (0, 3, 10))
+    def test_keys_act_on_the_first_open_row(self):
+        self.three()
         self.open_tab()
         self.scan()
-        u = self.ui()
-        names = [self.ev('ns.Queue.Entries()[%d].itemId' % i) for i in (1, 2, 3)]
-        self.assertEqual(names, [2770, 2589, 3001])
-        self.assertEqual([u.rows[i].price._text for i in (1, 2, 3)],
-                         [self.ev('ns.coins(%d)' % p) for p in (600, 300, 10)])
-        self.assertEqual([u.rows[i].mark._text for i in (1, 2, 3)],
-                         [self.L('markOk'), self.L('markWarn'), self.L('markOk')])
-        self.assertEqual(self.ev('ns.Queue.Entries()[2].summary.warn'), 'below_min')
-        self.run_('ns.Queue.Set("price", 50)')                                 # the card's edit shows in its row
-        self.assertEqual(u.rows[1].mark._text, self.L('markWarn'))
-        self.run_('click(FMITracker.sellUI().skip)')
-        self.assertEqual(u.rows[1].price._text, '')                             # skipped: no price
-        self.assertEqual(u.rows[1].mark._text, self.L('markSkipped'))
-        self.assertEqual(u.rows[3].price._text, self.ev('ns.coins(10)'))
-
-    def test_scan_cannot_restart_a_running_queue(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
-        self.commodity(3001, 10, [(10, 100)], (0, 3, 10))
-        self.open_tab()
-        scan = self.ui().scan
-        self.assertTrue(scan._enabled)                                          # idle
-        self.run_('click(FMITracker.sellUI().scan)')
-        self.assertFalse(scan._enabled)                                         # scanning
-        self.run_('ah_answer_all()')
-        for setup, st in (('', 'ready'), ('_ah.needsConfirm = true; click(FMITracker.sellUI().post)', 'confirm'),
-                          ('click(FMITracker.sellUI().skip); _slots[0][2] = nil; click(FMITracker.sellUI().post)', 'gone')):
-            self.run_(setup)
-            self.assertEqual(self.state(), st)
-            self.assertFalse(scan._enabled, st)
-            sent = self.ev('#_ah.sent')
-            self.run_('FMITracker.sellUI().scan._h.OnClick(FMITracker.sellUI().scan)')   # even a stray click
-            self.assertEqual((self.state(), self.ev('#_ah.sent')), (st, sent))
-        self.run_('_t = _t + 61; click(FMITracker.sellUI().skip)')     # the last card's book is old: asked again
-        self.assertEqual(self.state(), 'refreshing')
-        self.assertFalse(scan._enabled)
-        self.run_('ah_answer_all(); click(FMITracker.sellUI().skip)')
-        self.assertEqual(self.state(), 'done')
-        self.assertTrue(scan._enabled)                                          # done: scan again
-        self.run_('click(FMITracker.sellUI().scan); run_timers()')
-        self.assertEqual(self.state(), 'stuck')
-        self.assertTrue(scan._enabled)
-
-    def test_format_1_data_says_update_the_app(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.run_('FMITrackerAppData.v = nil; FMITrackerAppData.faction = nil')
-        self.open_tab()
-        self.scan()
-        u = self.ui()
-        self.assertIsNone(self.ev('ns.Queue.Current().usual'))
-        note = '|cff9d9d9d' + self.L('oldFormat') + '|r'
-        self.assertTrue(u.data._text.endswith(note), u.data._text)
-        self.assertEqual(u.data._text, self.L('vendor') % self.ev('ns.coins(10)') + self.L('sep') + note)
-        self.run_('FMITrackerAppData.v = 1; _t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all()')
-        self.assertTrue(u.data._text.endswith(note))
-        self.run_('FMITrackerAppData.v = 2; FMITrackerAppData.faction = "Horde"; _t = _t + 61; '
-                  'click(FMITracker.sellUI().post); ah_answer_all()')
-        self.assertNotIn(self.L('oldFormat'), u.data._text)
-
-    def boxes(self):
-        u = self.ui()
-        return (u.qty._text, u.gold._text, u.silver._text, u.copper._text)
-
-    def card_boxes(self):
-        """What the boxes must show for the current card."""
-        p, q = self.ev('ns.Queue.Current().price'), self.ev('ns.Queue.Current().qty')
-        g, si = p // 10000, p // 100 % 100
-        return (str(q), str(g) if g else '', str(si) if g or si else '', str(p % 100))
-
-    def test_typed_price_does_not_carry_to_the_next_card(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 40))                   # the queue's order: 2770, 2589, 3001
-        self.commodity(2589, 500, [(500, 100)], (0, 2, 30))
-        self.commodity(3001, 400, [(400, 100)], (0, 3, 20))
-        self.open_tab()
-        self.scan()
-        self.run_('type_in(FMITracker.sellUI().silver, "9"); type_in(FMITracker.sellUI().qty, "7")')   # focus stays
-        self.assertEqual((self.ev('ns.Queue.Current().price'), self.ev('ns.Queue.Current().qty')), (900, 7))
-        self.run_('click(FMITracker.sellUI().skip)')
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
-        self.assertEqual(self.boxes(), ('30', '', '5', '0'))
-        self.assertEqual(self.boxes(), self.card_boxes())
-        self.assertFalse(self.ev('FMITracker.sellUI().silver:HasFocus()'))
-        self.run_('type_in(FMITracker.sellUI().silver, "8"); type_in(FMITracker.sellUI().qty, "500")')
-        self.run_('click(FMITracker.sellUI().post)')                               # sends the clamped 30 at 8s
-        p = self.ev('_ah.posts[1]')
-        self.assertEqual((p.qty, p.unitPrice), (30, 800))
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 3001)
-        self.assertEqual(self.boxes(), ('20', '', '4', '0'))
-        self.assertEqual(self.boxes(), self.card_boxes())
-
-    def test_typing_while_refreshing_is_undone_when_ready(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.open_tab()
-        self.scan()
-        self.run_('_t = _t + 61; click(FMITracker.sellUI().post)')                 # an old book: asked again
-        self.assertEqual(self.state(), 'refreshing')
-        # a box the game still let the player type into: Set refuses it while refreshing
-        self.run_('local b = FMITracker.sellUI().silver; b._focus = true; b._text = "9"; '
-                  'b._h.OnTextChanged(b, true)')
-        self.assertEqual(self.ev('ns.Queue.Current().price'), 600)
-        self.run_('ah_answer_all()')
-        self.assertEqual(self.state(), 'ready')
-        self.assertEqual(self.boxes(), self.card_boxes())
-        self.assertEqual(self.boxes(), ('20', '', '6', '0'))
-
-    def test_boxes_disabled_unless_ready(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
-        self.open_tab()
-        self.scan()
-        names = ('qty', 'gold', 'silver', 'copper')
-        enabled = lambda: [bool(self.ev('FMITracker.sellUI().%s._enabled' % n)) for n in names]
-        self.assertEqual(enabled(), [True] * 4)
-        self.run_('_ah.needsConfirm = true; click(FMITracker.sellUI().post)')
-        self.assertEqual(self.state(), 'confirm')
-        self.assertEqual(enabled(), [False] * 4)
-        self.run_('_ah.needsConfirm = false; click(FMITracker.sellUI().skip); _t = _t + 61; '
-                  'click(FMITracker.sellUI().post)')
-        self.assertEqual(self.state(), 'refreshing')
-        self.assertEqual(enabled(), [False] * 4)
-        self.run_('ah_answer_all()')
-        self.assertEqual(enabled(), [True] * 4)
-        self.run_('_slots[0][2] = nil; click(FMITracker.sellUI().post)')
-        self.assertEqual(self.state(), 'gone')
-        self.assertEqual(enabled(), [False] * 4)
-
-    def test_retail_hides_the_copper_box_and_gold_takes_7_digits(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.open_tab()
-        self.scan()
-        u = self.ui()
-        self.assertTrue(self.shown(u.copper))
-        self.assertEqual(u.gold._max, 7)
-        self.run_('WOW_PROJECT_ID = 1; _t = _t + 61; click(FMITracker.sellUI().post); ah_answer_all()')
-        self.assertEqual(self.ev('ns.Queue.Current().edition'), 'retail')
-        self.assertFalse(self.shown(u.copper))
-        self.assertFalse(self.shown(u.coppericon))
-        self.run_('FMITracker.sellUI().copper._text = "55"; type_in(FMITracker.sellUI().silver, "7")')
-        self.assertEqual(self.ev('ns.Queue.Current().price'), 700)               # the hidden copper box counts 0
-        self.assertTrue(u.post._enabled)
-
-    def test_a_negative_summary_says_you_lose(self):
-        # vendor-priced junk posted anyway: the deposit is more than the sale
-        self.commodity(2589, 1, [(1, 100)], (0, 1, 10))
-        self.open_tab()
-        self.scan()
-        self.run_('click(FMITracker.sellUI().post)')
-        s = self.ev('ns.Queue.Summary()')
-        self.assertLess(s.gold, 0)
-        self.assertEqual(self.ui().message._text, self.L('summary') % (
-            1, self.L('youLose') % self.ev('ns.coins(%d)' % -s.gold), self.ev('ns.coins(%d)' % s.deposit), 0))
-
-    # ---------------------------------------------------------------- the rest of the screen
-
-    def test_typing_qty_and_choosing_a_duration_go_to_the_queue(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.open_tab()
-        self.scan()
-        u = self.ui()
-        self.assertEqual([self.ev('FMITracker.sellUI().dur[%d]._text' % i) for i in (1, 2, 3)],
-                         [self.L('hours') % h for h in (2, 8, 24)])                   # Forever's durations
-        self.assertEqual(self.ev('FMITracker.sellUI().dur[3]._locked'), True)          # no perDay: the longest
-        self.run_('type_in(FMITracker.sellUI().qty, "12")')
-        self.assertEqual(self.ev('ns.Queue.Current().qty'), 12)
-        self.run_('type_in(FMITracker.sellUI().qty, "500"); FMITracker.sellUI().qty:ClearFocus()')
-        self.assertEqual(u.qty._text, '20')                                            # the bags hold 20
-        self.run_('click(FMITracker.sellUI().dur[1])')
-        c = self.ev('ns.Queue.Current()')
-        self.assertEqual((c.duration, c.deposit), (2, 200))
-        self.assertEqual(self.ev('FMITracker.sellUI().dur[1]._locked'), True)
-        self.assertEqual(self.ev('FMITracker.sellUI().dur[3]._locked'), False)
-        self.assertIn(self.ev('ns.coins(200)'), u.deposit._text)
-        self.run_('type_in(FMITracker.sellUI().gold, "1")')
-        self.assertEqual(self.ev('ns.Queue.Current().price'), 10600)
-
-    def test_rows_show_the_queue_and_a_click_opens_a_card(self):
-        self.commodity(2770, 600, [(600, 100)], (0, 1, 20))
-        self.commodity(2589, 50, [(50, 100)], (0, 2, 10))
-        self.open_tab()
-        self.run_('click(FMITracker.sellUI().scan)')
-        u = self.ui()
-        r1, r2 = u.rows[1], u.rows[2]
-        self.assertEqual((r1.name._text, r1.qty._text), ('Copper Ore', self.L('qty') % 20))
-        self.assertEqual((r2.name._text, r2.qty._text), ('Linen Cloth', self.L('qty') % 10))
-        self.assertFalse(self.shown(u.rows[3]))
-        self.run_('ah_answer_all()')
-        self.assertEqual(r1.price._text, self.ev('ns.coins(600)'))
-        self.assertEqual(r1.mark._text, self.L('markOk'))
-        self.assertTrue(self.shown(r1.sel))
-        self.assertFalse(self.shown(r2.sel))
-        self.assertEqual(u.position._text, self.L('position') % (1, 2))
-        self.run_('click(FMITracker.sellUI().rows[2])')
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 2589)
-        self.assertTrue(self.shown(r2.sel))
-        self.assertEqual(u.name._text, 'Linen Cloth')
-        self.run_('click(FMITracker.sellUI().post)')
-        self.assertEqual(r2.mark._text, self.L('markPosted'))
-        self.assertEqual(r2.price._text, self.ev('ns.coins(50)'))
-        self.assertEqual(self.state(), 'done')
-        s = self.ev('ns.Queue.Summary()')
-        self.assertEqual(u.message._text, self.L('summary') % (1, self.L('youGet') % self.ev('ns.coins(%d)' % s.gold),
-                                                              self.ev('ns.coins(%d)' % s.deposit), 0))
-
-    def test_many_rows_scroll_with_the_wheel_and_follow_the_card(self):
-        for i in range(12):
-            self.commodity(5000 + i, 1000 - i, [(1000 - i, 100)], (0, i + 1, 1))
-        self.open_tab()
-        self.scan()
-        u = self.ui()
-        n = len(self.ev('FMITracker.sellUI().rows'))
-        self.assertLess(n, 12)
-        self.assertEqual(u.rows[1].name._text, self.ev('ns.Queue.Entries()[1].name'))
-        self.run_('FMITracker.sellUI().list._h.OnMouseWheel(FMITracker.sellUI().list, -1)')
-        self.assertEqual(u.rows[1].name._text, self.ev('ns.Queue.Entries()[2].name'))
-        self.run_('ns.Queue.Open(12)')
-        self.assertEqual(self.ev('FMITracker.sellUI().rows[%d].name._text' % n), self.ev('ns.Queue.Entries()[12].name'))
-        self.assertTrue(self.ev('FMITracker.sellUI().rows[%d].sel._shown' % n))
-        self.run_('click(FMITracker.sellUI().rows[1])')                               # the row's own entry opens
-        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), self.ev('ns.Queue.Entries()[%d].itemId' % (12 - n + 1)))
+        self.run_('ns.Queue.Open(3)')                                            # the player looked at row 3
+        self.run_('FMITracker.sellPost()')
+        self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 600)                 # row 1, top-down
+        self.run_('FMITracker.sellSkip()')
+        self.assertEqual(self.ev('ns.Queue.Entries()[2].result.state'), 'skipped')
 
     def test_the_real_libahtab_makes_the_tab(self):
         """Libs/LibStub and Libs/LibAHTab as they ship, on a fake auction house frame: CreateTab and a click on the tab."""

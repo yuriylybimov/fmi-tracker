@@ -515,5 +515,54 @@ class SellQueue(unittest.TestCase):
         self.assertEqual((s.posted, s.gold, s.deposit, s.skipped), (0, 0, 0, 0))
 
 
+    # ---------------------------------------------------------------- 0.14.4: the post list
+
+    def test_after_a_post_or_skip_the_first_open_entry_comes_next(self):
+        self.commodity(11, 300, 300, (0, 1, 10))
+        self.commodity(12, 200, 200, (0, 2, 10))
+        self.commodity(13, 100, 100, (0, 3, 10))
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Next()'), 1)
+        self.assertEqual(self.ev('ns.Queue.Open(3)'), True)
+        self.assertEqual(self.ev('ns.Queue.Skip()'), True)                     # that row is skipped ...
+        self.assertEqual(self.ev('ns.Queue.Entries()[3].result.state'), 'skipped')
+        self.assertIsNone(self.ev('ns.Queue.Entries()[1].result'))
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)        # ... and the first open row is next
+        self.assertEqual(self.ev('ns.Queue.Open(2)'), True)
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.ev('ns.Queue.Current().entry.itemId'), 11)
+        self.assertEqual(self.ev('ns.Queue.Next()'), 1)
+        self.assertEqual(self.ev('ns.Queue.Skip()'), True)
+        self.assertEqual(self.state(), 'done')
+        self.assertIsNone(self.ev('ns.Queue.Next()'))
+        s = self.ev('ns.Queue.Summary()')
+        self.assertEqual((s.posted, s.skipped), (1, 2))
+
+    def test_entries_carry_the_app_prices_and_the_summary_what_a_row_shows(self):
+        self.commodity(2770, 600, 300, (0, 1, 20))                             # 50% of the usual: below_min
+        self.run_('FMITrackerAppData.items[2770][1] = 650')                    # the market price
+        e = self.ev('ns.Queue.Build()[1]')
+        self.assertEqual((e.app.usual, e.app.market), (600, 650))
+        self.scan()
+        sm = self.ev('ns.Queue.Entries()[1].summary')
+        c = self.ev('ns.Queue.Current()')
+        self.assertEqual((sm.price, sm.qty, sm.net, sm.usual, sm.warn), (300, 20, c.net, 600, 'below_min'))
+        self.assertEqual(sm.warnings[1].code, 'below_min')
+        self.assertEqual(self.ev('#ns.Queue.Entries()[1].summary.warnings'), self.ev('#ns.Queue.Current().warnings'))
+        self.assertEqual(self.ev('ns.Queue.Edition()'), 'forever')
+
+    def test_duration_setting_fixed_value_is_used(self):
+        self.commodity(2770, 600, 600, (0, 1, 20))                             # no perDay: the longest (24 h)
+        self.scan()
+        self.assertEqual(self.ev('ns.Queue.Current().duration'), 24)
+        self.run_('FMITrackerDB.opt.duration = 8; _t = _t + 61; ns.Queue.Post(false); ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Current().duration'), 8)
+        self.run_('FMITrackerDB.opt.duration = 48; _t = _t + 61; ns.Queue.Post(false); ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Current().duration'), 24)           # not a Forever duration: auto
+        self.run_('FMITrackerDB.opt.duration = 2; _t = _t + 61; ns.Queue.Post(false); ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Post(false)'), True)
+        self.assertEqual(self.ev('_ah.posts[1].duration'), 1)                  # the 2 h index
+
+
 if __name__ == '__main__':
     unittest.main()

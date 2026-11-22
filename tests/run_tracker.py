@@ -145,11 +145,23 @@ function M.GetFontString(self) self._fs = self._fs or widget("FontString", self)
 function M.IsObjectType(self, t) return t == "Frame" or t == self._kind end
 function M.GetObjectType(self) return self._kind end
 function M.GetParent(self) return self._parent end
+function M.SetParent(self, p) self._parent = p end
+function M.SetAlpha(self, a) self._alpha = a end
+function M.SetTexture(self, t) self._tex = t end
+function M.GetAlpha(self) return self._alpha or 1 end
+function M.SetPoint(self, ...) self._points = self._points or {}; self._points[#self._points + 1] = { ... } end
+function M.ClearAllPoints(self) self._points = {} end
 function M.HasFocus(self) return self._focus or false end
-function M.SetFocus(self) self._focus = true end
+_focused = nil      -- one edit box has the keyboard at a time, as in the game: focusing one takes it from the other
+function M.SetFocus(self)
+  if _focused and _focused ~= self and _focused._focus then _focused:ClearFocus() end
+  self._focus = true
+  _focused = self
+end
 function M.ClearFocus(self)
   local had = self._focus
   self._focus = false
+  if _focused == self then _focused = nil end
   if had and self._h.OnEditFocusLost then self._h.OnEditFocusLost(self) end
 end
 function M.SetMaxLetters(self, n) self._max = n end
@@ -160,7 +172,7 @@ function M.SetID(self, id) self._id = id end
 function CreateFrame(kind, name, parent, template) return widget(kind, parent, template) end
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end
-function type_in(box, text) box._focus = true; box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
+function type_in(box, text) M.SetFocus(box); box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
 -- LibStub with a fake LibAHTab (the real ones ship in Libs/ and are checked in test_sell_ui.py): the tabs made in _ahtabs
 _ahtabs = {}
 local fakeTab = { ids = {} }

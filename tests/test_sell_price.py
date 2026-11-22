@@ -42,6 +42,15 @@ class SellPrice(unittest.TestCase):
 
     BOOK = '{commodity=true, levels=' + L((600, 212), (640, 80)) + '}'
 
+    def test_beside_puts_a_price_next_to_a_level(self):
+        # the lot click of the screen: a commodity matches the level (LIFO), an item goes one copper below
+        b = lambda commodity, edition='forever': self.call(
+            'local ns = ... ns.Sell.LIFO = true return ns.Sell.Beside({commodity=%s, levels=%s}, {price=1234, units=5}, "%s")'
+            % (str(commodity).lower(), L((1234, 5)), edition))
+        self.assertEqual(b(True), 1234)
+        self.assertEqual(b(False), 1233)
+        self.assertEqual(b(False, 'retail'), 1300)                    # whole silver, never 0
+
     def test_commodity_matches_the_lowest_other_price_when_lifo(self):
         self.assertEqual(self.propose(L((600, 212), (640, 80)), lifo=True), (600, None, 'match'))
 

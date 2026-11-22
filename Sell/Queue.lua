@@ -11,8 +11,13 @@
 --   search is cancelled; Post, Skip and Open are refused). Stuck lasts the session: closing the auction house keeps it,
 --   and a new Start sends nothing while IsThrottledMessageSystemReady() is false (a ready system clears it).
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err).
--- entry.summary = {price, warn = the first warning's code}: kept for every entry whose book came, for its row.
--- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), onChange(fn).
+-- entry.app = {usual, market, perDay, otherHouse} from the app (Build), for the row before the scan.
+-- entry.summary = {price, qty, net, usual, warn = the first warning's code, warnings}: kept for every entry whose book
+--   came, for its row.
+-- After a post or a skip the first entry without a result (Next(), top-down) becomes the card; none left: "done".
+-- The duration is the shortest that sells, unless /fmit duration set a fixed one this edition has (DB.opt.duration).
+-- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Next(), Summary(), Entries(), Edition(),
+-- onChange(fn).
 -- Post is the only place that posts (PostCommodity / PostItem need a hardware event: the screen calls it from a click
 -- or a key binding). Nothing is logged here: Post.lua records what the game confirms.
 local _, ns = ...
@@ -139,6 +144,7 @@ function Q.Build()
   end)
   for _, e in ipairs(out) do
     local app = appFor(e, fac)
+    e.app = app
     e.worth = e.qty * (app.usual or app.market or 0)
   end
   table.sort(out, function(a, b)
@@ -165,17 +171,26 @@ local function depositOf(c)
   return nil
 end
 
+-- The duration /fmit duration fixed, when this edition has it; else nil (the shortest that sells).
+local function fixedDuration(ed)
+  local DB = ns.DB()
+  local h = DB and type(DB.opt) == "table" and num(DB.opt.duration)
+  if h and indexOf(S.Durations(ed), h) then return h end
+  return nil
+end
+
 -- Duration (unless the player chose one), deposit, what we get and the warnings, from price and quantity.
 local function recompute(c)
   if not c.durationSet then
-    c.duration = S.Duration(S.HoursToSell(c.book, c.price, c.qty, c.perDay), c.edition)
+    c.duration = fixedDuration(c.edition) or S.Duration(S.HoursToSell(c.book, c.price, c.qty, c.perDay), c.edition)
   end
   c.durationIndex = indexOf(S.Durations(c.edition), c.duration)
   c.deposit = depositOf(c)
   c.net = c.price and S.Net(c.price, c.qty, c.cut, c.deposit) or nil
   c.warnings = S.Warnings(c)
   -- what the entry's row shows: the price and the most important warning
-  c.entry.summary = { price = c.price, warn = c.warnings[1] and c.warnings[1].code or nil }
+  c.entry.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings,
+                      warn = c.warnings[1] and c.warnings[1].code or nil }
 end
 
 local function makeCard(e)
@@ -291,6 +306,7 @@ function Q.Start()
 end
 
 function Q.Current() return card end
+function Q.Edition() return edition() end
 function Q.Entries() return entries end
 function Q.State() return state, { done = progress.done, total = progress.total } end
 function Q.onChange(fn) listeners[#listeners + 1] = fn end
@@ -342,10 +358,20 @@ local function stillInBags(c)
   return nil
 end
 
+-- The first entry without a result, top-down; nil when every entry has one.
+function Q.Next()
+  for i, e in ipairs(entries) do
+    if not e.result then return i end
+  end
+  return nil
+end
+
+local function advance() open(Q.Next() or (#entries + 1)) end
+
 local function recordPosted(c)
   c.entry.result = { state = "posted", price = c.price, qty = c.qty, deposit = c.deposit, net = c.net,
                      duration = c.duration }
-  open(idx + 1)
+  advance()
 end
 
 -- The game wants the player to confirm (price far from the usual one, etc.): Blizzard's sell frames keep the pending
@@ -417,7 +443,7 @@ end
 function Q.Skip()
   if not card or state == "stuck" then return false end
   entries[idx].result = { state = "skipped" }
-  open(idx + 1)
+  advance()
   return true
 end
 

@@ -64,7 +64,9 @@ SlashCmdList["FMITRACKER"] = function(msg)
     say("app data: " .. (A.items and (n .. " items of " .. tostring(A.house or "?") .. " " .. tostring(A.region or "")) or "none") ..
         ", this item " .. ((A.items and A.items[id]) and "is in it" or "is NOT in it") ..
         "; in-game scan: " .. (sc and ("yes, " .. agoText(sc[3])) or "no (the last scan was not saved)") .. ".")
-    local out = ns.Tooltip.lines(id, link)
+    local out = ns.Tooltip.lines(id, link, (not msg:match("%d")) and last and last.bound or nil)
+    local step = ns.Tooltip.step()
+    if step and ns.L.tip.why[step] then say(ns.L.tip.why[step]) end
     say(#out .. " FMI lines" .. (DB.opt.tooltip == false and " (tooltip lines are off: /fmit tooltip on)" or "") .. (ns.Tooltip.hideMin() and "; FMI min is hidden while AuctionDB is loaded (/fmit min on)" or "") .. ".")
     return
   end

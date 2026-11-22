@@ -198,6 +198,44 @@ L.book = {
              closed = "closed", stuck = "the auction house is not answering" },
 }
 
+-- 8e: item tooltips (Tooltip.lua) in the TSM layout: one header "FMI · <source>" with the units listed and the age at the
+-- right, rows under it (indented by the tooltip code); "over a recipe" the craft block with its own header
+L.tip = {
+  head = "FMI · %s",             -- %s: the source of the prices, or notSeen
+  inGame = "in game",            -- the addon's own full scan or a live search
+  app = "app",                   -- the app's data when it names no house (else its house, "Horde #113")
+  notSeen = "not seen on the AH",
+  listed = "%d listed",
+  notListed = "not listed",      -- a variant the scan looked for and the app does not have
+  sep = " · ",
+  ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },
+  min = "Min buyout",
+  real = "Real price",
+  day = "24 h",
+  demand = "Demand",
+  perDay = "%s · ~%d/day",
+  tier = { [3] = "sells fast", [2] = "sells steadily", [1] = "sells slowly", [0] = "not selling" },
+  de = "Disenchant",
+  deAbout = "~%s",
+  deAtLeast = "at least %s",
+  deOver = "(+%s vs lowest)",
+  sale = "Your last sale (%s)",
+  buy = "Your last buy (%s)",
+  others = "Other suffixes (%d)",
+  range = "%s – %s",
+  craft = "FMI craft",
+  reagents = "Reagents",
+  sells = "Sells",
+  sellsN = "Sells (%d per craft)",
+  profit = "Profit after %d%% cut",
+  noPrice = "No AH price",
+  -- /fmit why: which step of the variant order answered
+  why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
+          app = "variant price: step 2, the app's data by its name",
+          others = "variant price: step 3, other suffixes only (this one not listed)",
+          none = "variant price: none of the three steps has it" },
+}
+
 -- key bindings (Bindings.xml)
 L.bindHeader = "FMI Tracker"
 L.bindPost = "FMI: Post"

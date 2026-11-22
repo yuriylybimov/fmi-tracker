@@ -20,7 +20,7 @@ rest of the game. Screens compose these elements; a screen never styles a frame 
 | Section titles, column headers, selection marks | game gold (GameFontNormal colour); column headers dimmed |
 | Gains / losses (+ / −) | green / red — only for signed changes and profit |
 | Warnings | orange |
-| Item tooltip row labels | light blue (0.6, 0.8, 1.0): the tooltip block only (below) |
+| Item tooltip FMI lines, left text | light orange (0.86, 0.62, 0.36): the item tooltip lines only (below) |
 Status words have no coloured background; their text colour follows the table above (warnings orange, others grey/white).
 
 ## Type (three sizes)
@@ -72,12 +72,12 @@ Status words have no coloured background; their text colour follows the table ab
   border in the insets' border colour; 20 px, centred body-size text ("Posted 1 / 7"); it lives in the action bar.
 - **Empty state**: inset card — small status word ("Idle") right, title (body size), one grey sentence, one button.
 - **Tooltip**: native GameTooltip; first line white, then grey lines; money with coins.
-- **Item tooltip block** (8e, Tooltip.lua; the TSM layout): one header per block, "FMI · <source>" in game gold
-  (GameFontNormal, `K.color("gold")`) with its right side white ("2 listed · 36 min ago"); rows under it indented by
-  three spaces, labels light blue (0.6, 0.8, 1.0, `K.color("label")`), values white, money with coins. The age is the
-  one coloured word of the header: green under 1 h, orange 1–6 h, red over 6 h (an exception to "green / red only for
-  signed changes": it says how far the prices can be trusted, as in TSM). In the rows green / red stay for signed
-  changes only (24 h, "+… vs lowest", craft profit). The craft block over a recipe has the same style ("FMI craft").
+- **Item tooltip lines** (8g, Tooltip.lua): flat lines like the other auction addons' (Auctionator, AuctionDB), no
+  header and no indent. Every line starts with "FMI "; the whole left text is one colour, light orange (0.86, 0.62,
+  0.36, `K.color("tip")`), the value white, money with coins (padded, "9s 07c", so the right-aligned column lines up).
+  The first price line names its source and age in brackets: "(51 min ago)" for the app's data, "(in game, 5 min ago)"
+  for the addon's own scan or a live search; the age has no colour. Green / red only for signed changes (24h,
+  "+… vs lowest", craft profit). Over a recipe the same style: "FMI craft: reagents / sells / profit after 5% cut".
 
 ## Preview
 `/fmit kit` opens a standalone preview window with every element in every state (buttons in all states, side list

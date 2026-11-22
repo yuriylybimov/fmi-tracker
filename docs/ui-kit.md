@@ -58,3 +58,8 @@ Status words have no coloured background; their text colour follows the table ab
 with a selection, a table with icons, sorting, alternate rows, current/done rows and enough rows to scroll, an item
 card, all status words, fields in edit mode, money variants, a progress bar, an empty state, a tooltip on hover). It is
 how the kit is judged — in the game, with the player's skin — before screens are built from it.
+
+## Building screens
+A screen is built through `K.BuildOnce(build)`: it is kept only once its build has finished; a build that fails part-way
+leaves nothing on the screen, says why in chat (a new error its own line, the same one again "still failing") and is
+tried again the next time the screen is opened.

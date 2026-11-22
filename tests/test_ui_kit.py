@@ -428,6 +428,10 @@ class Kit(Base):
         self.assertEqual(g.text._text, self.L('ui', 'progress') % (0, 0))            # the default text: ns.L
         self.run_('_e = ns.Kit.EmptyState(P, nil, "t", "s", "b")')
         self.assertEqual(self.ev('_e.status._text'), self.L('ui', 'idle').upper())
+        self.run_('local ui = ns.L.ui; ns.L.ui = nil; _e = ns.Kit.EmptyState(P, nil, "t", "s", "b"); '
+                  '_g:Set(1, 2); ns.L.ui = ui')                                          # without the texts
+        self.assertEqual(self.ev('_e.status._text'), 'IDLE')
+        self.assertEqual(self.ev('_g.text._text'), '1 / 2')
 
     def test_empty_state(self):
         self.run_('_n = 0; _e = ns.Kit.EmptyState(P, "idle", "Nothing to sell", "None in bags.", "Show all bags", '
@@ -616,6 +620,37 @@ class Preview(Base):
         self.assertTrue(self.ev('FMITracker.kitPreview() == _wins[2]'))
         self.assertFalse(self.ev('_wins[1]._shown'))
         self.assertEqual(len(self.ev('_said')), 1)
+
+    def build_failing(self, *errors):
+        """A BuildOnce whose builds fail with these errors in turn, then succeed."""
+        self.run_('_errs = { %s }; _k = 0; _get = ns.Kit.BuildOnce(function(track) _k = _k + 1; '
+                  'track(CreateFrame("Frame")); if _errs[_k] then error(_errs[_k], 0) end; return CreateFrame("Frame") end)'
+                  % ', '.join('"%s"' % e for e in errors))
+
+    def said(self):
+        return list(self.ev('_said').values())
+
+    def test_a_build_error_is_never_silent(self):
+        self.build_failing('first', 'second', 'second')
+        self.assertIsNone(self.ev('_get()'))
+        self.assertEqual(len(self.said()), 1)
+        self.assertIn('first', self.said()[0])
+        self.assertIsNone(self.ev('_get()'))                                             # another error: another line
+        self.assertEqual(len(self.said()), 2)
+        self.assertIn('second', self.said()[1])
+        self.assertIsNone(self.ev('_get()'))                                             # the same again: still a line
+        self.assertEqual(len(self.said()), 3)
+        self.assertIn(self.L('ui', 'stillFailing'), self.said()[2])
+        self.assertIsNotNone(self.ev('_get()'))
+        self.assertEqual(len(self.said()), 3)
+
+    def test_a_build_error_prints_even_after_another_error_was_shown(self):
+        self.run_('ns.safe(function() error("earlier") end); ns.safe(function() error("later") end)')
+        self.assertEqual(len(self.said()), 1)                                            # ns.safe: the first only
+        self.build_failing('boom')
+        self.assertIsNone(self.ev('_get()'))
+        self.assertEqual(len(self.said()), 2)
+        self.assertIn('boom', self.said()[1])
 
     def test_build_once_builds_one_time_and_retries_after_an_error(self):
         self.run_('_n = 0; _get = ns.Kit.BuildOnce(function(track) _n = _n + 1; local f = track(CreateFrame("Frame")); '

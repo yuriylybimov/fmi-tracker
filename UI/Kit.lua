@@ -51,8 +51,9 @@
 --   K.ItemInfo(id) -> name (or the id while the game loads it), quality, icon, loaded
 --   K.BuildOnce(build) -> get             build(track) makes a screen and returns its root; get() returns it, building
 --                                         it the first time. An error part-way hides what build passed to track(f),
---                                         prints one chat line (ns.safe: shown once) and returns nil: the next get()
---                                         builds again. Nothing half-built is ever kept.
+--                                         prints a chat line and returns nil: the next get() builds again. Nothing
+--                                         half-built is ever kept, and a failure is never silent: a new error prints
+--                                         its line, the same error again a short "still failing" line.
 -- A client without a template gets a plain frame that still works: buttons and edit boxes get a font object (so SetText
 -- cannot fail), the close and scroll buttons the game's textures, a window a dark backdrop (BackdropTemplate).
 local _, ns = ...
@@ -975,7 +976,7 @@ end
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)
   local e = K.Inset(parent)
   e.kitKind = "EmptyState"
-  e.status = K.Status(e, status or L().idle, "off")
+  e.status = K.Status(e, status or L().idle or "idle", "off")
   e.status:SetPoint("TOPRIGHT", -8, -8)
   e.title = K.Text(e, "body", title)
   e.title:SetPoint("TOPLEFT", 8, -8)
@@ -990,7 +991,7 @@ end
 -- ---------------------------------------------------------------- building a screen safely
 
 function K.BuildOnce(build)
-  local built
+  local built, last                                     -- the screen; the last error this builder printed
   return function()
     if built then return built end
     local made = {}
@@ -1004,8 +1005,14 @@ function K.BuildOnce(build)
       pcall(f.Hide, f)
       pcall(f.ClearAllPoints, f)
     end
-    local err = ok and "the screen was not built" or res
-    ns.safe(function() error(err, 0) end)                -- one chat line (shown once)
+    -- its own chat line, not ns.safe (that one shows only the first error of the session)
+    local msg = ok and "the screen was not built" or tostring(res)
+    if msg ~= last then
+      last = msg
+      print("|cffff8844FMI Tracker|r: " .. msg)
+    else
+      print("|cffff8844FMI Tracker|r: " .. (L().stillFailing or "still failing: see the line above"))
+    end
     return nil
   end
 end

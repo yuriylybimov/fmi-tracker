@@ -63,6 +63,7 @@ L.ui = {
   max = "Max",                   -- beside the quantity box
   idle = "Idle",                 -- the empty state's status word when none is given
   progress = "%d / %d",          -- the progress bar's text when none is given
+  stillFailing = "still failing: see the line above",   -- a screen's build failed again with the same error
 }
 
 -- the kit's preview window, /fmit kit (UI/KitPreview.lua): sample texts only

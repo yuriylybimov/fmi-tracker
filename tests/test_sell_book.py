@@ -85,6 +85,36 @@ class SellBook(unittest.TestCase):
         ev = self.lua.eval('ns.Book.Events()')
         self.assertEqual([e.kind for e in ev.values()], ['sent', 'answer'])
 
+    def test_a_late_answer_for_an_abandoned_variant_never_answers_another_variant(self):
+        # 8d fix round 1 (review): noanswer on variant A, then B of the same item id is asked; A's late results arrive
+        self.run_('''
+          local A, B = C_AuctionHouse.MakeItemKey(100, 20, 1001, 0), C_AuctionHouse.MakeItemKey(100, 20, 1002, 0)
+          _ah.items[ah_key(A)] = { { buyoutAmount = 111, quantity = 1 } }
+          _ah.items[ah_key(B)] = { { buyoutAmount = 9999, quantity = 1 } }
+          ask(A, false, "a")
+          run_timers()                                       -- no answer, the game ready: noanswer
+          ask(B, false, "b")
+          ah_item_results(A)                                 -- A's results, late
+        ''')
+        self.assertEqual(self.got(), 1)                      # only A's noanswer: B is not answered by A's lots
+        self.assertEqual(self.lua.eval('_got[1].err'), 'noanswer')
+        ev = list(self.lua.eval('ns.Book.Events()').values())
+        self.assertEqual((ev[-1].kind, ev[-1].itemSuffix, ev[-1].waiting), ('unmatched', 1001, 100))
+        self.run_('ah_item_results(_ah.sent[2].key)')       # B's own answer (the exact key)
+        self.assertEqual((self.got(), self.lua.eval('_got[2].book.levels[1].price')), (2, 9999))
+        # an abandoned exact key answers a request for that same key again (the row opened again)
+        self.run_('ask(C_AuctionHouse.MakeItemKey(100, 20, 1001, 0), false, "a2"); '
+                  'ah_item_results(C_AuctionHouse.MakeItemKey(100, 20, 1001, 0))')
+        self.assertEqual((self.got(), self.lua.eval('_got[3].book.levels[1].price')), (3, 111))
+        # a cancelled search in flight counts as abandoned too; after 30 s it no longer blocks
+        self.run_('ask(C_AuctionHouse.MakeItemKey(200, 5, 7, 0), false, "c"); ns.Book.Cancel("restart"); '
+                  'ask(C_AuctionHouse.MakeItemKey(200, 5, 8, 0), false, "d"); '
+                  'ah_item_results(C_AuctionHouse.MakeItemKey(200, 5, 7, 0))')
+        self.assertEqual(self.got(), 4)                      # c cancelled; d not answered by c's key
+        self.run_('_t = _t + 31; ah_item_results(C_AuctionHouse.MakeItemKey(200, 5, 7, 0))')
+        self.assertEqual(self.got(), 5)                      # older than 30 s: a differing key answers again
+        self.assertEqual(self.lua.eval('_got[5].tag'), 'd')
+
     def test_a_battle_pet_answer_must_be_the_same_species(self):
         self.run_('ask(C_AuctionHouse.MakeItemKey(82800, 0, 0, 39), false, "p"); '
                   'ah_item_results(C_AuctionHouse.MakeItemKey(82800, 0, 0, 40))')

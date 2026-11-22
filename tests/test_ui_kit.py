@@ -761,21 +761,38 @@ class Kit(Base):
         self.run_('click(_a.buttons[2])')
         self.assertEqual(self.ev('_n'), 1)
 
+    def bar_points(self, bar='_a'):
+        """The bar's anchors; one vertical source only: never a centre point (LEFT, RIGHT, CENTER) with an edge one."""
+        pts = {p[1]: list(p.values()) for p in self.ev('%s._points' % bar).values()}
+        names = set(pts)
+        if names & {'TOP', 'BOTTOM', 'TOPLEFT', 'TOPRIGHT', 'BOTTOMLEFT', 'BOTTOMRIGHT'}:
+            self.assertFalse(names & {'LEFT', 'RIGHT', 'CENTER'}, names)            # over-constrained vertically
+        return pts
+
     def test_place_bar_starts_right_of_a_frame_when_one_is_given(self):
-        # 8d A: inside the auction house the bar starts right of Blizzard's money display, 12 px clear of it
+        # 8d A: inside the auction house the bar starts right of Blizzard's money display, 12 px clear of it; both
+        # edges and the bottom come from the window only (fix round 1: a LEFT point on that frame set the centre too)
         self.run_('_w = CreateFrame("Frame"); _a = ns.Kit.ActionBar(_w, { { kind = "primary", label = "Post" } }); '
                   'ns.Kit.PlaceBar(_w, _a)')
-        pts = lambda: {p[1]: list(p.values()) for p in self.ev('_a._points').values()}
-        self.assertEqual(set(pts()), {'BOTTOMLEFT', 'BOTTOMRIGHT'})
-        self.assertEqual(pts()['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 8, 12])
+        pts = self.bar_points()
+        self.assertEqual(set(pts), {'BOTTOMLEFT', 'BOTTOMRIGHT'})
+        self.assertEqual(pts['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 8, 12])
         self.assertTrue(self.ev('_a._points[1][2] == _w and _a._points[2][2] == _w'))
-        self.assertEqual(pts()['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])
+        self.assertEqual(pts['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])
+        # a frame with no rect yet (before the first layout): the window's own left inset
         self.run_('_m = CreateFrame("Frame", nil, _w); ns.Kit.PlaceBar(_w, _a, _m)')
-        self.assertEqual(set(pts()), {'LEFT', 'BOTTOMRIGHT'})                         # placed again: old anchors gone
-        self.assertEqual(pts()['LEFT'][2:], ['RIGHT', 12, 0])                          # its left edge: 12 px right of it
-        self.assertTrue(self.ev('_a._points[1][2] == _m'))
-        self.assertEqual(pts()['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])           # the bottom and right as before
-        self.assertTrue(self.ev('_a._points[2][2] == _w'))
+        pts = self.bar_points()
+        self.assertEqual(set(pts), {'BOTTOMLEFT', 'BOTTOMRIGHT'})                     # placed again: old anchors gone
+        self.assertEqual(pts['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 8, 12])
+        # with a rect: its right edge, from the window's left, plus 12
+        self.run_('_w.GetLeft = function() return 100 end; _m.GetRight = function() return 220.4 end; '
+                  '_w._h.OnShow(_w)')
+        pts = self.bar_points()
+        self.assertEqual(pts['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 132, 12])
+        self.assertTrue(self.ev('_a._points[1][2] == _w and _a._points[2][2] == _w'))
+        self.assertEqual(pts['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])           # the buttons at the right edge
+        self.run_('_m.GetRight = function() return 240 end; _w._h.OnSizeChanged(_w, 800, 600)')   # moved: placed again
+        self.assertEqual(self.bar_points()['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 152, 12])
         self.assertEqual(self.ev('ns.Kit.MARGIN'), 12)
 
     # ---------------------------------------------------------------- spacing

@@ -162,6 +162,23 @@ class SellQueue(unittest.TestCase):
         self.assertEqual(self.ev('ns.Queue.Current().price'), 7999)
         self.assertEqual(self.ev('ns.Queue.Current().checked'), True)
 
+    def test_a_late_answer_for_one_variant_never_prices_another(self):
+        # 8d fix round 1 (review): Bear gets no answer, Skip searches Eagle (same item id), Bear's late lots arrive
+        self.run_('_names[%r] = "Blade of the Bear"; _names[%r] = "Blade of the Eagle"; '
+                  'local K = C_AuctionHouse.MakeItemKey; '
+                  '_ah.items[ah_key(K(100, 20, 1001, 0))] = { { buyoutAmount = 112, quantity = 1 } }; '
+                  '_ah.items[ah_key(K(100, 20, 1002, 0))] = { { buyoutAmount = 9999, quantity = 1 } }'
+                  % (BEAR, EAGLE))
+        self.put(0, 1, 'id = 100, link = %r, ilvl = 20, suffix = 1001' % BEAR)
+        self.put(0, 2, 'id = 100, link = %r, ilvl = 20, suffix = 1002' % EAGLE)
+        self.run_('ns.Queue.Start(); run_timers()')
+        self.assertEqual((self.state(), self.ev('ns.Queue.Current().err')), ('error', 'noanswer'))
+        bear = self.ev('ns.Queue.Current().entry.itemKey.itemSuffix')
+        self.run_('ns.Queue.Skip(); ah_item_results(C_AuctionHouse.MakeItemKey(100, 20, %d, 0))' % bear)
+        self.assertEqual(self.state(), 'checking')                            # not priced by the other variant
+        self.run_('ah_item_results(_ah.sent[2].key)')
+        self.assertEqual((self.state(), self.ev('ns.Queue.Current().price')), ('ready', 9998))
+
     def test_a_variant_whose_name_is_not_loaded_takes_the_name_in_its_link(self):
         self.run_('FMITrackerAppData.watch[100] = true; '                 # no _names entry: GetItemInfo says "n"
                   'C_Item.GetItemInfo = function() return nil end; '

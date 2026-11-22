@@ -28,7 +28,8 @@
 --   Lists(), GroupOf(entry), Never(i, on), Where(listId), PostedToday(). Next() -> the first open row of the view.
 -- Current() -> card (Price.lua's card plus entry, proposal, warnings, state, durationIndex, net, otherHouse, err,
 --   checked: its prices are live, from).
--- entry.summary = {price, qty, net, usual, warnings, reason, checked, from, similar, edited}: what its row shows.
+-- entry.summary = {price, qty, net, usual, warnings, reason, checked, from, similar, edited, low (the lowest other
+--   lot in its book)}: what its row shows.
 -- After a post or a skip the first open row of the view becomes the card; none left: "done".
 -- The duration is the shortest that sells, unless /fmit duration set a fixed one this edition has (DB.opt.duration).
 -- Set("price" | "qty" | "duration", value), Post(fromKey), Skip(), Open(i), Summary(), Entries(), IndexOf(entry),
@@ -248,12 +249,21 @@ local function figures(c)
   c.warnings = S.Warnings(c)
 end
 
+-- the lowest lot of another seller in a book (nil: none)
+local function lowestOther(book)
+  for _, lv in ipairs(book and book.levels or {}) do
+    if not lv.own then return lv.price end
+  end
+  return nil
+end
+
 local function recompute(c)
   figures(c)
   local e = c.entry
   -- what the entry's row shows: the price, what it brings and why
   e.summary = { price = c.price, qty = c.qty, net = c.net, usual = c.usual, warnings = c.warnings,
                 reason = c.proposal and c.proposal.reason, checked = c.checked, from = c.from, similar = e.similar,
+                low = lowestOther(c.book),
                 edited = e.edits ~= nil and e.edits.price ~= nil }
 end
 

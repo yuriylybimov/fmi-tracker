@@ -61,7 +61,9 @@
 --                                         text; :Set(done, total[, text])
 --   K.PlaceBar(win, bar[, after])         anchors an action bar across the window's bottom, inside its edge and
 --                                         clear of the grip; insets end K.BOTTOM above the edge. after: a frame at the
---                                         bottom left the bar starts K.MARGIN (12) right of (the AH's money display)
+--                                         bottom left the bar starts K.MARGIN (12) right of (the AH's money display):
+--                                         both anchors on win, the left offset measured from after's rect on win's
+--                                         OnShow / OnSizeChanged (hooked: the screen uses HookScript for its own)
 --   K.ActionBar(parent, buttons)          the bottom bar of a screen: .progress, then .buttons[i] at its right
 --                                         ({ kind, label, onClick, width }, the primary last = rightmost); the
 --                                         buttons keep their width when their label changes
@@ -1311,15 +1313,39 @@ end
 -- The action bar across a window's bottom: K.MARGIN above the frame's edge, K.GRIP_ROOM from the right (clear of the
 -- border and the resize grip). The window's insets end K.BOTTOM above the edge. after (optional): a frame at the
 -- window's bottom left that the bar must not cover (the auction house's money display): the bar's left edge starts
--- K.MARGIN right of it (its LEFT on after's RIGHT; the bottom edge still comes from the window).
+-- K.MARGIN right of it. Both anchors stay on the window (one vertical source: an anchor on after's RIGHT would set the
+-- bar's vertical centre too); the left offset is after's right edge from the window's left, measured again when the
+-- window shows or changes size (K.PAD while either has no rect yet). The window's OnShow / OnSizeChanged are hooked:
+-- a screen sets its own with HookScript, never SetScript.
+local function barLeft(win, after)
+  if not after then return K.PAD end
+  local r = type(after.GetRight) == "function" and after:GetRight()
+  local l = type(win.GetLeft) == "function" and win:GetLeft()
+  if type(r) ~= "number" or type(l) ~= "number" then return K.PAD end
+  return math.max(K.PAD, math.floor(r - l + K.MARGIN + 0.5))
+end
+
+local placed = setmetatable({}, { __mode = "k" })   -- [bar] = {win, after, x}: the hooks look the bar up here
+
 function K.PlaceBar(win, bar, after)
-  bar:ClearAllPoints()
-  if after then
-    bar:SetPoint("LEFT", after, "RIGHT", K.MARGIN, 0)
-  else
-    bar:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", K.PAD, K.MARGIN)
+  local hooked = placed[bar] ~= nil and placed[bar].hooked
+  local p = { win = win, after = after, x = false, hooked = hooked }
+  placed[bar] = p
+  local function place()
+    local q = placed[bar]
+    local x = barLeft(q.win, q.after)
+    if q.x == x then return end
+    q.x = x
+    bar:ClearAllPoints()
+    bar:SetPoint("BOTTOMLEFT", q.win, "BOTTOMLEFT", x, K.MARGIN)
+    bar:SetPoint("BOTTOMRIGHT", q.win, "BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
   end
-  bar:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -K.GRIP_ROOM, K.MARGIN)
+  place()
+  if after and not hooked then
+    p.hooked = true
+    win:HookScript("OnShow", function() ns.safe(place) end)
+    win:HookScript("OnSizeChanged", function() ns.safe(place) end)
+  end
 end
 
 function K.EmptyState(parent, status, title, sentence, buttonLabel, onClick)

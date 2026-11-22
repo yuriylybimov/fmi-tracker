@@ -69,7 +69,8 @@ end
 local function pctText(v) return L.pct:format(v) end
 
 -- Why the row has its price, in plain words, only when it deserves attention (a mark on nearly every row says
--- nothing): the plain case, the price matching the lowest other lot, has no text (nil).
+-- nothing): the plain proposals, matching the lowest other lot (commodities) or one minimum step under it (items: 1c,
+-- Retail 1s), have no text (nil); "Undercutting" only when the price is more than that step under the lowest.
 local function infoOf(e, isCur, st)
   local r, s = e.result, e.summary or {}
   if r then return r.state == "posted" and L.info.posted or L.info.skipped end
@@ -82,6 +83,8 @@ local function infoOf(e, isCur, st)
   if (codes.below_min or codes.cheap) and s.usual and s.usual > 0 then
     return L.info.below:format(math.floor((1 - s.price / s.usual) * 100 + 0.5))
   end
+  local step = Q.Edition() == "retail" and 100 or 1
+  if s.low and s.price < s.low - step and s.reason ~= "own" then return L.info.undercut end   -- own: ours is lowest
   if s.edited then return L.info.manual end
   if codes.bait or s.reason == "bait" then return L.info.bait end
   if s.reason == "own" then return L.info.own end
@@ -89,7 +92,6 @@ local function infoOf(e, isCur, st)
   if codes.slow then return L.info.slow end
   if s.reason == "similar" then return L.info.similar:format(s.similar or 0) end
   if s.reason == "usual" then return s.from and L.info.usual or L.info.appUsual end
-  if s.reason == "undercut" then return L.info.undercut end
   if codes.stale then return L.info.stale end
   return nil
 end
@@ -591,8 +593,8 @@ local function createTab()
   local u = built()
   if not u then return end                             -- the build said why; the next visit tries again
   ui = u
-  u.frame:SetScript("OnShow", function() ns.safe(onShow) end)
-  u.frame:SetScript("OnHide", function() ns.safe(closeEdit) end)
+  u.frame:HookScript("OnShow", function() ns.safe(onShow) end)       -- hooks: K.PlaceBar measures on show too
+  u.frame:HookScript("OnHide", function() ns.safe(closeEdit) end)
   lib:CreateTab(TAB_ID, u.frame, L.tab)
 end
 

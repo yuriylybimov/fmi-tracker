@@ -180,13 +180,15 @@ class SellUI(unittest.TestCase):
 
     def test_the_action_bar_starts_right_of_the_money_display(self):
         # 8d A: Blizzard's gold display (AuctionHouseFrame.MoneyFrameBorder) sits at the bottom left of the frame
-        self.run_('AuctionHouseFrame.MoneyFrameBorder = CreateFrame("Frame", nil, AuctionHouseFrame)')
-        self.open_tab()
+        self.run_('AuctionHouseFrame.MoneyFrameBorder = CreateFrame("Frame", nil, AuctionHouseFrame); '
+                  'AuctionHouseFrame.MoneyFrameBorder.GetRight = function() return 180 end')
+        self.lua.globals().fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW', AUCTIONEER)
+        self.run_('FMITracker.sellUI().frame.GetLeft = function() return 20 end; click(_ahtabs[1].button)')
         bar = self.ev('FMITracker.sellUI().bar')
         pts = {p[1]: list(p.values()) for p in bar._points.values()}
-        self.assertEqual(set(pts), {'LEFT', 'BOTTOMRIGHT'})
-        self.assertTrue(self.ev('FMITracker.sellUI().bar._points[1][2] == AuctionHouseFrame.MoneyFrameBorder'))
-        self.assertEqual(pts['LEFT'][2:], ['RIGHT', 12, 0])
+        self.assertEqual(set(pts), {'BOTTOMLEFT', 'BOTTOMRIGHT'})                    # one vertical source: the frame
+        self.assertTrue(self.ev('FMITracker.sellUI().bar._points[1][2] == FMITracker.sellUI().frame'))
+        self.assertEqual(pts['BOTTOMLEFT'][2:], ['BOTTOMLEFT', 180 - 20 + 12, 12])   # 12 px right of the money
         self.assertTrue(self.ev('FMITracker.sellUI().bar._points[2][2] == FMITracker.sellUI().frame'))
         self.assertEqual(pts['BOTTOMRIGHT'][2:], ['BOTTOMRIGHT', -28, 12])           # Skip / Post at the right edge
 
@@ -313,7 +315,7 @@ class SellUI(unittest.TestCase):
         I = lambda k: self.L('info', k)
         self.assertIsNone(info['Copper Ore'])                            # the plain case: no mark (8d D)
         self.assertEqual(info['Thing'], I('usual'))
-        self.assertEqual(info['Gadget'], I('undercut'))
+        self.assertIsNone(info['Gadget'])                                # an item 1c under: the plain case too
         self.assertIsNone(info['Linen Cloth'])
         self.assertIn(I('below') % 40, info.values())
         self.assertNotIn(I('vendor'), info.values())                     # not in To sell ...
@@ -360,6 +362,35 @@ class SellUI(unittest.TestCase):
         info = {r[0]: r[1] for r in self.rows() if len(r) > 1}
         self.assertEqual(info['Copper Ore'], I('stale'))
         self.assertEqual((I('slow'), I('stale'), I('ownListed')), ('Sells slowly', 'Old app data', 'You have lots up'))
+
+    def test_undercutting_shows_only_below_the_minimum_step(self):
+        # 8d fix round 1 (controller ruling): matching (commodities) and 1c under (items) are the plain proposals
+        self.three()
+        self.run_('FMITrackerAppData.items[7] = { 2000, 2000, 1, 1, nil, 0, 2000 }; '
+                  '_ah.items[ah_key(C_AuctionHouse.MakeItemKey(7))] = { { buyoutAmount = 1900, quantity = 1 } }')
+        self.put(0, 5, 'id = 7, n = 1')
+        self.open_tab()
+        self.answer()
+        I = lambda k: self.L('info', k)
+        info = lambda: {r[0]: r[1] for r in self.rows() if len(r) > 1}
+        self.run_('for i, e in ipairs(ns.Queue.Entries()) do if e.itemId == 7 then ns.Queue.Open(i) end end; '
+                  'ah_answer_all()')
+        self.assertEqual(self.ev('ns.Queue.Current().price'), 1899)
+        self.assertIsNone(info()['Gadget'])                                      # 1c under: nothing
+        self.run_('ns.Queue.Set("price", 1898)')
+        self.assertEqual(info()['Gadget'], I('undercut'))                        # more than the step: says so
+        self.run_('ns.Queue.Set("price", 1899)')
+        self.assertEqual(info()['Gadget'], I('manual'))                          # typed, but the plain step
+        self.run_('for i, e in ipairs(ns.Queue.Entries()) do if e.itemId == 2589 then ns.Queue.Open(i) end end; '
+                  'ah_answer_all(); ns.Queue.Set("price", 495)')
+        self.assertEqual(info()['Linen Cloth'], I('undercut'))                   # a commodity 5c under the lowest
+        self.run_('ns.Queue.Set("price", 500)')
+        self.assertEqual(info()['Linen Cloth'], I('manual'))
+        self.run_('_ah.commodity[3001] = { { unitPrice = 380, quantity = 5, containsOwnerItem = true }, '
+                  '{ unitPrice = 400, quantity = 100 } }; '
+                  'for i, e in ipairs(ns.Queue.Entries()) do if e.itemId == 3001 then ns.Queue.Open(i) end end; '
+                  'ah_answer_all()')
+        self.assertEqual(info()['Thing'], I('own'))                              # our own lot lowest: not undercutting
 
     def test_the_usual_column_hides_when_no_row_has_a_usual_price(self):
         self.three()

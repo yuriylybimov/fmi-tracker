@@ -13,9 +13,8 @@
 --            another click apply them first.
 --   below:   To sell (N) | Lots. To sell: Item, Qty, Price, % usual (hidden when no row has a usual price), You get,
 --            Info (why the price, only when it deserves attention; hidden when no row has any); done rows under
---            "Done"; a click opens the row on the card, a
---            right-click never sells it (in Hidden: sells it again). Lots: the current item's live lots; a click on a
---            level sets its price beside that level.
+--            "Done"; a click opens the row on the card, a right-click never sells it (in Hidden: sells it again).
+--            Lots: the current item's live lots; a click on a level sets its price beside that level.
 --   bottom:  the action bar (K.ActionBar, K.PlaceBar): "Posted X / N", Skip, Post ("Post anyway" on a blocking
 --            warning; disabled with the reason when the card is not ready). Save (N) at the top right, only while
 --            something is unsaved or the app's prices are stale.

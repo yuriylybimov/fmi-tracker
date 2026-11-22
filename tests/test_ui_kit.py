@@ -746,6 +746,65 @@ class Kit(Base):
                     v = abs(float(n))
                     self.assertTrue(v % 4 == 0 or v in allowed, '%s: %s' % (name, call.group(0)))
 
+    # ---------------------------------------------------------------- 8c: what the FMI tab needs of the kit
+
+    def test_money_changes_its_kind_and_keeps_its_value(self):
+        self.run_('_m = ns.Kit.Money(P); _m:SetValue(105)')
+        m = self.ev('_m')
+        self.assertEqual(self.colour(m), WHITE)
+        self.run_('_m:SetKind("muted")')
+        self.assertEqual((m.moneyKind, plain(m._text), self.colour(m)), ('muted', '1s 05c', GREY))
+        self.run_('_m:SetKind("signed")')
+        self.assertEqual((plain(m._text), self.colour(m)), ('+1s 05c', (0.1, 1.0, 0.1)))
+        self.run_('_m:SetKind("plain")')
+        self.assertEqual((plain(m._text), self.colour(m)), ('1s 05c', WHITE))
+
+    def test_table_rows_may_mute_their_money(self):
+        self.table()
+        self.run_('_rows[3].muted = { price = true }; _rows[4].muted = true; _t:SetRows(_rows)')
+        r3, r4, r5 = self.ev('_t.rows[3]'), self.ev('_t.rows[4]'), self.ev('_t.rows[5]')
+        self.assertEqual(self.colour(r3.cells.price), GREY)                 # an app price before the live search
+        self.assertEqual(r3.cells.price.moneyKind, 'muted')
+        self.assertEqual(r3.cells.net.moneyKind, 'signed')                  # only the muted key
+        self.assertEqual((r4.cells.price.moneyKind, r4.cells.net.moneyKind), ('muted', 'muted'))
+        self.assertEqual((r5.cells.price.moneyKind, self.colour(r5.cells.price)), ('plain', WHITE))
+        self.run_('_rows[3].muted = nil; _t:SetRows(_rows)')                 # checked: plain again
+        self.assertEqual(r3.cells.price.moneyKind, 'plain')
+
+    def test_a_table_column_can_be_hidden_and_the_rest_close_up(self):
+        cols = self.flex_table()
+        pct = [c for c in cols if c.key == 'pct'][0]
+        get = [c for c in cols if c.key == 'get'][0]
+        x_get, w_name = get.x, cols[0].w
+        self.run_('_t:ShowColumn("pct", false)')
+        heads = self.ev('_t.heads')
+        self.assertFalse(heads[4]._shown)
+        self.assertTrue(heads[5]._shown)
+        r = self.ev('_t.rows[1]')
+        self.assertFalse(r.cells.pct._shown)
+        self.assertTrue(r.cells.get._shown)
+        self.assertEqual(get.x, pct.x)                                       # the next column takes its place
+        self.assertEqual(cols[0].w, w_name + pct.w + 12)                     # the flexible one the room
+        self.run_('_t:ShowColumn("pct", true)')
+        self.assertTrue(heads[4]._shown and r.cells.pct._shown)
+        self.assertEqual((get.x, cols[0].w), (x_get, w_name))
+
+    def test_item_card_takes_a_shown_name_a_note_and_a_muted_price(self):
+        self.run_('_c = ns.Kit.ItemCard(P); _c:SetItem(2041, "Tunic of Westfall of the Bear"); '
+                  '_c:SetFields({ { label = "Price", value = 105, money = true, muted = true, note = "85%" }, '
+                  '{ label = "Quantity", value = 3 } })')
+        c = self.ev('_c')
+        self.assertEqual(c.name._text, 'Tunic of Westfall of the Bear')     # a variant's own name
+        self.assertEqual(c.icon._tex, 3041)
+        cell = c.cells[1]
+        self.assertEqual((cell.money.moneyKind, self.colour(cell.money)), ('muted', GREY))
+        self.assertEqual((cell.note._text, cell.note._shown), ('85%', True))
+        self.assertEqual(cell.note._template, 'GameFontDisableSmall')
+        self.assertFalse(c.cells[2].note._shown)
+        self.run_('_c:SetFields({ { label = "Price", value = 105, money = true } })')
+        self.assertEqual((cell.money.moneyKind, cell.note._shown), ('plain', False))
+        self.run_('_c:SetItem(2041)')
+        self.assertEqual(self.ev('_c.name._text'), 'Tunic of Westfall')
 
 @unittest.skipIf(R is None, 'lupa is not installed')
 class Preview(Base):
@@ -1026,6 +1085,7 @@ class Preview(Base):
             if re.search('[A-Za-z]', s):
                 left.append(t)
         self.assertEqual(left, [])
+
 
 
 if __name__ == '__main__':

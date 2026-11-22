@@ -51,10 +51,13 @@ Status words have no coloured background; their text colour follows the table ab
   icon in the first column; wheel scrolling and a scroll bar once rows overflow. Columns: at least 12 px apart, each
   header aligned like its cells; every column fits its header and its widest value (money never truncates); one
   flexible column (the item name) takes the extra width; the scroll bar's room is outside the columns, its arrows
-  inside that column from the first to the last visible row (never over a row); a taller table shows more rows.
+  inside that column from the first to the last visible row (never over a row); a taller table shows more rows. A
+  column can be hidden when it would be empty on every row (% usual without a usual price); the others close up. A
+  row's money can be muted (grey: a price before its live search).
 - **Inline switch**: underlined words ("To sell (7) | Lots"); selected gold + underline. Not buttons, not frame tabs.
-- **Item card**: icon 32 px, name in quality colour, status word right; below a 3-column grid of label: value pairs;
-  "You get" larger; Edit (secondary) at the right.
+- **Item card**: icon 32 px, name in quality colour (a variant's own name), status word right; below a 3-column grid of
+  label: value pairs (a value may be muted money and carry a short grey note: "85%"); "You get" larger; Edit
+  (secondary) at the right.
 - **Status word** (owner, 22 Nov): a short plain label ("Ready to post", "Checking prices...", "Waiting for the game",
   "Posted", "Idle"), small, coloured per the colour table (orange only for a warning); a sentence in its tooltip.
 - **Fields**: native InputBoxTemplate; money = gold / silver / copper boxes (copper hidden on Retail); quantity box +

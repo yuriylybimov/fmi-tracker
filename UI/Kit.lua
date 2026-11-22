@@ -21,7 +21,8 @@
 --   K.Money(parent[, opts])               a right-aligned NumberFontNormal string; :SetValue(copper | nil). Coins as
 --                                         icons (ns.coins, padded: 70c, 1s 05c, 2g). opts.signed: + green, - red;
 --                                         opts.muted: grey (the app's price before a live search); opts.font
---                                         "large" (GameFontHighlightLarge); opts.justify. .moneyKind plain|signed|muted
+--                                         "large" (GameFontHighlightLarge); opts.justify. .moneyKind plain|signed|muted;
+--                                         :SetKind(kind) shows the same value as another kind
 --   K.Button(parent, kind, label[, onClick])  primary UIPanelButtonTemplate (one per screen) | secondary
 --                                         UIMenuButtonStretchTemplate | text: no border, GameFontNormal / Highlight /
 --                                         Disable. :SetDisabled(reason | true | nil): disabled with the reason in its
@@ -31,7 +32,9 @@
 --                                         Rows 20 px; selected: lighter + 3 px gold bar; hover: light highlight
 --   K.Table(parent, columns[, visible, opts])  columns { key, title, align "LEFT"|"RIGHT", width (a minimum), money,
 --                                         signed, icon, flex, format(v) }. :SetRows(rows) (row = { [key] = value,
---                                         icon =, quality =, state = "done" | "current" }), :Sort(key, ascending),
+--                                         icon =, quality =, state = "done" | "current", muted = true | { [key] =
+--                                         true }: its money grey }), :ShowColumn(key, shown) (not the first; the rest
+--                                         close up, the flex one takes the room), :Sort(key, ascending),
 --                                         :Select(row), :Scroll(offset); .onRowClick(row, index, button),
 --                                         .onRowEnter(row, widget) (a tooltip). opts.doneLabel: done rows last, under
 --                                         that label. Header click sorts (arrow), one gold line under the header,
@@ -43,8 +46,9 @@
 --   K.Switch(parent, { { id =, label = } ... })  underlined words; :Select(id); a click calls .onSelect(id); .selected
 --   K.ItemCard(parent[, width])           inset: 32 px icon, quality-coloured name, status word right, a 3-column
 --                                         label: value grid, larger "You get", .edit (a secondary button).
---                                         :SetItem(itemId) :SetStatus(word, tone) :SetFields({ { label, value,
---                                         money } ... }) :SetYouGet(copper)
+--                                         :SetItem(itemId[, shownName]) :SetStatus(word, tone) :SetFields({ { label,
+--                                         value, money, muted, note } ... }) (note: grey text after the value)
+--                                         :SetYouGet(copper)
 --   K.Status(parent, label, tone[, tip])  a short plain label, small; tone "warn" orange (warnings only), "on" white,
 --                                         else grey; tip: its tooltip sentence. :Set(label, tone, tip), .label
 --   K.MoneyField(parent, opts)            gold / silver / copper InputBoxTemplate boxes (copper hidden on Retail);
@@ -364,6 +368,12 @@ function K.Money(parent, opts)
     self:SetText(text)
     paint(self, colour)
   end
+  fs.SetKind = function(self, kind)                      -- plain | signed | muted, the same value shown again
+    kind = (kind == "signed" or kind == "muted") and kind or "plain"
+    if kind == self.moneyKind then return end
+    self.moneyKind = kind
+    self:SetValue(self.value or nil)
+  end
   paint(fs, fs.moneyKind == "muted" and "grey" or "white")
   return fs
 end
@@ -624,6 +634,7 @@ function K.Table(parent, columns, visible, opts)
       fs:ClearAllPoints()
       fs:SetPoint("LEFT", c.x + c.inner, 0)
       fs:SetWidth(math.max(4, c.w - c.inner))
+      fs:SetShown(not c.hidden)
     end
     r.group:ClearAllPoints()
     r.group:SetPoint("LEFT", columns[1] and columns[1].inner or 0, 0)
@@ -710,18 +721,21 @@ function K.Table(parent, columns, visible, opts)
   local function fit()
     t.fits = t.fits + 1
     if flex and t.width then
-      local fixed = GAP * (#columns - 1)
-      for _, c in ipairs(columns) do if c ~= flex then fixed = fixed + c.w end end
+      local fixed = -GAP
+      for _, c in ipairs(columns) do
+        if not c.hidden then fixed = fixed + GAP + (c ~= flex and c.w or 0) end
+      end
       flex.w = math.max(ceil4(flex.width or 96), floor4(t.width - BAR - fixed))
     end
     local x = 0
-    for i, c in ipairs(columns) do
+    for i, c in ipairs(columns) do                       -- a hidden column takes no room: the next one closes up
       c.x = x
-      x = x + c.w + GAP
+      if not c.hidden then x = x + c.w + GAP end
       local h = t.heads[i]
       h:ClearAllPoints()
       h:SetPoint("TOPLEFT", c.x, 0)
       h:SetSize(c.w, ROW)
+      h:SetShown(not c.hidden)
     end
     for _, r in ipairs(t.rows) do placeRow(r) end
   end
@@ -832,7 +846,10 @@ function K.Table(parent, columns, visible, opts)
         end
         for _, c in ipairs(columns) do
           local fs, v = r.cells[c.key], d[c.key]
-          if c.money then fs:SetValue(v)
+          if c.money then
+            local muted = d.muted == true or (type(d.muted) == "table" and d.muted[c.key] == true)
+            fs:SetKind(muted and "muted" or (c.signed and "signed" or "plain"))
+            fs:SetValue(v)
           elseif v == nil then fs:SetText("")
           else fs:SetText(c.format and c.format(v) or tostring(v)) end
           if done then paint(fs, "grey")
@@ -906,6 +923,14 @@ function K.Table(parent, columns, visible, opts)
     self.data = rows or {}
     resort()
     measureAll()
+    fit()
+    draw()
+  end
+  -- a column shown or hidden (not the first: it holds the row marks); the others close up, the flexible one takes the room
+  t.ShowColumn = function(self, key, shown)
+    for i, c in ipairs(columns) do
+      if c.key == key and i > 1 then c.hidden = not shown end
+    end
     fit()
     draw()
   end
@@ -1013,6 +1038,8 @@ function K.ItemCard(parent, width)
     cell.value:SetPoint("LEFT", cell.label, "RIGHT", 4, 0)
     cell.money = K.Money(cell, { justify = "LEFT" })
     cell.money:SetPoint("LEFT", cell.label, "RIGHT", 4, 0)
+    cell.note = K.Text(cell, "hint", "")                -- a short grey note after the value ("85%")
+    cell.note:Hide()
     cell:Hide()
     c.cells[k] = cell
   end
@@ -1025,7 +1052,7 @@ function K.ItemCard(parent, width)
   place(width)
   c:SetScript("OnSizeChanged", function(_, wd) place(wd) end)
 
-  c.SetItem = function(self, id)
+  c.SetItem = function(self, id, shown)                   -- shown: the name to show (a variant's own name)
     self.itemId = id or false
     if not id then
       self.icon:SetTexture(nil)
@@ -1034,7 +1061,7 @@ function K.ItemCard(parent, width)
     end
     local name, q, icon = K.ItemInfo(id)
     self.icon:SetTexture(icon)
-    self.name:SetText(name)
+    self.name:SetText(shown or name)
     paint(self.name, "quality", q)
   end
   c.SetStatus = function(self, label, tone, tip) self.status:Set(label, tone, tip) end
@@ -1046,10 +1073,18 @@ function K.ItemCard(parent, width)
         cell.label:SetText(tostring(f.label or "") .. ":")
         cell.value:SetShown(not f.money)
         cell.money:SetShown(f.money == true)
-        if f.money then cell.money:SetValue(f.value)
+        if f.money then
+          cell.money:SetKind(f.muted and "muted" or "plain")
+          cell.money:SetValue(f.value)
         else
           cell.value:SetFontObject(type(f.value) == "number" and FONT.number or FONT.body)
           cell.value:SetText(f.value ~= nil and tostring(f.value) or "")
+        end
+        cell.note:SetShown(f.note ~= nil)
+        if f.note ~= nil then
+          cell.note:ClearAllPoints()
+          cell.note:SetPoint("LEFT", f.money and cell.money or cell.value, "RIGHT", 4, 0)
+          cell.note:SetText(tostring(f.note))
         end
       end
     end

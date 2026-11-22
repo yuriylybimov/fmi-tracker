@@ -101,6 +101,34 @@ local function range(list)
   end
   return n > 0 and { lo, hi, n } or nil
 end
+-- The app's variant names by base item, built once per loaded vn table (FMITrackerAppData is replaced on /reload; a
+-- hover must not walk its thousands of names): a name "A of B of C" is listed under "A" and "A of B", so a lookup by
+-- the base item's name finds every name that starts with "<base> of ". byBase[base] = {{name, lowest}, ...}
+local vnIndex = { vn = nil, byBase = nil }
+local function namesOf(base)
+  local vn = appData().vn
+  if type(vn) ~= "table" then return nil end
+  if vnIndex.vn ~= vn then
+    local by = {}
+    for name, v in pairs(vn) do
+      local p = type(name) == "string" and type(v) == "table" and (tonumber(v[2]) or tonumber(v[1]))
+      if p then
+        local from = 1
+        while true do
+          local i = name:find(" of ", from, true)
+          if not i then break end
+          local key = name:sub(1, i - 1)
+          local list = by[key] or {}
+          by[key] = list
+          list[#list + 1] = { name, p }
+          from = i + 4
+        end
+      end
+    end
+    vnIndex.vn, vnIndex.byBase = vn, by
+  end
+  return vnIndex.byBase[base]
+end
 local function othersOf(itemId, full, fromScan)
   local list = {}
   if fromScan then
@@ -109,17 +137,12 @@ local function othersOf(itemId, full, fromScan)
     end
     if #list > 0 then return range(list), "scan" end
   end
-  local vn = appData().vn
-  if type(vn) ~= "table" or not full then return nil end
+  if not full then return nil end
   local base = ns.itemName(itemId)
   if base == "" then base = full:match("^(.*) of ") or "" end
   if base == "" then return nil end
-  local head = base .. " of "
-  for name, v in pairs(vn) do
-    if name ~= full and type(name) == "string" and name:sub(1, #head) == head and type(v) == "table" then
-      local p = tonumber(v[2]) or tonumber(v[1])
-      if p then list[#list + 1] = p end
-    end
+  for _, e in ipairs(namesOf(base) or {}) do
+    if e[1] ~= full then list[#list + 1] = e[2] end
   end
   return range(list), "app"
 end
@@ -142,7 +165,11 @@ local function TooltipLines(itemId, link, bound)
   local function row(label, value) rows[#rows + 1] = { INDENT .. label, value, "row" } end
   -- the prices: each with its source {name, units, at, notListed}
   local minP, minSrc, realP, realSrc, others, othersSrc, change, it
-  if variant then
+  -- a bound piece (soulbound, equipped, warbound) cannot be listed: no auction prices at all, only what disenchanting
+  -- it gives and your last trades
+  if bound then
+    lastStep = "bound"
+  elseif variant then
     local full = fullName(link)
     local at = scanHere(DAY)
     local mine = at and full and (ns.Scan.gear(itemId) or {})[full]
@@ -160,7 +187,8 @@ local function TooltipLines(itemId, link, bound)
       if looked or r then
         lastStep = "others"
         others = r
-        othersSrc = (looked or from == "scan") and { T.inGame, nil, at, true } or { house, nil, A.at, true }
+        -- "in game" only for what the scan said: its range, or nothing at all of this item; the app's range: its house
+        othersSrc = (from == "scan" or not r) and { T.inGame, nil, at, true } or { house, nil, A.at, true }
       else
         lastStep = "none"
       end
@@ -194,7 +222,8 @@ local function TooltipLines(itemId, link, bound)
       if it then realP, realSrc, change = it[1], appSrc, it[6] end
     end
   end
-  local showMin = minP and not noMin
+  -- AuctionDB's own line is per item id, any suffix: a variant's Min buyout is its own and shows anyway
+  local showMin = minP and (variant or not noMin)
   -- 0.11.6: the 3% rule only avoids repeating the min; with the min hidden (AuctionDB loaded) the real price is the
   -- only FMI price and always shows
   local showReal = realP and (not showMin or math.abs(realP - minP) >= minP * 0.03)
@@ -243,6 +272,8 @@ local function TooltipLines(itemId, link, bound)
       src = { house, nil, A.at }
     end
   end
+  -- never a header without rows, except "not seen on the AH" and "not listed" (they are the answer)
+  if #rows == 0 and src[1] ~= T.notSeen and not src[4] then return {} end
   local right = {}
   if src[4] then right[#right + 1] = T.notListed
   elseif (tonumber(src[2]) or 0) > 0 then right[#right + 1] = T.listed:format(src[2]) end
@@ -277,7 +308,8 @@ end
 -- bound to a character or the account (or a quest item): the tooltip says so in one of its lines. data: the tooltip
 -- data the game hands the post call (lines with leftText); else the tooltip's own left texts.
 local BOUND = { "ITEM_SOULBOUND", "ITEM_BIND_ON_PICKUP", "ITEM_BIND_QUEST", "ITEM_ACCOUNTBOUND", "ITEM_BNETACCOUNTBOUND",
-                "ITEM_BIND_TO_ACCOUNT", "ITEM_BIND_TO_BNETACCOUNT", "ITEM_CONJURED" }
+                "ITEM_BIND_TO_ACCOUNT", "ITEM_BIND_TO_BNETACCOUNT", "ITEM_CONJURED",
+                "ITEM_ACCOUNTBOUND_UNTIL_EQUIP", "ITEM_BIND_TO_ACCOUNT_UNTIL_EQUIP" }   -- Retail: warbound until equipped
 local function boundText(t)
   if type(t) ~= "string" then return false end
   for _, k in ipairs(BOUND) do

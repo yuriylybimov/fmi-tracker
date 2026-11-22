@@ -233,7 +233,8 @@ L.tip = {
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
           app = "variant price: step 2, the app's data by its name",
           others = "variant price: step 3, other suffixes only (this one not listed)",
-          none = "variant price: none of the three steps has it" },
+          none = "variant price: none of the three steps has it",
+          bound = "bound: no auction house price, only disenchant and your last trades" },
 }
 
 -- key bindings (Bindings.xml)

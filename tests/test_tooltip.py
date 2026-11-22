@@ -192,6 +192,75 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(lua.eval(n % '{{leftText = "Shiny Thing"}}'), 1)                    # not seen on the AH
         self.assertEqual(lua.eval(n % '{{leftText = "Shiny Thing"}, {leftText = "Soulbound"}}'), 0)
 
+    # ---------------------------------------------------------------- 8e fix round 1
+    def test_other_suffixes_index_the_app_names_once_not_on_every_hover(self):
+        # the app's vn holds thousands of names: a hover must not walk all of them
+        self.app_data()
+        self.run_('local vn = {} for i = 1, 2000 do vn["Thing " .. i .. " of the Owl"] = {i, i, 1} end; '
+                  'vn["Lodestone Hoop of the Bear"] = {9000, 8000, 1}; FMITrackerAppData["vn"] = vn; '
+                  '_walks = 0; local p = pairs; pairs = function(t) if t == vn then _walks = _walks + 1 end return p(t) end')
+        for _ in range(50):
+            self.assertEqual(self.lines(14121, EAGLE)[1], ('   Other suffixes (1)', '80s'))
+        self.assertLessEqual(self.ev('_walks'), 1)
+        self.run_('FMITrackerAppData = {["at"] = 2000000, ["items"] = {}, ["vn"] = {["Lodestone Hoop of the Owl"] = {20000, 18000, 1}}}')
+        self.assertEqual(self.lines(14121, EAGLE)[1], ('   Other suffixes (1)', '1g 80s'))   # a new file: a new index
+
+    def test_other_suffixes_from_the_app_carry_the_app_house_even_when_the_scan_looked(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.full_scan(2000000 - 36 * 60, looked=[14121])                         # looked for it, no lots at all
+        self.assertEqual(self.lines(14121, EAGLE), [('FMI · Horde #113', 'not listed · 1 min ago'),
+                                                    ('   Other suffixes (1)', '80s')])
+
+    def test_with_auctiondb_loaded_a_variant_still_shows_its_min_buyout(self):
+        # AuctionDB's own line is per item id (any suffix), not this suffix: never a header without rows
+        self.app_data()
+        self.run_('C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}')
+        self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE), [('FMI · in game', '2 listed · 36 min ago'), ('   Min buyout', '1g 80s')])
+        self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.assertEqual(self.lines(14121, EAGLE), [('FMI · Horde #113', '3 listed · 1 min ago'), ('   Min buyout', '80s'),
+                                                    ('   Real price', '90s')])
+
+    def test_no_header_without_rows_but_not_seen_and_not_listed(self):
+        # a plain item seen only live while AuctionDB is loaded: AuctionDB shows its min, FMI has nothing to add
+        self.run_('FMITrackerAppData = nil; _t = 3000000; FMITrackerDB.live[2770] = {120, 5, 3000000 - 60}; '
+                  'C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}')
+        self.assertEqual(self.lines(2770), [])
+
+    def test_warbound_until_equipped_is_bound(self):
+        lua = R.LuaRuntime(unpack_returned_tuples=True)
+        lua.execute(R.PRELUDE)
+        lua.execute('Enum.TooltipDataType = {Item = 0}; _post = nil; ITEM_ACCOUNTBOUND_UNTIL_EQUIP = "Warbound until equipped"; '
+                    'ITEM_BIND_TO_ACCOUNT_UNTIL_EQUIP = "Binds to Warband until equipped"; '
+                    'TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) _post = fn end}; GameTooltip = {}; '
+                    'function tip() local t = {n = 0}; t.AddDoubleLine = function(self) self.n = self.n + 1 end; '
+                    '  t.AddLine = t.AddDoubleLine; t.GetItem = function() return "x", nil end; return t end')
+        lua.execute('FMITrackerDB = nil')
+        R.load_addon(lua)
+        lua.globals().fire('ADDON_LOADED', 'FMITracker')
+        lua.globals().fire('PLAYER_LOGIN')
+        lua.execute('FMITrackerAppData = {["at"] = 1000000, ["items"] = {}}')
+        n = '(function() local t = tip(); _post(t, {id = 999, type = 0, lines = {{leftText = %r}}}); return t.n end)()'
+        self.assertEqual(lua.eval(n % 'Shiny Thing'), 1)
+        self.assertEqual(lua.eval(n % 'Warbound until equipped'), 0)
+        self.assertEqual(lua.eval(n % 'Binds to Warband until equipped'), 0)
+        lua.execute('ITEM_ACCOUNTBOUND_UNTIL_EQUIP = nil; ITEM_BIND_TO_ACCOUNT_UNTIL_EQUIP = nil')   # an older client
+        self.assertEqual(lua.eval(n % 'Warbound until equipped'), 1)
+
+    def test_an_equipped_suffix_ring_gets_no_auction_lines_only_disenchant_and_trades(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE, True), [])                      # steps 1-3 say nothing of a bound piece
+        self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.assertEqual(self.lines(14121, EAGLE, True), [])                      # no "Other suffixes" / "not listed"
+        self.run_('FMITrackerAppData["de"] = {[14121] = {5000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
+        self.assertEqual(self.lines(14121, EAGLE, True), [('FMI · Horde #113', '1 min ago'), ('   Disenchant', '~50s'),
+                                                          ('   Your last sale (2 h ago)', '70s')])
+        self.assertEqual(self.lines(2770, None, True)[1:], [('   Your last sale (2 h ago)', '1g 19s')])   # a plain one too
+
     # ---------------------------------------------------------------- rules kept
     def test_min_buyout_hides_while_auctiondb_is_loaded(self):
         self.app_data()

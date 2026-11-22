@@ -12,7 +12,8 @@
 --            Post sends: filled when Edit opens, dropped when the card changes or is not ready, and Post / Skip /
 --            another click apply them first.
 --   below:   To sell (N) | Lots. To sell: Item, Qty, Price, % usual (hidden when no row has a usual price), You get,
---            Info (why the price, in plain words); done rows under "Done"; a click opens the row on the card, a
+--            Info (why the price, only when it deserves attention; hidden when no row has any); done rows under
+--            "Done"; a click opens the row on the card, a
 --            right-click never sells it (in Hidden: sells it again). Lots: the current item's live lots; a click on a
 --            level sets its price beside that level.
 --   bottom:  the action bar (K.ActionBar, K.PlaceBar): "Posted X / N", Skip, Post ("Post anyway" on a blocking
@@ -66,12 +67,13 @@ local function pctOf(price, usual)
 end
 local function pctText(v) return L.pct:format(v) end
 
--- Why the row has its price, in plain words.
+-- Why the row has its price, in plain words, only when it deserves attention (a mark on nearly every row says
+-- nothing): the plain case, the price matching the lowest other lot, has no text (nil).
 local function infoOf(e, isCur, st)
   local r, s = e.result, e.summary or {}
   if r then return r.state == "posted" and L.info.posted or L.info.skipped end
   if isCur and st == "gone" then return L.info.gone end
-  if isCur and st == "error" then return L.info.noPrices end
+  if e.err then return e.err == "noanswer" and L.info.noAnswer or L.info.noPrices end
   if not s.price then return L.info.setPrice end
   local codes = {}
   for _, w in ipairs(s.warnings or {}) do codes[w.code] = w end
@@ -81,9 +83,14 @@ local function infoOf(e, isCur, st)
   end
   if s.edited then return L.info.manual end
   if codes.bait or s.reason == "bait" then return L.info.bait end
+  if s.reason == "own" then return L.info.own end
+  if codes.own then return L.info.ownListed end
+  if codes.slow then return L.info.slow end
   if s.reason == "similar" then return L.info.similar:format(s.similar or 0) end
   if s.reason == "usual" then return s.from and L.info.usual or L.info.appUsual end
-  return L.info[s.reason or ""] or ""
+  if s.reason == "undercut" then return L.info.undercut end
+  if codes.stale then return L.info.stale end
+  return nil
 end
 
 -- the row's name (a variant's own; the game's while it loads), quality and icon
@@ -253,14 +260,14 @@ end
 local function queueRows(st)
   local c = Q.Current()
   local cur = c and c.entry
-  local out, anyUsual = {}, false
+  local out, anyUsual, anyInfo = {}, false, false
   if Q.View() == "posted" then
     for _, p in ipairs(Q.PostedToday()) do
       local name, q, icon = K.ItemInfo(p.itemId)
       out[#out + 1] = { name = (p.name and p.name ~= "") and p.name or name, quality = q, icon = icon, qty = p.qty,
                         price = p.price, info = L.info.posted, state = "done" }
     end
-    return out, false
+    return out, false, #out > 0
   end
   for _, e in ipairs(Q.Rows()) do
     local s, r = e.summary or {}, e.result
@@ -276,9 +283,10 @@ local function queueRows(st)
     end
     row.pct = pctOf(row.price, s.usual)
     if s.usual then anyUsual = true end
+    if row.info then anyInfo = true end
     out[#out + 1] = row
   end
-  return out, anyUsual
+  return out, anyUsual, anyInfo
 end
 
 local function lotRows(c)
@@ -301,7 +309,7 @@ local function showColumn(t, key, on)
 end
 
 local function drawTables(st)
-  local rows, anyUsual = queueRows(st)
+  local rows, anyUsual, anyInfo = queueRows(st)
   local open = 0
   for _, r in ipairs(rows) do if r.state ~= "done" then open = open + 1 end end
   ui.switch.words[1].label:SetText(L.toSell:format(open))
@@ -309,6 +317,7 @@ local function drawTables(st)
   ui.queue:SetShown(tab == "queue")
   ui.lots:SetShown(tab == "lots")
   showColumn(ui.queue, "pct", anyUsual)
+  showColumn(ui.queue, "info", anyInfo)                    -- no row with INFO text: the others get the width
   ui.queue:SetRows(rows)
   local c = Q.Current()
   showColumn(ui.lots, "pct", c ~= nil and c.usual ~= nil)

@@ -47,11 +47,13 @@ L.notes = {
   oldFormat = "No usual price yet: update the app.",
 }
 -- INFO: why the row has its price, in plain words
+-- (only what deserves attention: matching the lowest other lot, the plain case, has no text)
 L.info = {
-  match = "Matching lowest", undercut = "Undercutting", usual = "No competition: usual price",
+  undercut = "Undercutting", usual = "No competition: usual price",
   appUsual = "Usual price", own = "Your lot is the lowest", bait = "Looks like bait: next level",
   similar = "Priced from %d similar", vendor = "Vendor pays more", below = "%d%% below usual", posted = "Posted",
   skipped = "Skipped", gone = "Not in bags", noPrices = "No prices", setPrice = "Set a price", manual = "Your price",
+  ownListed = "You have lots up", slow = "Sells slowly", stale = "Old app data", noAnswer = "No answer for this item",
 }
 -- why a button is disabled (its tooltip)
 L.why = {

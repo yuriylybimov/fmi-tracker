@@ -258,8 +258,8 @@ class SellUI(unittest.TestCase):
         self.run_('click(FMITracker.sellUI().post)')
         self.assertEqual(self.ev('_ah.posts[1].unitPrice'), 600)
         self.assertEqual((self.ev('#_ah.sent'), self.ev('_ah.sent[2].key.itemID'), self.cur()), (2, 2589, 2589))
-        self.assertEqual(self.rows(), [('Linen Cloth', self.L('info', 'match'), 'current'),
-                                       ('Thing', self.L('info', 'match'), None), ('DONE',),
+        self.assertEqual(self.rows(), [('Linen Cloth', None, 'current'),           # matching: no mark (8d D)
+                                       ('Thing', None, None), ('DONE',),
                                        ('Copper Ore', self.L('info', 'posted'), 'done')])
         u = self.ui()
         self.assertEqual(u.bar.progress.text._text, self.L('progress') % (1, 3))
@@ -311,10 +311,10 @@ class SellUI(unittest.TestCase):
         self.open_tab()
         info = {r[0]: r[1] for r in self.rows() if len(r) > 1}
         I = lambda k: self.L('info', k)
-        self.assertEqual(info['Copper Ore'], I('match'))
+        self.assertIsNone(info['Copper Ore'])                            # the plain case: no mark (8d D)
         self.assertEqual(info['Thing'], I('usual'))
         self.assertEqual(info['Gadget'], I('undercut'))
-        self.assertEqual(info['Linen Cloth'], I('match'))
+        self.assertIsNone(info['Linen Cloth'])
         self.assertIn(I('below') % 40, info.values())
         self.assertNotIn(I('vendor'), info.values())                     # not in To sell ...
         self.run_('ns.Queue.SetView("vendor")')
@@ -329,6 +329,37 @@ class SellUI(unittest.TestCase):
                   'if d.name == "Linen Cloth" then t.onRowEnter(d, t.rows[i]) end end')
         tip = list(self.ev('GameTooltip._lines').values())
         self.assertIn(self.L('rowTip', 'never'), tip)
+
+    def test_info_marks_only_what_deserves_attention_and_hides_when_empty(self):
+        # 8d D: "Matching lowest" on every row said nothing
+        self.three()
+        self.open_tab()
+        self.answer()
+        u = self.ui()
+        self.assertEqual([r[1] for r in self.rows()], [None, None, None])
+        self.assertFalse(self.ev('FMITracker.sellUI().queue.heads[6]')._shown)       # no INFO text: no column
+        self.assertFalse(self.cell(1, 'info')._shown)
+        self.assertEqual(u.card.status.label._text, self.L('status', 'ready'))      # the card keeps its status
+        self.assertEqual(u.card.status.tip, self.L('tips', 'ready'))
+        self.assertIsNone(self.L('info', 'match'))
+        # a lot of ours above the lowest, a slow seller, then old app data: each gets its words
+        self.run_('_ah.commodity[2589] = { { unitPrice = 500, quantity = 100 }, '
+                  '{ unitPrice = 520, quantity = 5, containsOwnerItem = true } }; '
+                  'FMITrackerAppData.items[3001][5] = 1')                            # 3001 sells 1 a day
+        self.run_('FMITracker.sellUI().frame:Hide(); fire("AUCTION_HOUSE_CLOSED"); FMITracker.sellUI().frame:Show()')
+        self.answer()
+        self.run_('ns.Queue.Open(2)')
+        self.answer()
+        I = lambda k: self.L('info', k)
+        info = {r[0]: r[1] for r in self.rows() if len(r) > 1}
+        self.assertEqual(info, {'Copper Ore': None, 'Linen Cloth': I('ownListed'), 'Thing': I('slow')})
+        self.assertTrue(self.ev('FMITracker.sellUI().queue.heads[6]')._shown)
+        self.run_('FMITrackerAppData.at = _t - 7 * 3600; FMITracker.sellUI().frame:Hide(); fire("AUCTION_HOUSE_CLOSED"); '
+                  'FMITracker.sellUI().frame:Show()')
+        self.answer()
+        info = {r[0]: r[1] for r in self.rows() if len(r) > 1}
+        self.assertEqual(info['Copper Ore'], I('stale'))
+        self.assertEqual((I('slow'), I('stale'), I('ownListed')), ('Sells slowly', 'Old app data', 'You have lots up'))
 
     def test_the_usual_column_hides_when_no_row_has_a_usual_price(self):
         self.three()

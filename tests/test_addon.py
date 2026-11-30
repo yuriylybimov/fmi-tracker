@@ -71,6 +71,30 @@ class Addon(unittest.TestCase):
                           get('chars["Orakh Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
 
 
+    def test_bound_units_are_counted_apart_in_bags_and_bank(self):
+        """0.15.0: the app hides what cannot be sold; a piece bound after being worn has an id that is sellable
+        elsewhere, so the count of bound units per key is kept beside the holdings (the game's isBound)."""
+        self.lua.execute('_bags = {}; _slots[1] = { { id = 15002, bound = true }, { id = 15002 }, { id = 2770, n = 5 },'
+                         ' { id = 4306, n = 3, bound = true } }')
+        self.g.fire('PLAYER_ENTERING_WORLD')
+        self.g.run_timers()
+        me = 'FMITrackerDB.chars["Orakh Gorehowl"]'
+        get = lambda path: self.lua.eval(me + path)
+        self.assertEqual((get('.bags[15002]'), get('.boundBags[15002]'), get('.boundBags[4306]'), get('.boundBags[2770]')),
+                         (2, 1, 3, None))
+        self.lua.execute('_slots[6] = { { id = 765, n = 4, bound = true }, { id = 765, n = 6 } }')
+        self.g.fire('BANKFRAME_OPENED')
+        self.g.run_timers()
+        self.assertEqual((get('.bank[765]'), get('.boundBank[765]')), (10, 4))
+
+    def test_nothing_bound_is_an_empty_table_not_a_missing_one(self):
+        """A missing boundBags means "an addon before 0.15.0 wrote this" (the app then knows nothing about binding)."""
+        self.lua.execute('_bags = {[2770]=30}')
+        self.g.fire('PLAYER_ENTERING_WORLD')
+        self.g.run_timers()
+        self.assertEqual(self.lua.eval('next(FMITrackerDB.chars["Orakh Gorehowl"].boundBags)'), None)
+        self.assertIsNotNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].boundBags'))
+
     def test_the_client_vendor_price_of_items_it_sees_is_kept_with_when(self):
         self.lua.execute('_bags = {[2770]=30,[19019]=1}; _links[19019] = "|Hitem:19019::::::::60::::2:6652:1472|h"')
         self.g.fire('PLAYER_ENTERING_WORLD')

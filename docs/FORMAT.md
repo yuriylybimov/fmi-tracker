@@ -10,6 +10,9 @@ FMITrackerDB = {
                                  money = copper, level = n, class = "WARRIOR", bagsAt = ts, bankAt = ts, mailAt = ts, seen = ts,
                                  prof = {[skillLineId] = skillLevel}, profNames = {["English skill name"] = level}, profAt = ts } },
   account = { [itemId] = count },       -- the shared (warband) bank, when it has been opened
+  -- 0.15.0: chars[...].boundBags / boundBank and accountBound = { [key] = units }: of the units above, those the game
+  -- says are bound (C_Container isBound: soulbound, warbound). Written with bags / bank / account; an empty table = none
+  -- bound; missing = written by an older addon (binding not known). Mail is not read for binding.
   seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "popup" | "off", tooltip = true },   -- 0.7.0 / 0.5.0: how saving is offered; the tooltip lines

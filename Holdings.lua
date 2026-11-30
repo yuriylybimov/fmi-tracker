@@ -49,10 +49,15 @@ local function eachSlot(ids, fn)
 end
 
 local function countBags(ids)
-  -- returns the items and the number of slots the client answered for (0 slots = the client gave no reading)
-  local out = {}
-  local total = eachSlot(ids, function(_, _, info) addTo(out, info.itemID, info.stackCount or 1, info.hyperlink) end)
-  return out, total
+  -- returns the items, the number of slots the client answered for (0 slots = the client gave no reading) and, 0.15.0,
+  -- the units the game says are bound (soulbound, warbound), per key: a worn piece shares its id with sellable ones
+  local out, bound = {}, {}
+  local total = eachSlot(ids, function(_, _, info)
+    local n = info.stackCount or 1
+    addTo(out, info.itemID, n, info.hyperlink)
+    if info.isBound then addTo(bound, info.itemID, n, info.hyperlink) end
+  end)
+  return out, total, bound
 end
 
 -- Every filled slot of the character's bags (backpack, bags, reagent bag; never the bank): fn(bag, slot, info).
@@ -121,10 +126,10 @@ local function ScanBank()
   local me = DB.chars[ns.char()]
   if not me or not bankOpen then return end
   local ids = bankBagIds()
-  local bank, slots = countBags(ids.char)
-  if slots > 0 then me.bank, me.bankAt = bank, now() end
-  local account, aslots = countBags(ids.account)
-  if aslots > 0 then DB.account, DB.accountAt = account, now() end
+  local bank, slots, bbound = countBags(ids.char)
+  if slots > 0 then me.bank, me.boundBank, me.bankAt = bank, bbound, now() end
+  local account, aslots, abound = countBags(ids.account)
+  if aslots > 0 then DB.account, DB.accountBound, DB.accountAt = account, abound, now() end
   NoteSells(bank)
   NoteSells(account)
 end
@@ -134,10 +139,11 @@ local function ScanHoldings()
   if not me then return end
   pcall(ScanProfessions)
   local g = bagGroups()
-  local bags, money = countBags(g.bags), GetMoney() or 0
+  local bags, _, bound = countBags(g.bags)
+  local money = GetMoney() or 0
   -- During logout and reload the client answers with empty bags and 0 money: keep the last real reading instead.
   if not next(bags) and money == 0 and me.bagsAt then return end
-  me.bags, me.bagsAt = bags, now()
+  me.bags, me.boundBags, me.bagsAt = bags, bound, now()
   NoteSells(bags)
   me.money, me.level = money, UnitLevel("player")
   if bankOpen then ScanBank() end

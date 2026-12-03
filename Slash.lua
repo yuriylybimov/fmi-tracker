@@ -28,7 +28,7 @@ SlashCmdList["FMITRACKER"] = function(msg)
     local sc = ns.Scan.item(id)
     local n = 0
     for _ in pairs(A.items or {}) do n = n + 1 end
-    say("item " .. id .. ", link " .. (link and link:gsub("|", "||") or "none") .. (isVariant(link) and ": a variant (bonus ids or gems), not priced like the plain item" or ": plain"))
+    say("item " .. id .. ", link " .. (link and link:gsub("|", "||") or "none") .. (ns.auctionVariant(link) and ": a variant (a suffix or bonus ids), not priced like the plain item" or ": priced as the plain item (an enchant or gems do not change it)"))
     say("app data: " .. (A.items and (n .. " items of " .. tostring(A.house or "?") .. " " .. tostring(A.region or "")) or "none") ..
         ", this item " .. ((A.items and A.items[id]) and "is in it" or "is NOT in it") ..
         "; in-game scan: " .. (sc and ("yes, " .. agoText(sc[3])) or "no (the last scan was not saved)") .. ".")

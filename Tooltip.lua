@@ -4,6 +4,7 @@ local DB
 ns.bindDB(function(d) DB = d end)
 local now, safe = ns.now, ns.safe
 local NoteSell, itemIdOf, isVariant, appData = ns.NoteSell, ns.itemIdOf, ns.isVariant, ns.appData
+local auctionVariant = ns.auctionVariant
 
 -- ---------------------------------------------------------------- tooltip lines (0.5.0; 8g: flat lines again)
 -- FMITrackerAppData comes from the addon FMITracker_Data that the Market Intelligence app writes into the AddOns folder
@@ -156,7 +157,7 @@ local lastStep = nil                                                  -- the var
 -- The FMI lines of one item: a list of {left, right}, flat like the other auction addons' lines (8g): every left text
 -- "FMI <what>", no header, no indent. The first price line names its source and age in brackets ("(51 min ago)" for
 -- the app, "(in game, 5 min ago)" for the addon's own scan or a live search); a later price line of another source
--- names its own. A variant (bonus ids, enchant, suffix) gets no price of the plain item; a suffix variant is priced by
+-- names its own. A variant (a suffix or bonus ids; not an enchant or gems) gets no price of the plain item; a suffix variant is priced by
 -- its full name: 1) this house's scan of the gear in the bags (at most 24 h old), 2) the app's data, 3) the range of
 -- its other suffixes. A sellable item without any price: "FMI not seen on the AH"; a bound one: only disenchant and
 -- your trades. bound: the caller read the tooltip (nil: not known, treated as sellable).
@@ -165,7 +166,7 @@ local function TooltipLines(itemId, link, bound)
   if not itemId then return {} end
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T, A = ns.L.tip, appData()
-  local variant = isVariant(link)
+  local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
   local noMin = hideMin()
   local function fmi(text) return T.fmi:format(text) end
   local prices, rows = {}, {}
@@ -221,8 +222,10 @@ local function TooltipLines(itemId, link, bound)
     local sc = freshScan(itemId)
     if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
     if sc then lv = nil end
-    -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix)
-    if not sc and not lv and ns.Scan.isGear(itemId) then
+    -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
+    -- enchanted or gemmed one: the same lots). The scan keeps only gear there, so no class test is needed (3 Dec: the
+    -- class test missed an enchanted piece the scan had seen)
+    if not sc and not lv then
       local at = scanHere(DAY)
       local g = at and (ns.Scan.gear(itemId) or {})[ns.itemName(itemId)]
       if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
@@ -446,6 +449,7 @@ end
 FMITracker.tooltipLines = TooltipLines
 FMITracker.addLines = AddLines
 FMITracker.isVariant = isVariant
+FMITracker.auctionVariant = auctionVariant
 FMITracker.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, hideMin = hideMin, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/fmit why)

@@ -163,6 +163,26 @@ end
 
 ns.isVariant = isVariant
 
+-- 3 Dec 2026: what the auction house lists apart from the plain item. Its item key is the item id, level and suffix,
+-- so an enchant or gems (fields 2-6 of the link) do not make another product: an enchanted Krol Blade sells as Krol
+-- Blade. A suffix (field 7) or a bonus id other than the default ones does. isVariant above stays the stricter test
+-- (the holdings keep an enchanted piece apart).
+local function auctionVariant(link)
+  if not link then return false end
+  local body = link:match("item:([^|]*)")
+  if not body then return false end
+  local f = {}
+  for part in (body .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+  local suffix = tonumber(f[7])
+  if suffix and suffix ~= 0 then return true end
+  for i = 1, tonumber(f[13]) or 0 do
+    local b = tonumber(f[13 + i])
+    if b and not PLAIN_BONUS[b] then return true end
+  end
+  return false
+end
+ns.auctionVariant = auctionVariant
+
 -- ---------------------------------------------------------------- events
 local warned = false
 local function safe(fn, ...)

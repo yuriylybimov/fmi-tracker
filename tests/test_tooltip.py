@@ -281,6 +281,31 @@ class ItemTooltip(unittest.TestCase):
         self.run_('C_AddOns = nil')
         self.assertEqual(self.lines(14122, bonus)[0], ('FMI min (1 min ago, 1 listed)', '4s'))   # without AuctionDB
 
+    def test_an_enchanted_or_gemmed_piece_is_priced_as_the_plain_item(self):
+        # 3 Dec 2026, owner: an enchanted Krol Blade said "FMI not seen on the AH" while the app had 19 listed. An
+        # enchant or a gem does not change what the auction house lists (its item key is the item id, level and
+        # suffix), so such a piece takes the plain item's prices; only a suffix or a real bonus id makes a variant
+        self.app_data()
+        self.run_('FMITrackerAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, -11}')
+        krol = '|cffa335ee|Hitem:2244:1900::::::::51:::::|h[Krol Blade]|h|r'                 # enchanted: Crusader
+        gemmed = '|cffa335ee|Hitem:2244::3001:::::::51:::::|h[Krol Blade]|h|r'
+        got = self.lines(2244, krol)
+        self.assertFlat(got)
+        self.assertEqual(got[0], ('FMI min (1 min ago, 19 listed)', '109g 99c'))
+        self.assertIn(('FMI demand', 'sells steadily · ~19/day'), got)
+        self.assertFalse([l for l in got if 'not seen' in l[0]])
+        self.assertEqual(self.lines(2244, gemmed), got)
+        self.run_('C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}')
+        got = self.lines(2244, krol)
+        self.assertEqual(got[0], ('FMI real price (1 min ago)', '112g 67c'))           # AuctionDB shows the min
+        self.assertFalse([l for l in got if 'not seen' in l[0] or l[0].startswith('FMI min')])
+        v = self.lua.eval('FMITracker.auctionVariant')
+        self.assertFalse(v(krol))
+        self.assertFalse(v(gemmed))
+        self.assertTrue(v('|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r'))  # a suffix
+        self.assertTrue(v('|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r'))      # a bonus id
+        self.assertFalse(v('|cffffffff|Hitem:3577::::::::42:1491:::1:3524::::::|h[Gold Bar]|h|r'))     # the default one
+
     def test_nothing_to_add_while_auctiondb_shows_the_min(self):
         # a plain item seen only live while AuctionDB is loaded: AuctionDB shows its min, FMI has nothing to add
         self.run_('FMITrackerAppData = nil; _t = 3000000; FMITrackerDB.live[2770] = {120, 5, 3000000 - 60}; '

@@ -2,7 +2,7 @@
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
-local safe, appData, isVariant = ns.safe, ns.appData, ns.isVariant
+local safe, appData = ns.safe, ns.appData
 local agoText = ns.Tooltip.agoText
 
 SLASH_FMITRACKER1 = "/fmit"

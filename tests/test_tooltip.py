@@ -299,6 +299,10 @@ class ItemTooltip(unittest.TestCase):
         got = self.lines(2244, krol)
         self.assertEqual(got[0], ('FMI real price (1 min ago)', '112g 67c'))           # AuctionDB shows the min
         self.assertFalse([l for l in got if 'not seen' in l[0] or l[0].startswith('FMI min')])
+        # the scan's gear by the plain name prices an enchanted piece the app does not have
+        self.run_('C_AddOns = nil; FMITrackerAppData.items[2244] = nil; _names[%r] = "Krol Blade"' % krol)
+        self.full_scan(2000000 - 600, gear={2244: {'Krol Blade': (1249999, 6, 3)}}, looked=[2244])
+        self.assertEqual(self.lines(2244, krol)[0], ('FMI min (in game, 10 min ago, 6 listed)', '124g 99s 99c'))
         v = self.lua.eval('FMITracker.auctionVariant')
         self.assertFalse(v(krol))
         self.assertFalse(v(gemmed))

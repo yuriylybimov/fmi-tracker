@@ -223,11 +223,11 @@ local function TooltipLines(itemId, link, bound)
     if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
     if sc then lv = nil end
     -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
-    -- enchanted or gemmed one: the same lots). The scan keeps only gear there, so no class test is needed (3 Dec: the
-    -- class test missed an enchanted piece the scan had seen)
+    -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear), so the
+    -- table itself is the class test
     if not sc and not lv then
       local at = scanHere(DAY)
-      local g = at and (ns.Scan.gear(itemId) or {})[ns.itemName(itemId)]
+      local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
       if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
     end
     local appSrc = it and { game = false, n = it[3], at = A.at }

@@ -1,4 +1,4 @@
--- FMI Tracker: the FMI lines in item tooltips and over a recipe (the profession window). Part of the 0.14.2 module split.
+-- PriceHead (FMI Tracker): the PH lines in item tooltips and over a recipe (the profession window). Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
@@ -35,17 +35,9 @@ local function pct(v)
   v = tonumber(v)
   if not v then return nil end
   local t = (v > 0 and "+" or "") .. v .. "%"
-  if v >= 3 then return GREEN .. t .. "|r" end
-  if v <= -3 then return RED .. t .. "|r" end
+  if v > 0 then return GREEN .. t .. "|r" end          -- 0.15.0: the colour by its sign (the caller shows it only
+  if v < 0 then return RED .. t .. "|r" end            -- when the price moved by 1s or more)
   return t
-end
--- AHDB already shows the lowest lot with its age: then FMI shows only what AHDB does not (real price, 24 h, demand, your
--- trades). /fmit min on|off|auto (auto by default).
-local function hideMin()
-  local o = DB and DB.opt and DB.opt.min
-  if o == "on" then return false end
-  if o == "off" then return true end
-  return ns.Scan.ahdbLoaded()
 end
 -- the time of the saved full scan when it speaks for the auction house here (its side; on Retail its realm) and is at
 -- most maxAge old (nil: any age), else nil
@@ -153,65 +145,62 @@ local function suffixOf(itemId, full)
   local tail = full:match("^.* (of .+)$")
   return tail
 end
-local lastStep = nil                                                  -- the variant step that answered (/fmit why)
--- The FMI lines of one item: a list of {left, right}, flat like the other auction addons' lines (8g): every left text
--- "FMI <what>", no header, no indent. The first price line names its source and age in brackets ("(51 min ago)" for
--- the app, "(in game, 5 min ago)" for the addon's own scan or a live search); a later price line of another source
--- names its own. A variant (a suffix or bonus ids; not an enchant or gems) gets no price of the plain item; a suffix variant is priced by
--- its full name: 1) this house's scan of the gear in the bags (at most 24 h old), 2) the app's data, 3) the range of
--- its other suffixes. A sellable item without any price: "FMI not seen on the AH"; a bound one: only disenchant and
--- your trades. bound: the caller read the tooltip (nil: not known, treated as sellable).
+local lastStep = nil                                                  -- the variant step that answered (/ph why)
+local CUT = 0.05                                                      -- the auction house's cut of a sale
+-- "8,500": thousands with a comma
+local function count(n)
+  local t = tostring(math.floor(n))
+  while true do
+    local k
+    t, k = t:gsub("^(%d+)(%d%d%d)", "%1,%2")
+    if k == 0 then return t end
+  end
+end
+-- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
+--   Price (or Similar, or Not seen on the AH), Sells, Disenchant avg, your newest trade.
+-- Price: what a unit really sells for (the app's real price, or the scan's; a live search or a variant from the scan
+-- has only its lowest lot), the age of its data in brackets, the 24 h change in colour when it moved by 1s or more.
+-- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
+-- its own full name (no suffix in the label: the item's name shows it): 1) this house's scan of the gear in the bags
+-- (at most 24 h old), 2) the app's data; when neither has it, "Similar" with the range of its other suffixes. A
+-- sellable item without any price: "Not seen on the AH"; a bound one: only disenchant and your trades.
+-- Sells: only the sure buys a day (the lower bound of the app's demand, owner 7.12: we show what we know was bought),
+-- per week when under one a day. bound: the caller read the tooltip (nil: not known, treated as sellable).
 local function TooltipLines(itemId, link, bound)
   lastStep = nil
   if not itemId then return {} end
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T, A = ns.L.tip, appData()
   local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
-  local noMin = hideMin()
-  local function fmi(text) return T.fmi:format(text) end
-  local prices, rows = {}, {}
-  local function row(label, value) rows[#rows + 1] = { fmi(label), value } end
-  -- a price line: the source and age in brackets when it is the first one or its source differs from the first one's;
-  -- lead: a part before them (the count of other suffixes), count: the units listed after them
-  local first = nil
-  local function price(text, value, src, lead, count)
-    local parts = {}
-    if lead then parts[#parts + 1] = lead end
-    if src and not (first and first.game == src.game and first.at == src.at) then
-      if src.game then parts[#parts + 1] = T.inGame end
-      if src.at then parts[#parts + 1] = agoText(src.at) end
-    end
-    first = first or src
-    if (tonumber(count) or 0) > 0 then parts[#parts + 1] = T.listed:format(count) end
-    prices[#prices + 1] = { fmi(#parts > 0 and T.meta:format(text, table.concat(parts, T.sep)) or text), value }
+  local out = {}
+  local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
+  local function aged(label, src)
+    local at = src and tonumber(src.at)
+    return at and T.meta:format(label, agoText(at)) or label
   end
-  -- the prices: each with its source {game = the addon's own scan or a live search, n = units listed, at = when}
-  local minP, minSrc, realP, realSrc, others, othersSrc, change, it, suffix
-  -- a bound piece (soulbound, equipped, warbound) cannot be listed: no auction prices at all, only what disenchanting
-  -- it gives and your last trades
+  -- the prices: each with its source {at = when}
+  local minP, minSrc, realP, realSrc, others, othersSrc, change, it
   if bound then
     lastStep = "bound"
   elseif variant then
     local full = fullName(link)
-    suffix = suffixOf(itemId, full)
     local at = scanHere(DAY)
     local mine = at and full and (ns.Scan.gear(itemId) or {})[full]
     local v = (not mine) and full and type(A.vn) == "table" and A.vn[full]
     if type(mine) == "table" then
       lastStep = "scan"
-      minP, minSrc = mine[1], { game = true, n = mine[2], at = at }
+      minP, minSrc = mine[1], { at = at }
     elseif type(v) == "table" then
       lastStep = "app"
-      local src = { game = false, n = v[3], at = A.at }
+      local src = { at = A.at }
       minP, minSrc, realP, realSrc = v[2] or v[1], src, v[1], src
     else
       local looked = at and ns.Scan.gearLooked(itemId)
       local r, from = othersOf(itemId, full, looked)
       if r then
         lastStep = "others"
-        -- "in game" only for the scan's range; the app's range carries the app's age
-        others, othersSrc = r, (from == "scan") and { game = true, at = at } or { game = false, at = A.at }
-      else                                                            -- nothing at all: "not seen" below, when looked
+        others, othersSrc = r, (from == "scan") and { at = at } or { at = A.at }
+      else
         lastStep = "none"
       end
     end
@@ -223,16 +212,15 @@ local function TooltipLines(itemId, link, bound)
     if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
     if sc then lv = nil end
     -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
-    -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear), so the
-    -- table itself is the class test
+    -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
     if not sc and not lv then
       local at = scanHere(DAY)
       local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
       if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
     end
-    local appSrc = it and { game = false, n = it[3], at = A.at }
+    local appSrc = it and { at = A.at }
     if sc then
-      minP, minSrc = sc[1], { game = true, n = sc[2], at = sc[3] }
+      minP, minSrc = sc[1], { at = sc[3] }
       realP, realSrc = sc[4], minSrc
       -- 24 h against the app's market a day before its snapshot (market / (1 + change))
       local market, ch = it and it[1], it and it[6]
@@ -241,56 +229,56 @@ local function TooltipLines(itemId, link, bound)
         if before > 0 then change = math.floor((sc[4] / before - 1) * 100 + 0.5) end
       end
     else
-      if lv then minP, minSrc = lv[1], { game = true, n = lv[2], at = lv[3] }
+      if lv then minP, minSrc = lv[1], { at = lv[3] }
       elseif it then minP, minSrc = it[2] or it[1], appSrc end
-      if it then realP, realSrc, change = it[1], appSrc, it[6] end
+      -- the app's real price, unless what you searched in game is newer than the app's data (then that lowest lot is
+      -- the freshest price there is)
+      if it and not (lv and not (tonumber(A.at) and A.at >= lv[3])) then realP, realSrc, change = it[1], appSrc, it[6] end
     end
   end
-  -- AuctionDB's own line is per item id, any suffix: a suffix variant's min is its own and shows anyway; a variant
-  -- without a suffix (enchant, gems, bonus ids) has the lots of its base name, the min and count AuctionDB shows
-  local showMin = minP and ((variant and suffix) or not noMin)
-  -- 0.11.6: the 3% rule only avoids repeating the min; with the min hidden (AuctionDB loaded) the real price is the
-  -- only FMI price and always shows
-  local showReal = realP and (not showMin or math.abs(realP - minP) >= minP * 0.03)
-  -- the min of this suffix always shows with its count; the plain min only without AuctionDB (it shows the count)
-  if showMin then price(variant and suffix or T.min, coins(minP, true), minSrc, nil, minSrc.n) end
-  if showReal then price(T.real, coins(realP, true), realSrc) end
-  if others then
-    price(T.others, others[1] == others[2] and coins(others[1], true)
-          or T.range:format(coins(others[1], true), coins(others[2], true)), othersSrc, tostring(others[3]))
-  end
-  if change then row(T.day, pct(change)) end
-  local tier, perDay = it and it[4], it and it[5]
-  if tier and T.tier[tier] then
-    row(T.demand, (perDay and perDay > 0) and T.perDay:format(T.tier[tier], math.floor(perDay + 0.5)) or T.tier[tier])
-  end
-  -- 0.13.0: what disenchanting it gives on average (the app's chances, materials at the market after the AH cut), and by
-  -- how much that beats the lowest lot; "at least" when only part of the outcomes is known. The same for a suffix
-  -- variant: the item level and quality decide, not the suffix.
-  local de = A.de and A.de[itemId]
-  if de and de[1] and de[1] > 0 then
-    local txt = (de[2] == 1 and T.deAbout or T.deAtLeast):format(coins(de[1], true))
-    if minP and de[1] > minP then txt = txt .. " " .. GREEN .. T.deOver:format(coins(de[1] - minP, true)) .. "|r" end
-    row(T.de, txt)
-  end
-  local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
-  if s then row(T.sale:format(agoText(s[2])), coins(s[1], true)) end
-  if b then row(T.buy:format(agoText(b[2])), coins(b[1], true)) end
-  -- nothing priced (and nothing hidden for AuctionDB): "not seen on the AH" when something looked (the app's data, or
-  -- this house's scan of such items) and the item could be sold there, with the age of the newer look in brackets
-  if #prices == 0 and not (minP or realP) and not bound and sellable(itemId, link) then
+  local priceP, priceSrc = realP or minP, realP and realSrc or minSrc
+  if priceP then
+    local value = coins(priceP, true)
+    -- the 24 h change only when it moved the price by 1s or more (a few copper of a cheap item is noise)
+    local ch = tonumber(change)
+    if ch and ch ~= 0 and math.abs(priceP - priceP / (1 + ch / 100)) >= 100 then value = value .. " " .. pct(ch) end
+    row(aged(T.price, priceSrc), value)
+  elseif others then
+    row(aged(T.similar, othersSrc), others[1] == others[2] and coins(others[1], true)
+        or T.range:format(coins(others[1], true), coins(others[2], true)))
+  elseif not bound and sellable(itemId, link) then
+    -- nothing priced: "Not seen on the AH" when something looked (the app's data, or this house's scan of such items),
+    -- with the age of the newer look
     local at = scanHere()
     local looked = at and (variant and ns.Scan.gearLooked(itemId) or (not variant and not ns.Scan.isGear(itemId))
                            or ns.Scan.gearLooked(itemId))
     local appLooked = type(A.items) == "table" and (not variant or type(A.vn) == "table")
     if looked or appLooked then
-      local seen = looked and { game = true, at = at } or nil
-      if appLooked and tonumber(A.at) and (not seen or A.at > seen.at) then seen = { game = false, at = A.at } end
-      if seen then price(T.notSeen, nil, seen) else prices[1] = { fmi(T.notSeen) } end
+      local seen = looked and { at = at } or nil
+      if appLooked and tonumber(A.at) and (not seen or A.at > seen.at) then seen = { at = A.at } end
+      out[#out + 1] = { T.mark:format(aged(T.notSeen, seen)) }
     end
   end
-  for _, r in ipairs(rows) do prices[#prices + 1] = r end
-  return prices
+  local low = not bound and it and tonumber(it[7])
+  if low and low > 0 then
+    if low >= 1 then row(T.sells, T.perDay:format(count(low)))
+    elseif math.floor(low * 7) >= 1 then row(T.sells, T.perWeek:format(count(low * 7))) end
+  end
+  -- 0.13.0: what disenchanting it gives on average (the app's chances, materials at the market after the AH cut),
+  -- "at least" when only part of the outcomes is known; green when it beats selling (after the cut). A suffix variant
+  -- too: the item level and quality decide, not the suffix.
+  local de = A.de and A.de[itemId]
+  if de and de[1] and de[1] > 0 then
+    local txt = (de[2] == 1 and T.deAbout or T.deAtLeast):format(coins(de[1], true))
+    if priceP and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
+    row(T.de, txt)
+  end
+  -- your newest trade of it, one line
+  local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
+  local t, label = s, T.sold
+  if b and (not s or (tonumber(b[2]) or 0) > (tonumber(s[2]) or 0)) then t, label = b, T.bought end
+  if t then row(T.meta:format(label, agoText(t[2])), coins(t[1], true)) end
+  return out
 end
 -- The price one unit costs or brings, the freshest there is: the in-game scan, else the app; the real price before the
 -- lowest lot. nil when nothing is known.
@@ -337,7 +325,7 @@ local function isBound(tt, data)
   end
   return false
 end
-local lastTip = nil                                                   -- 0.11.9: the last item a tooltip was built for (/fmit why)
+local lastTip = nil                                                   -- 0.11.9: the last item a tooltip was built for (/ph why)
 local function AddLines(tt, itemId, link, data)
   -- 0.11.10: a recipe's tooltip answers GetItem() with the item the recipe makes (Recipe: Transmute Iron to Gold gave the
   -- Gold Bar link), so a link of another item is not this item's link
@@ -351,7 +339,6 @@ end
 -- ---------------------------------------------------------------- the profession window (0.11.0)
 -- Over the item a recipe makes: what the reagents cost on the AH, what the result sells for, and the profit after the
 -- AH cut, all with the freshest prices (the in-game scan, else the app). A reagent without a price is named instead.
-local CUT = 0.05
 local function craftLines(reagents, outId, made)
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T = ns.L.tip
@@ -361,22 +348,19 @@ local function craftLines(reagents, outId, made)
     if p then cost = cost + p * r.count else missing[#missing + 1] = r.name or tostring(r.id) end
   end
   local out = {}
-  local function row(label, value) out[#out + 1] = { T.fmi:format(T.craft:format(label)), value } end
   if #missing > 0 then
-    row(T.noPrice:format(table.concat(missing, T.list)))
+    out[1] = { T.mark:format(T.noPrice:format(table.concat(missing, T.list))) }
     return out
   end
   if #reagents == 0 then return {} end
-  row(T.reagents, coins(cost, true))
+  -- 0.15.0: one line, the reagents' cost and beside it the profit of selling what one craft makes after the AH cut
+  local value = coins(cost, true)
   local sell = outId and unitPrice(outId)
   if sell then
-    made = math.max(1, made or 1)
-    local net = sell * made * (1 - CUT)
-    row(made > 1 and T.sellsN:format(made) or T.sells, coins(sell * made, true))
-    local profit = net - cost
-    local txt = (profit >= 0 and "+" or "-") .. coins(math.abs(profit), true)
-    row(T.profit:format(math.floor(CUT * 100 + 0.5)), (profit >= 0 and GREEN or RED) .. txt .. "|r")
+    local profit = sell * math.max(1, made or 1) * (1 - CUT) - cost
+    value = value .. "  " .. (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r"
   end
+  out[1] = { T.mark:format(T.craftCost), value }
   return out
 end
 -- classic trade skill window: reagents of recipe `skill`
@@ -451,8 +435,8 @@ FMITracker.addLines = AddLines
 FMITracker.isVariant = isVariant
 FMITracker.auctionVariant = auctionVariant
 FMITracker.craftLines = craftLines
-ns.Tooltip = { lines = TooltipLines, hideMin = hideMin, agoText = agoText, last = function() return lastTip end,
-               step = function() return lastStep end }        -- the variant step of the last lines built (/fmit why)
+ns.Tooltip = { lines = TooltipLines, agoText = agoText, last = function() return lastTip end,
+               step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
 ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
 
 ns.On("PLAYER_LOGIN", function()

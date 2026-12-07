@@ -11,7 +11,7 @@ except ImportError:                                  # lupa is optional (pip ins
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Post.lua', 'Slash.lua']
-ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1'}
+ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1', 'SLASH_FMITRACKER2'}   # /ph and the old /fmit
 
 
 def toc_lua():

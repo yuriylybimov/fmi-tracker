@@ -8,7 +8,7 @@ local now, safe = ns.now, ns.safe
 -- The game writes FMITracker.lua only on /reload, logout or exit; an addon cannot write it in any other way. So after a
 -- mailbox or a merchant closes with new entries, a small plate offers a one-click save: its button calls ReloadUI() (a
 -- click is the player's own action). Never in combat or in an instance (it waits and comes back after); "Later" waits
--- until there is something new again; the plate hides by itself after 45 s. /fmit prompt off switches it off.
+-- until there is something new again; the plate hides by itself after 45 s. /ph prompt off switches it off.
 local prompt, promptShown, snoozedAt, pending = nil, false, 0, false
 local function quietPlace()
   if InCombatLockdown and InCombatLockdown() then return true end
@@ -40,13 +40,13 @@ local function agoTextShort()
   return d < 7200 and (math.floor(d / 60) .. " min") or (math.floor(d / 3600) .. " h")
 end
 -- 0.11.0: sync on its own when a mailbox, a merchant or the auction house closes, if there is something to save or the
--- app's prices are stale: never in combat or an instance, at most every 20 min. 0.14.4: only after /fmit autosync on.
+-- app's prices are stale: never in combat or an instance, at most every 20 min. 0.14.4: only after /ph autosync on.
 local function AutoSync()
   if not (DB and DB.opt and DB.opt.autosync == true) then return end
   if not (ns.unsaved() > 0 or appStale()) or quietPlace() then return end
   if now() - (DB.lastAuto or 0) < 1200 then return end
   DB.lastAuto = now()
-  print("|cff66ccffFMI Tracker|r: saving for the app and loading its newest prices (reloads the interface). /fmit autosync off stops this.")
+  print("|cff66ccffPriceHead|r: saving for the app and loading its newest prices (reloads the interface). /ph autosync off stops this.")
   -- 0.11.7: never reload while the auction house list is being read (the reload cut the Forever read at 45%); it waits for
   -- the end of the read, at most 2 minutes
   local waited = 0
@@ -94,7 +94,7 @@ local function OfferSave()
   if quietPlace() then pending = true; return end
   pending = false
   local p = SavePrompt()
-  p.text:SetText(("|cff66ccffFMI Tracker|r: %d new %s not saved for the app yet. Saving reloads the interface (a few seconds).")
+  p.text:SetText(("|cff66ccffPriceHead|r: %d new %s not saved for the app yet. Saving reloads the interface (a few seconds).")
     :format(ns.unsaved(), ns.unsaved() == 1 and "entry" or "entries"))
   p:Show()
   promptShown = true
@@ -102,7 +102,7 @@ local function OfferSave()
   if C_Timer and C_Timer.After then C_Timer.After(45, function() if promptShown and ns.unsaved() == shownAt then HidePrompt() end end) end
 end
 -- for other addons and the tests: how many entries wait for the next write, and whether the plate is up
--- /fmit reminder button: a small button inside the mailbox, merchant or auction house window, above its bottom-right
+-- /ph reminder button: a small button inside the mailbox, merchant or auction house window, above its bottom-right
 -- corner (a child of the window: it hides with it and covers none of the tabs under it), only while one is open and
 -- something is unsaved. Nothing pops up. Off by default since 0.14.4.
 local saveBtn, btnShown = nil, false
@@ -126,7 +126,7 @@ local function UpdateSaveButton()
     saveBtn:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:AddLine("FMI Tracker")
+      GameTooltip:AddLine("PriceHead")
       if ns.unsaved() > 0 then
         GameTooltip:AddLine("Writes the new entries for the Market Intelligence app and loads its newest prices. The game does both only on a reload or logout, so this reloads the interface (a few seconds).", 1, 1, 1, true)
       else

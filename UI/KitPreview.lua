@@ -1,6 +1,6 @@
--- FMI Tracker: the UI kit's preview window, /fmit kit (docs/ui-kit.md, "Preview"). Every element of UI/Kit.lua in
+-- FMI Tracker: the UI kit's preview window, /ph kit (docs/ui-kit.md, "Preview"). Every element of UI/Kit.lua in
 -- every state, on sample data built from real item ids, so the kit is judged in the game with the player's skin before
--- screens are built from it (through K.BuildOnce: a build that fails part-way keeps nothing, /fmit kit tries again).
+-- screens are built from it (through K.BuildOnce: a build that fails part-way keeps nothing, /ph kit tries again).
 -- It changes nothing outside this window: no saved data (but its position), no searches,
 -- no posts. Built the first time it opens. Every visible text is in ns.L (L.kit); item names come from the game (an
 -- item it has not loaded yet shows its id until GET_ITEM_INFO_RECEIVED).
@@ -275,7 +275,7 @@ local built = K.BuildOnce(build)
 
 function P.Open()
   if win then refresh() else win = built() end
-  if win then win:Open() end                          -- a failed build said why once; /fmit kit tries again
+  if win then win:Open() end                          -- a failed build said why once; /ph kit tries again
 end
 
 function P.Toggle()

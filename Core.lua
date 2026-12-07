@@ -1,4 +1,4 @@
--- FMI Tracker 0.14.3
+-- PriceHead (FMI Tracker) 0.15.0
 -- Records, per character, what only the game knows and no scan can show:
 --   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
 --   ab  auction purchase  (mail invoice "buyer"): price paid
@@ -8,7 +8,7 @@
 -- the account (warband) bank is FMITrackerDB.account. A key "v<itemId>" is a VARIANT (bonus ids, enchant, gems, suffix):
 -- never priced like the plain item.
 -- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
--- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /fmit scan off), kept as
+-- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /ph scan off), kept as
 -- FMITrackerDB.scan (the latest scan only), see "full scan of the auction house" below.
 -- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character"
 --   as: a = price (copper, all units), b = AH cut, c = deposit returned
@@ -17,14 +17,14 @@
 --   rp / tx / tr / tp: a = copper paid (tr before 0.3.0 is any trainer)
 -- The file is written by the game on /reload or logout. Money is in copper, time is server time (UTC epoch).
 -- 0.4.0: after a mailbox or a merchant closes with new entries, a small plate offers to save them for the app; its button
--- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /fmit save, /fmit prompt.
+-- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /ph save, /ph prompt.
 -- 0.5.0: reads FMITrackerAppData (the addon FMITracker_Data, written by the Market Intelligence app into the AddOns folder)
--- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /fmit tooltip off|on.
+-- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /ph tooltip off|on.
 -- 0.6.0: remembers the auction prices the game shows you while the auction house is open (search results and an item's
 -- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
 -- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
--- merchant window while something is unsaved. /fmit reminder button|popup|off (popup at most every 30 min).
--- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/fmit save
+-- merchant window while something is unsaved. /ph reminder button|popup|off (popup at most every 30 min).
+-- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/ph save
 -- still saves now).
 -- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
 -- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
@@ -35,14 +35,14 @@
 -- 0.14.2: the addon is split into modules, one file per job, listed in FMITracker.toc in the order they load:
 --   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Ledger (auction
 --   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
---   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/fmit).
+--   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/ph).
 --   Every file starts "local _, ns = ..." (the game gives each file the addon's name and ONE table shared by all of them).
 --   A module listens to an event with ns.On(event, fn); the handlers of one event run in the order they subscribed: the
 --   .toc order, then the order in the file. No change in the game.
 
 local _, ns = ...
 
-local VERSION = "0.14.4"
+local VERSION = "0.15.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -189,7 +189,7 @@ local function safe(fn, ...)
   local ok, err = pcall(fn, ...)
   if not ok and not warned then
     warned = true
-    print("|cffff8844FMI Tracker|r: " .. tostring(err) .. " (shown once)")
+    print("|cffff8844PriceHead|r: " .. tostring(err) .. " (shown once)")
   end
 end
 
@@ -233,7 +233,7 @@ ns.On("ADDON_LOADED", function()
   DB.opt = DB.opt or {}
   if DB.opt.save == nil and DB.opt.prompt == false then DB.opt.save = "off" end      -- 0.4.0's switch-off stays off
   -- 0.14.4: no button under the windows by default. 0.7.0-0.14.3 wrote "button" as the default, so a stored "button"
-  -- is turned off once; a choice made with /fmit reminder from now on is kept.
+  -- is turned off once; a choice made with /ph reminder from now on is kept.
   if not DB.opt.m0144 then
     if DB.opt.save == "button" then DB.opt.save = nil end
     DB.opt.m0144 = true

@@ -1,6 +1,28 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (7 Dec 2026): PriceHead
+
+- **The addon is called PriceHead** (owner, 7 Dec: "FMI" was taken on CurseForge). The add-on list shows "PriceHead",
+  chat lines start with "PriceHead:", the command is `/ph` (`/fmit` still works until the release). The folder, the
+  saved variables (`FMITrackerDB`) and the app's data addon (`FMITracker_Data`) keep their names until the release, so
+  nothing is lost.
+- **A shorter item tooltip**, every line "PH <what>", in this order:
+  - **PH Price (28m)**: what one really sells for (the app's real price, the scan's, or the lowest lot you searched if
+    that is newer), the age of the data in brackets, and the 24 h change, green up or red down, only when the price
+    moved by 1s or more;
+  - **PH Sells 8,500+/day** (or "+/week"): only the units known to be bought (the lower bound of the app's demand); no
+    line when that is zero or the app does not send it yet;
+  - **PH Disenchant avg ~1g 60s** (or "1g 60s+" when only part of the outcomes is known), green when disenchanting beats
+    selling after the 5% cut;
+  - **PH You sold (2h)** or **PH You bought (2d)**: only the newer of the two.
+  - A suffix piece shows its own price as "PH Price" (its name says the suffix); when that suffix is not listed,
+    **PH Similar (36m)** with the range of the other suffixes. "PH Not seen on the AH (age)" as before.
+- **Gone:** the lowest-lot line with its listed count (the auction house, AuctionDB and Auctionator show it) and
+  `/fmit min`; the separate "24h" and "demand" lines; "(+X vs lowest)".
+- **The profession window** shows one line, **PH Craft cost 4g 92s −3g 11s**: the reagents and the profit of selling
+  what one craft makes after the cut (or "PH No AH price for ...").
+
+## Unreleased (before 0.15.0)
 
 - **An enchanted or gemmed piece gets the item's prices** (an enchanted Krol Blade said "FMI not seen on the AH" while 19 were listed). The auction house lists an item by its id, level and suffix: an enchant or gems do not make another product, so the tooltip prices such a piece as the plain item. Only a suffix or a real bonus id still makes a variant (`ns.auctionVariant`). The gear the full scan saw by its plain name prices such a piece too.
 - **Bound items are counted apart** (for the app's What I have, which hides what cannot be sold). Beside the bags, the bank and the warband bank the addon now keeps how many units of each item the game says are bound (`boundBags`, `boundBank`, `accountBound`, see `docs/FORMAT.md`): a piece that was worn shares its id with sellable ones, so the item table alone cannot tell. Nothing changes in the game.

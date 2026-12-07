@@ -1383,9 +1383,9 @@ function K.BuildOnce(build)
     local msg = ok and "the screen was not built" or tostring(res)
     if msg ~= last then
       last = msg
-      print("|cffff8844FMI Tracker|r: " .. msg)
+      print("|cffff8844PriceHead|r: " .. msg)
     else
-      print("|cffff8844FMI Tracker|r: " .. (L().stillFailing or "still failing: see the line above"))
+      print("|cffff8844PriceHead|r: " .. (L().stillFailing or "still failing: see the line above"))
     end
     return nil
   end

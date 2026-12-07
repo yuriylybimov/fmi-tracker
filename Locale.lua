@@ -1,4 +1,4 @@
--- FMI Tracker: the texts the screens show (English), ns.L. Another language later overrides these keys.
+-- PriceHead (FMI Tracker): the texts the screens show (English), ns.L. Another language later overrides these keys.
 -- A text with %d / %s is a format string; the screen fills it in.
 local _, ns = ...
 local L = {}
@@ -16,9 +16,9 @@ L.ui = {
   stillFailing = "still failing: see the line above",   -- a screen's build failed again with the same error
 }
 
--- the kit's preview window, /fmit kit (UI/KitPreview.lua): sample texts only
+-- the kit's preview window, /ph kit (UI/KitPreview.lua): sample texts only
 L.kit = {
-  title = "FMI Tracker: UI kit",
+  title = "PriceHead: UI kit",
   toSell = "To sell (%d)",       -- the switch: the rows still to sell
   done = "Done",                 -- the label over the done rows
   lots = "Lots",
@@ -75,39 +75,28 @@ L.kit = {
   tipHint = "Click: show it on the card.",
 }
 
--- 8g: item tooltips (Tooltip.lua) in flat lines, like the other auction addons' lines: every line "FMI <what>" (fmi),
--- the source and age of the first price in brackets ("real price (51 min ago)", "min (in game, 5 min ago, 10 listed)");
--- over a recipe the "FMI craft: ..." lines
+-- 0.15.0 (PriceHead, owner 7.12): item tooltips (Tooltip.lua) in flat lines, every line "PH <what>" (mark); the age of
+-- the data in the price line's brackets ("Price (28m)"); over a recipe one "PH Craft cost" line
 L.tip = {
-  fmi = "FMI %s",                -- every line
+  mark = "PH %s",                -- every line
   meta = "%s (%s)",              -- a label and what its brackets say
-  sep = ", ",                    -- between the parts in the brackets
-  inGame = "in game",            -- the addon's own full scan or a live search (the app's data: its age alone)
-  notSeen = "not seen on the AH",
-  listed = "%d listed",
-  ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },
-  min = "min",                   -- a suffix piece's line is named by its suffix instead ("of the Eagle")
-  real = "real price",
-  day = "24h",
-  demand = "demand",
-  perDay = "%s · ~%d/day",
-  tier = { [3] = "sells fast", [2] = "sells steadily", [1] = "sells slowly", [0] = "not selling" },
-  de = "disenchant",
-  deAbout = "~%s",
-  deAtLeast = "at least %s",
-  deOver = "(+%s vs lowest)",
-  sale = "your last sale (%s)",
-  buy = "your last buy (%s)",
-  others = "other suffixes",     -- the count of them leads its brackets: "other suffixes (10, 51 min ago)"
+  ago = { min = "%dm", h = "%dh", d = "%dd" },
+  price = "Price",
+  similar = "Similar",           -- a suffix item not on the AH: the range of its other suffixes
+  notSeen = "Not seen on the AH",
   range = "%s – %s",
-  craft = "craft: %s",
-  reagents = "reagents",
-  sells = "sells",
-  sellsN = "sells (%d per craft)",
-  profit = "profit after %d%% cut",
-  noPrice = "no AH price for %s",
+  sells = "Sells",
+  perDay = "%s+/day",          -- "+": at least (the game's font may lack "≥")
+  perWeek = "%s+/week",
+  de = "Disenchant avg",
+  deAbout = "~%s",
+  deAtLeast = "%s+",           -- only part of the outcomes is known
+  sold = "You sold",
+  bought = "You bought",
+  craftCost = "Craft cost",
+  noPrice = "No AH price for %s",
   list = ", ",                   -- between the names of reagents without a price
-  -- /fmit why: which step of the variant order answered
+  -- /ph why: which step of the variant order answered
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
           app = "variant price: step 2, the app's data by its name",
           others = "variant price: step 3, other suffixes only (this one not listed)",

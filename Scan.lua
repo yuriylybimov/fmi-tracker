@@ -79,7 +79,7 @@ local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "wa
 -- with the data and then thousands of times while it loads item info: only the first one after opening is read (0.11.0
 -- started over on every one of them and stalled the game). The list is shared: if another addon asked first, its
 -- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
--- need an item link each), paused in combat. /fmit scan off switches it off.
+-- need an item link each), paused in combat. /ph scan off switches it off.
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
 -- one GetReplicateItemLink each and are kept per variant name in FMITrackerDB.scan.gear, for the tooltip's prices.
 local SCAN_BATCH = 1000
@@ -142,12 +142,12 @@ local function ReadReplicate()
   -- 0.11.8: the game drops the list when the window closes, so the read needs the window open: say it when it starts
   -- (like AuctionDB's "full scan started") and again when it is done
   if not (DB and DB.opt and DB.opt.scanmsg == false) then
-    print("|cff66ccffFMI Tracker|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")
+    print("|cff66ccffPriceHead|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")
   end
   local function cut()
     scanState = nil
     if not (DB and DB.opt and DB.opt.scanmsg == false) then
-      print("|cff66ccffFMI Tracker|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
+      print("|cff66ccffPriceHead|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
             "%): not saved. Keep the auction house open until this line says it is read.")
     end
   end
@@ -216,7 +216,7 @@ local function ReadReplicate()
       for _ in pairs(SCAN) do items = items + 1 end
       local secs = (GetTime and GetTime() or started) - started
       local gear = gl > 0 and string.format("; %d lots of gear in your bags by variant", gl) or ""
-      print(string.format("|cff66ccffFMI Tracker|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app%s). The app gets it at the next save.",
+      print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app%s). The app gets it at the next save.",
         nl, items, secs, gear))
     end
   end
@@ -240,7 +240,7 @@ local function AskScan()
   local wait = ns.Scan.nextIn()
   if wait then                                                      -- the game allows one every 15 min
     if DB.opt.scanmsg ~= false then
-      print("|cff66ccffFMI Tracker|r: full scan again in " .. wait .. " min (the game allows one every 15 minutes).")
+      print("|cff66ccffPriceHead|r: full scan again in " .. wait .. " min (the game allows one every 15 minutes).")
     end
     return
   end
@@ -289,7 +289,7 @@ ns.Scan = {
   nextIn = nextIn,
   reading = function() return scanState == "reading" end,
   houseClosed = function() if scanState == "waiting" then scanState = nil end end,
-  stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /fmit scan off: stops a read that is running
+  stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /ph scan off: stops a read that is running
   item = function(itemId) return SCAN[itemId] end,
   gear = function(itemId) return GEAR[itemId] end,                   -- {[variant name] = {lowest, units, lots}} | nil
   gearLooked = function(itemId) return GEAR_IDS[itemId] == true end, -- the last scan looked for this gear id

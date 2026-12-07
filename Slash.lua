@@ -1,29 +1,30 @@
--- FMI Tracker: the /fmit command. Part of the 0.14.2 module split.
+-- PriceHead (FMI Tracker): the /ph command (and its old name /fmit). Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
 local safe, appData = ns.safe, ns.appData
 local agoText = ns.Tooltip.agoText
 
-SLASH_FMITRACKER1 = "/fmit"
+SLASH_FMITRACKER1 = "/ph"                         -- 0.15.0: PriceHead
+SLASH_FMITRACKER2 = "/fmit"                       -- the old name, until the release (7.21)
 SlashCmdList["FMITRACKER"] = function(msg)
   if not DB then return end
   msg = tostring(msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
     DB.opt.tooltip = (msg == "tooltip on")
-    print("|cff66ccffFMI Tracker|r: the tooltip lines are " .. (DB.opt.tooltip and "on" or "off") .. ".")
+    print("|cff66ccffPriceHead|r: the tooltip lines are " .. (DB.opt.tooltip and "on" or "off") .. ".")
     return
   end
   if msg == "sync" then ns.Save.now(); return end
   if msg == "kit" then safe(ns.KitPreview.Toggle); return end       -- the UI kit's preview window (UI/KitPreview.lua)
-  -- 0.11.9: /fmit why [itemId]: why the tooltip of the last item (or of the id) has no FMI price lines
+  -- 0.11.9: /ph why [itemId]: why the tooltip of the last item (or of the id) has no FMI price lines
   if msg == "why" or msg:match("^why %d+$") then
     local id, link = tonumber(msg:match("^why (%d+)$")), nil
     local last = ns.Tooltip.last()
     if not id then id, link = last and last.id, last and last.link end
-    local say = function(t) print("|cff66ccffFMI Tracker|r: " .. t) end
-    if not id then say("hover an item first (or /fmit why <itemId>).") return end
+    local say = function(t) print("|cff66ccffPriceHead|r: " .. t) end
+    if not id then say("hover an item first (or /ph why <itemId>).") return end
     local A = appData()
     local sc = ns.Scan.item(id)
     local n = 0
@@ -35,31 +36,25 @@ SlashCmdList["FMITRACKER"] = function(msg)
     local out = ns.Tooltip.lines(id, link, (not msg:match("%d")) and last and last.bound or nil)
     local step = ns.Tooltip.step()
     if step and ns.L.tip.why[step] then say(ns.L.tip.why[step]) end
-    say(#out .. " FMI lines" .. (DB.opt.tooltip == false and " (tooltip lines are off: /fmit tooltip on)" or "") .. (ns.Tooltip.hideMin() and "; FMI min is hidden while AuctionDB is loaded (/fmit min on)" or "") .. ".")
+    say(#out .. " PH lines" .. (DB.opt.tooltip == false and " (tooltip lines are off: /ph tooltip on)" or "") .. ".")
     return
   end
   if msg == "scanmsg off" or msg == "scanmsg on" then
     DB.opt.scanmsg = (msg == "scanmsg on")
-    print("|cff66ccffFMI Tracker|r: the line after an auction house scan is " .. (DB.opt.scanmsg and "on" or "off") .. ".")
+    print("|cff66ccffPriceHead|r: the line after an auction house scan is " .. (DB.opt.scanmsg and "on" or "off") .. ".")
     return
   end
   local sm = msg:match("^scan (%a+)$")
   if sm == "on" or sm == "off" then
     DB.opt.scan = sm
     if sm == "off" then ns.Scan.stop() end   -- stops a read that is running
-    print("|cff66ccffFMI Tracker|r: auction house scan " .. sm .. ".")
-    return
-  end
-  local mo = msg:match("^min (%a+)$")
-  if mo == "on" or mo == "off" or mo == "auto" then
-    DB.opt.min = mo
-    print("|cff66ccffFMI Tracker|r: FMI min lines " .. ({ on = "always shown", off = "hidden", auto = "hidden while AuctionDB is loaded" })[mo] .. ".")
+    print("|cff66ccffPriceHead|r: auction house scan " .. sm .. ".")
     return
   end
   local au = msg:match("^autosync (%a+)$")
   if au == "on" or au == "off" then
     DB.opt.autosync = (au == "on")
-    print("|cff66ccffFMI Tracker|r: automatic sync when a mailbox, merchant or the auction house closes is " .. au .. ".")
+    print("|cff66ccffPriceHead|r: automatic sync when a mailbox, merchant or the auction house closes is " .. au .. ".")
     return
   end
   local m = msg:match("^reminder (%a+)$") or ({ ["prompt off"] = "off", ["prompt on"] = "popup" })[msg]
@@ -68,10 +63,10 @@ SlashCmdList["FMITRACKER"] = function(msg)
     DB.opt.m0144 = true                              -- a choice: never turned off by the 0.14.4 default change
     if m ~= "popup" then ns.Save.hidePrompt() end
     safe(ns.Save.update)
-    print("|cff66ccffFMI Tracker|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /fmit save still save)" })[m] .. ".")
+    print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
-  print("|cff66ccffFMI Tracker|r: " .. ns.unsaved() .. " new since the last save. /fmit save (or sync) writes them and loads the app's prices (reloads the interface); /fmit autosync on|off (off by default); /fmit scan on|off; /fmit min on|off|auto; /fmit reminder button|popup|off; /fmit tooltip off|on; /fmit kit (the UI kit's preview).")
+  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save. /ph save (or sync) writes them and loads the app's prices (reloads the interface); /ph autosync on|off (off by default); /ph scan on|off; /ph reminder button|popup|off; /ph tooltip off|on; /ph kit (the UI kit's preview).")
   local A = FMITrackerAppData
   if type(A) == "table" and A.items then
     local n = 0
@@ -83,6 +78,6 @@ SlashCmdList["FMITRACKER"] = function(msg)
   local wait = ns.Scan.nextIn()
   print("  " .. (wait and ("next full scan in " .. wait .. " min.") or "full scan: ready."))
   local n = #DB.log
-  print("|cff66ccffFMI Tracker " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
+  print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end
 end

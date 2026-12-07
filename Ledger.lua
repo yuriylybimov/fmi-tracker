@@ -9,7 +9,7 @@ local bagCounts = ns.Holdings.bagCounts
 local SEEN_DAYS = 45
 
 -- ---------------------------------------------------------------- auction mail invoices
-local stats = { mails = 0, invoices = 0 }   -- this session, shown by /fmit
+local stats = { mails = 0, invoices = 0 }   -- this session, shown by /ph
 
 ns.stats = stats
 

@@ -28,7 +28,7 @@ class ScanLimit(unittest.TestCase):
         self.assertNotIn('full scan again', self.said())
         self.lua.execute('_t = 3000000 + 600'); self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertEqual(self.lua.eval('_asked'), 1)
-        self.assertIn('FMI Tracker|r: ' + LINE % 5, self.said())           # 300 s left
+        self.assertIn('PriceHead|r: ' + LINE % 5, self.said())           # 300 s left
         self.lua.execute('_t = 3000000 + 899'); self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertIn(LINE % 1, self.said())                                # 1 s left: at least 1 min
 

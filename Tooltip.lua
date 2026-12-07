@@ -347,6 +347,12 @@ local function TooltipLines(itemId, link, bound, stack, shift)
         row(T.dePart:format(ns.itemName(mat) ~= "" and ns.itemName(mat) or ("#" .. tostring(mat))),
             each and T.dePartPriced:format(pctText, qty, coins(each, true)) or T.dePartValue:format(pctText, qty))
       end
+      -- 0.17.1: the part of the chance no source confirms (the value says "+"): said, never valued
+      local known = 0
+      for i = 2, #parts, 4 do known = known + (tonumber(parts[i]) or 0) end
+      if known < 0.995 then
+        row(T.dePart:format(T.deUnknown), T.deUnknownValue:format(math.floor((1 - known) * 100 + 0.5)))
+      end
     end
   end
   -- 0.16.0: the vendor, only when it pays more than selling on the AH after the cut (a bound piece: more than

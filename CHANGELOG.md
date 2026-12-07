@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1 (7 Dec 2026)
+
+- **Shift's disenchant results say what is not known yet**: when the sources confirm only part of the chance (the value
+  ends in "+"), one more line, "Not known yet 20% · ?" (Training Sword of Agility listed only its essence, 80%).
+
 ## 0.17.0 (7 Dec 2026)
 
 - **Shift over a stack shows the totals**: Price, Craft cost and Vendor pays more for the whole stack under the mouse,

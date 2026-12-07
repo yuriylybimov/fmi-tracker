@@ -94,6 +94,7 @@ L.tip = {
   sold = "You sold",
   bought = "You bought",
   craftCost = "Craft cost",
+  vendor = "Vendor pays more",
   withProfit = "%s (%s)",        -- the reagents' cost, then the profit of one craft in brackets
   noPrice = "No AH price for %s",
   list = ", ",                   -- between the names of reagents without a price

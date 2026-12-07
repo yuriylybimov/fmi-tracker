@@ -167,6 +167,49 @@ class ItemTooltip(unittest.TestCase):
                   'FMITrackerAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
         self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 10s 44c +10%'))
 
+    # ---------------------------------------------------------------- 0.16.0: craft cost and vendor
+    def test_craft_cost_with_the_profit_in_brackets_after_sells(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        got = self.lines(2770)
+        self.assertEqual([l[0] for l in got], ['PH Price (1m)', 'PH Sells', 'PH Craft cost', 'PH You sold (2h)'])
+        self.assertIn(('PH Craft cost', '3s (+1g 16s 23c)'), got)              # 12550 * .95 - 300
+
+    def test_the_cheapest_priced_recipe_per_item_made(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 9999, 1}, {1, 2589, 10}, {2, 2589, 6}}}')
+        self.assertIn(('PH Craft cost', '1s 50c (+1g 17s 73c)'), self.lines(2770))   # 300 for two: 150 each
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 9999, 1}}}')         # a reagent without a price
+        self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Craft cost'])
+
+    def test_a_loss_is_red_and_a_bound_piece_gets_the_cost_alone(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2589] = {{1, 2770, 1}}}')
+        raw = [r for l, r in self.raw(2589) if l == 'PH Craft cost'][0]
+        self.assertIn('|cfff07a6a-', raw)
+        self.assertEqual(plain(raw), '1g 25s 50c (-1g 25s 03c)')
+        self.assertIn(('PH Craft cost', '1g 25s 50c'), self.lines(2589, None, True))
+
+    def test_a_recipe_item_shows_the_cost_of_what_it_teaches(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '
+                  'FMITrackerAppData["items"][6068] = {9000, 8000, 4, 1}')
+        self.assertEqual(self.lines(6068), [('PH Price (1m)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
+
+    def test_the_vendor_line_only_when_it_pays_more(self):
+        self.app_data()
+        self.assertFalse([l for l in self.lines(2589) if l[0] == 'PH Vendor pays more'])   # 13c < 50c after the cut
+        self.run_('local info = C_Item.GetItemInfo; C_Item.GetItemInfo = function(x) if x == 2589 then '
+                  'return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, 100 end return info(x) end')
+        got = self.lines(2589)
+        self.assertEqual([l[0] for l in got], ['PH Price (1m)', 'PH Vendor pays more', 'PH You bought (10m)'])
+        self.assertIn(('PH Vendor pays more', '1s'), got)
+        # bound: against disenchanting it
+        self.run_('FMITrackerAppData["de"] = {[2589] = {80, 1}}')
+        self.assertIn(('PH Vendor pays more', '1s'), self.lines(2589, None, True))
+        self.run_('FMITrackerAppData["de"] = {[2589] = {500, 1}}')
+        self.assertFalse([l for l in self.lines(2589, None, True) if l[0] == 'PH Vendor pays more'])
+
     # ---------------------------------------------------------------- suffix variants
     def test_a_variant_from_the_scan_comes_first(self):
         self.app_data()

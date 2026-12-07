@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0 (7 Dec 2026)
+
+- **PH Craft cost on every item that is crafted** (bags, bank, chat links, loot), not only in the profession window:
+  what one costs from the cheapest confirmed recipe with every reagent priced (the in-game scan, else the app), and in
+  brackets the profit of crafting and selling one after the 5% cut, green or red. A worn piece: the cost alone. A
+  recipe item ("Pattern: Belt of the Archmage") shows the cost of what it teaches against that item's price. No line
+  when a reagent has no price. Needs the app's v985 (`crafts`, `taught` in `FMITracker_Data`).
+- **PH Vendor pays more**: only when the vendor pays more than the auction house after the cut (a worn piece: more
+  than disenchanting it).
+- Order: Price, Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
+
 ## 0.15.3 (7 Dec 2026)
 
 - **The 24 h change shows on a searched price too** (owner, 7 Dec: Elixir of the Mongoose had none). When the lowest lot

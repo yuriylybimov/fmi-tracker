@@ -145,6 +145,15 @@ local function suffixOf(itemId, full)
   local tail = full:match("^.* (of .+)$")
   return tail
 end
+-- The price one unit costs or brings, the freshest there is: the in-game scan, else the app; the real price before the
+-- lowest lot. nil when nothing is known.
+local function unitPrice(itemId)
+  local sc = freshScan(itemId)
+  if sc then return sc[4] or sc[1] end
+  local it = appData().items and appData().items[itemId]
+  if it then return it[1] or it[2] end
+  return nil
+end
 local lastStep = nil                                                  -- the variant step that answered (/ph why)
 local CUT = 0.05                                                      -- the auction house's cut of a sale
 -- "8,500": thousands with a comma
@@ -156,8 +165,35 @@ local function count(n)
     if k == 0 then return t end
   end
 end
+-- 0.16.0 (PriceHead step 3): what one item costs to craft, the cheapest of its confirmed recipes (the app's crafts[id]
+-- = {{made, reagentId, count, ...}, ...}) with every reagent priced (the in-game scan, else the app); nil when none is
+local function craftCost(itemId)
+  local list = appData().crafts and appData().crafts[itemId]
+  if type(list) ~= "table" then return nil end
+  local best
+  for _, r in ipairs(list) do
+    local made, cost = tonumber(r[1]) or 1, 0
+    for i = 2, #r - 1, 2 do
+      local p = unitPrice(r[i])
+      if not p then cost = nil break end
+      cost = cost + p * (tonumber(r[i + 1]) or 1)
+    end
+    if cost and cost > 0 then
+      cost = cost / math.max(1, made)
+      if not best or cost < best then best = cost end
+    end
+  end
+  return best
+end
+-- the vendor's price of one unit (GetItemInfo's 11th value), 0 when it buys none
+local function vendorPrice(itemId)
+  local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if not info then return 0 end
+  local ok, v = pcall(function() return select(11, info(itemId)) end)
+  return ok and tonumber(v) or 0
+end
 -- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
---   Price (or Similar, or Not seen on the AH), Sells, Disenchant avg, your newest trade.
+--   Price (or Similar, or Not seen on the AH), Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
 -- Price: what a unit really sells for (the app's real price, or the scan's; a live search or a variant from the scan
 -- has only its lowest lot), the age of its data in brackets, the 24 h change in colour when it moved by 1s or more.
 -- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
@@ -271,6 +307,21 @@ local function TooltipLines(itemId, link, bound)
     if low >= 1 then row(T.sells, T.perDay:format(count(low)))
     elseif math.floor(low * 7) >= 1 then row(T.sells, T.perWeek:format(count(low * 7))) end
   end
+  -- 0.16.0: what one costs to craft; beside it in brackets the profit of crafting and selling one after the AH cut (a
+  -- bound piece: the cost alone). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,
+  -- against that item's price.
+  local makes = A.taught and tonumber(A.taught[itemId])
+  local craftOf, sellOf = itemId, priceP
+  if makes then craftOf, sellOf = makes, unitPrice(makes) end
+  local cc = craftCost(craftOf)
+  if cc then
+    local value = coins(cc, true)
+    if sellOf and not (bound and not makes) then
+      local profit = sellOf * (1 - CUT) - cc
+      value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
+    end
+    row(T.craftCost, value)
+  end
   -- 0.13.0: what disenchanting it gives on average (the app's chances, materials at the market after the AH cut),
   -- "at least" when only part of the outcomes is known; green when it beats selling (after the cut). A suffix variant
   -- too: the item level and quality decide, not the suffix.
@@ -280,21 +331,19 @@ local function TooltipLines(itemId, link, bound)
     if priceP and not bound and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
     row(T.de, txt)
   end
+  -- 0.16.0: the vendor, only when it pays more than selling on the AH after the cut (a bound piece: more than
+  -- disenchanting it; the game shows its sell price anyway)
+  local vend = vendorPrice(itemId)
+  if vend > 0 then
+    local other = bound and (de and de[1]) or (not bound and priceP and priceP * (1 - CUT))
+    if other and vend > other then row(T.vendor, coins(vend, true)) end
+  end
   -- your newest trade of it, one line
   local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
   local t, label = s, T.sold
   if b and (not s or (tonumber(b[2]) or 0) > (tonumber(s[2]) or 0)) then t, label = b, T.bought end
   if t then row(T.meta:format(label, agoText(t[2])), coins(t[1], true)) end
   return out
-end
--- The price one unit costs or brings, the freshest there is: the in-game scan, else the app; the real price before the
--- lowest lot. nil when nothing is known.
-local function unitPrice(itemId)
-  local sc = freshScan(itemId)
-  if sc then return sc[4] or sc[1] end
-  local it = appData().items and appData().items[itemId]
-  if it then return it[1] or it[2] end
-  return nil
 end
 -- the drawing (8g): the whole left text light orange (the UI kit's "tip" colour), values white
 local function draw(tt, lines)

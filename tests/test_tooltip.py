@@ -401,9 +401,9 @@ class ItemTooltip(unittest.TestCase):
         cl = self.ev('FMITracker.craftLines')
         def got(reagents, made, out=2770):
             return [tuple(plain(v) for v in (l[1], l[2]) if v is not None) for l in cl(self.ev(reagents), out, made).values()]
-        self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 1), [('PH Craft cost', '3s  +1g 16s 23c')])
-        self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 2), [('PH Craft cost', '3s  +2g 35s 45c')])
-        self.assertEqual(got('{{id = 2770, count = 3, name = "Copper Ore"}}', 1), [('PH Craft cost', '3g 76s 50c  -2g 57s 28c')])
+        self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 1), [('PH Craft cost', '3s (+1g 16s 23c)')])
+        self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 2), [('PH Craft cost', '3s (+2g 35s 45c)')])
+        self.assertEqual(got('{{id = 2770, count = 3, name = "Copper Ore"}}', 1), [('PH Craft cost', '3g 76s 50c (-2g 57s 28c)')])
         self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 1, 999), [('PH Craft cost', '3s')])   # no price to sell
         self.assertEqual(got('{{id = 9999, count = 1, name = "Star Ruby"}}', 1), [('PH No AH price for Star Ruby',)])
         raw = cl(self.ev('{{id = 2770, count = 3}}'), 2770, 1)[1][2]

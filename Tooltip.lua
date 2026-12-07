@@ -359,7 +359,8 @@ local function craftLines(reagents, outId, made)
   local sell = outId and unitPrice(outId)
   if sell then
     local profit = sell * math.max(1, made or 1) * (1 - CUT) - cost
-    value = value .. "  " .. (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r"
+    -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
+    value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
   end
   out[1] = { T.mark:format(T.craftCost), value }
   return out

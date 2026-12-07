@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.2 (7 Dec 2026)
+
+- **PH Craft cost** puts the profit in brackets: "2g (+59g 98s 75c)" (owner, 7 Dec: two sums side by side read as two
+  prices).
+- Disenchant values now come for every item the rules value, listed or not, worn or soulbound (app v984); nothing
+  changed in the addon for it.
+
 ## 0.15.1 (7 Dec 2026)
 
 - **A worn or soulbound piece shows its price again** (owner, 7 Dec: a crafted piece you wear said nothing): PH Price

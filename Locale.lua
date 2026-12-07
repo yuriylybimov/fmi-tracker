@@ -94,6 +94,7 @@ L.tip = {
   sold = "You sold",
   bought = "You bought",
   craftCost = "Craft cost",
+  withProfit = "%s (%s)",        -- the reagents' cost, then the profit of one craft in brackets
   noPrice = "No AH price for %s",
   list = ", ",                   -- between the names of reagents without a price
   -- /ph why: which step of the variant order answered

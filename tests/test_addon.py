@@ -752,7 +752,7 @@ class Addon(unittest.TestCase):
                                  re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', v))
         got = [tuple(plain(v) for v in (l[1], l[2]) if v is not None)
                for l in cl(self.lua.eval('{{id = 2589, count = 6, name = "Linen"}}'), 2770, 1).values()]
-        self.assertEqual(got, [('PH Craft cost', '3s  +1g 16s 23c')])          # 12550 * .95 - 300 = 11622.5
+        self.assertEqual(got, [('PH Craft cost', '3s (+1g 16s 23c)')])          # 12550 * .95 - 300 = 11622.5
         miss = cl(self.lua.eval('{{id = 9999, count = 1, name = "Star Ruby"}}'), 2770, 1)
         self.assertEqual((miss[1][1], miss[1][2]), ('PH No AH price for Star Ruby', None))
 

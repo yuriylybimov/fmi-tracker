@@ -236,7 +236,7 @@ class ItemTooltip(unittest.TestCase):
         got = self.lines(4243, None, None, None, True)
         # Strange Dust at the app's lowest lot (11s), the price the value was counted with
         self.assertEqual(got[2:], [('PH    Strange Dust', '1–2x 75%  11s'), ('PH    Lesser Magic Essence', '1–2x 20%'),
-                                   ('PH    #10978', '1x 0.5%'), ('PH    Not known yet', '?x 5%')])
+                                   ('PH    #10978', '1x 0.5%')])   # 95% known: no line for the rest (0.17.4), the value's "+" says it
         # 0.17.3: the icon and the quality colour where the client knows them
         self.run_('C_Item.GetItemIconByID = function(id) if id == 10940 then return 132857 end end; '
                   'C_Item.GetItemQualityByID = function(id) if id == 10938 then return 2 end end; '
@@ -247,9 +247,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertTrue(dust.startswith('PH    |T132857:0|t '), dust)
         self.assertIn('|cff1eff00Lesser Magic Essence|r', essence)
         self.assertNotIn('|T', essence)                                          # no icon known: none drawn
-        # a full list: no "not known" line
-        self.run_('FMITrackerAppData["deo"] = {{10940, 0.8, 1, 2, 10938, 0.2, 1, 2}}')
-        self.assertFalse([l for l in self.lines(4243, None, None, None, True) if 'Not known' in l[0]])
+
 
     def test_the_hook_reads_the_stack_from_the_button_and_shift_rebuilds(self):
         self.app_data()

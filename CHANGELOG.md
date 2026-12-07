@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.4 (7 Dec 2026)
+
+- The "Not known yet" line of 0.17.1 is gone (owner, 7 Dec): the value's "+" already says only part of the results is
+  known.
+
 ## 0.17.3 (7 Dec 2026)
 
 - **Shift's disenchant results show each material's icon and its name in its quality's colour**, like Disenchantry

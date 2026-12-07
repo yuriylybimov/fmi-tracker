@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.3 (7 Dec 2026)
+
+- **Shift's disenchant results show each material's icon and its name in its quality's colour**, like Disenchantry
+  (owner, 7 Dec), and read like it: "1–2x 75%  6s 64c" (how many, chance, the price of one; no "@").
+
 ## 0.17.2 (7 Dec 2026)
 
 - **Shift's disenchant results use the same material prices as the value**: the app counts the value with each

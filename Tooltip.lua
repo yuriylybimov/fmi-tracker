@@ -186,6 +186,29 @@ local function craftCost(itemId)
   end
   return best
 end
+-- 0.17.3 (owner, 7.12, like Disenchantry): a material in Shift's disenchant results with its icon and its name in its
+-- quality's colour; the plain name (or "#id") where the client does not know them yet
+local function matLabel(mat)
+  local name = ns.itemName(mat)
+  if name == "" then name = "#" .. tostring(mat) end
+  local icon = (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(mat)) or (GetItemIcon and GetItemIcon(mat))
+  local quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(mat)
+  if quality == nil then
+    local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if info then
+      local ok, q = pcall(function() return select(3, info(mat)) end)
+      quality = ok and tonumber(q) or nil
+    end
+  end
+  local hex
+  if quality and GetItemQualityColor then
+    local ok, _, _, _, h = pcall(GetItemQualityColor, quality)
+    hex = ok and type(h) == "string" and h or nil
+  end
+  if hex then name = "|c" .. (#hex == 6 and "ff" .. hex or hex) .. name .. "|r" end
+  if icon then name = "|T" .. tostring(icon) .. ":0|t " .. name end
+  return name
+end
 -- the vendor's price of one unit (GetItemInfo's 11th value), 0 when it buys none
 local function vendorPrice(itemId)
   local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -347,8 +370,8 @@ local function TooltipLines(itemId, link, bound, stack, shift)
         -- the results add up to the value; else the freshest price there is
         local it = A.items and A.items[mat]
         local each = (it and tonumber(it[2])) or unitPrice(mat)
-        row(T.dePart:format(ns.itemName(mat) ~= "" and ns.itemName(mat) or ("#" .. tostring(mat))),
-            each and T.dePartPriced:format(pctText, qty, coins(each, true)) or T.dePartValue:format(pctText, qty))
+        row(T.dePart:format(matLabel(mat)),
+            each and T.dePartPriced:format(qty, pctText, coins(each, true)) or T.dePartValue:format(qty, pctText))
       end
       -- 0.17.1: the part of the chance no source confirms (the value says "+"): said, never valued
       local known = 0

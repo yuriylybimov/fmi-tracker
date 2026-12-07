@@ -235,8 +235,18 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual([l[0] for l in self.lines(4243)], ['PH Not seen on the AH (1 min ago)', 'PH Expected Disenchant Value'])
         got = self.lines(4243, None, None, None, True)
         # Strange Dust at the app's lowest lot (11s), the price the value was counted with
-        self.assertEqual(got[2:], [('PH    Strange Dust', '75% · 1–2 @ 11s'), ('PH    Lesser Magic Essence', '20% · 1–2'),
-                                   ('PH    #10978', '0.5% · 1'), ('PH    Not known yet', '5% · ?')])
+        self.assertEqual(got[2:], [('PH    Strange Dust', '1–2x 75%  11s'), ('PH    Lesser Magic Essence', '1–2x 20%'),
+                                   ('PH    #10978', '1x 0.5%'), ('PH    Not known yet', '?x 5%')])
+        # 0.17.3: the icon and the quality colour where the client knows them
+        self.run_('C_Item.GetItemIconByID = function(id) if id == 10940 then return 132857 end end; '
+                  'C_Item.GetItemQualityByID = function(id) if id == 10938 then return 2 end end; '
+                  'GetItemQualityColor = function(q) return 0, 1, 0, "ff1eff00" end')
+        lefts = [l for l, _ in self.raw(4243, None, None, None, True)]
+        dust = [l for l in lefts if 'Strange Dust' in l][0]
+        essence = [l for l in lefts if 'Lesser Magic Essence' in l][0]
+        self.assertTrue(dust.startswith('PH    |T132857:0|t '), dust)
+        self.assertIn('|cff1eff00Lesser Magic Essence|r', essence)
+        self.assertNotIn('|T', essence)                                          # no icon known: none drawn
         # a full list: no "not known" line
         self.run_('FMITrackerAppData["deo"] = {{10940, 0.8, 1, 2, 10938, 0.2, 1, 2}}')
         self.assertFalse([l for l in self.lines(4243, None, None, None, True) if 'Not known' in l[0]])

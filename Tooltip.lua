@@ -308,7 +308,7 @@ local function TooltipLines(itemId, link, bound)
     elseif math.floor(low * 7) >= 1 then row(T.sells, T.perWeek:format(count(low * 7))) end
   end
   -- 0.16.0: what one costs to craft; beside it in brackets the profit of crafting and selling one after the AH cut (a
-  -- bound piece: the cost alone). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,
+  -- bound piece too: a new one can be sold). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,
   -- against that item's price.
   local makes = A.taught and tonumber(A.taught[itemId])
   local craftOf, sellOf = itemId, priceP
@@ -316,7 +316,7 @@ local function TooltipLines(itemId, link, bound)
   local cc = craftCost(craftOf)
   if cc then
     local value = coins(cc, true)
-    if sellOf and not (bound and not makes) then
+    if sellOf then                               -- 0.16.1: a bound piece too: the profit of crafting and selling a new one
       local profit = sellOf * (1 - CUT) - cc
       value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
     end

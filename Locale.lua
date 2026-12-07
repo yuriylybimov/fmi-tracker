@@ -80,7 +80,7 @@ L.kit = {
 L.tip = {
   mark = "PH %s",                -- every line
   meta = "%s (%s)",              -- a label and what its brackets say
-  ago = { min = "%dm", h = "%dh", d = "%dd" },
+  ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },   -- owner, 7.12: "48 min ago" reads at once
   price = "Price",
   similar = "Similar",           -- a suffix item not on the AH: the range of its other suffixes
   notSeen = "Not seen on the AH",

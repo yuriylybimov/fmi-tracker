@@ -339,28 +339,28 @@ class Addon(unittest.TestCase):
     def test_market_lowest_demand_own_trades_and_the_watch_mark(self):
         self.app_data()
         # 0.15.0: Price with the app's age, your newest trade
-        self.assertEqual(self.lines(2770), [('PH Price (1m)', '1g 25s 50c'), ('PH You sold (2h)', '1g 19s')])
-        self.assertEqual(self.lines(2589), [('PH Price (1m)', '50c'), ('PH You bought (10m)', '45c')])
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1m)',)])
+        self.assertEqual(self.lines(2770), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
+        self.assertEqual(self.lines(2589), [('PH Price (1 min ago)', '50c'), ('PH You bought (10 min ago)', '45c')])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',)])
         self.lua.execute('FMITrackerAppData["items"][2770][6] = -6; FMITrackerAppData["items"][2589][6] = 1')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 25s 50c -6%'))
-        self.assertEqual(self.lines(2589)[0], ('PH Price (1m)', '50c'))                 # under 1s: no percent
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c -6%'))
+        self.assertEqual(self.lines(2589)[0], ('PH Price (1 min ago)', '50c'))                 # under 1s: no percent
 
     def test_a_variant_gets_no_price_of_the_plain_item(self):
         self.app_data()
         got = self.lines(2770, '|cffffffff|Hitem:2770::::::1234:::::|h[Copper Ore]|h|r')
         self.assertFalse([l for l in got if l[0].startswith('PH Price')])
-        self.assertIn(('PH You sold (2h)', '1g 19s'), got)                     # own trades still shown
+        self.assertIn(('PH You sold (2 h ago)', '1g 19s'), got)                     # own trades still shown
 
     def test_a_suffix_variant_gets_its_own_price_by_name(self):
         self.app_data()
         self.lua.execute('FMITrackerAppData["vn"] = {["Aboriginal Vest of the Eagle"] = {9000, 8000, 3}}; '
                          'C_Item.GetItemInfo = function(x) if type(x) == "string" then return x:match("%[(.-)%]") end return "n" end')
         got = self.lines(14121, '|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r')
-        self.assertEqual(got[0], ('PH Price (1m)', '90s'))
+        self.assertEqual(got[0], ('PH Price (1 min ago)', '90s'))
         # 8e: another suffix the app does not have: the range of the ones it has
         self.assertEqual(self.lines(14121, '|cff1eff00|Hitem:14121::::::1235:::::|h[Aboriginal Vest of the Bear]|h|r'),
-                         [('PH Similar (1m)', '80s')])
+                         [('PH Similar (1 min ago)', '80s')])
 
     def test_the_default_bonus_id_is_not_a_variant_a_real_bonus_is(self):
         v = self.lua.eval('FMITracker.isVariant')
@@ -373,12 +373,12 @@ class Addon(unittest.TestCase):
         self.lua.execute('_tt = {lines = {}, AddDoubleLine = function(self, a, b) table.insert(self.lines, a) end, AddLine = function(self, a) table.insert(self.lines, a) end}')
         self.lua.eval('FMITracker.addLines')(self.lua.eval('_tt'), 2770, '|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r')
         got = list(self.lua.eval('_tt.lines').values())
-        self.assertIn('PH Price (1m)', got)                                    # the made item's (variant) link is ignored
+        self.assertIn('PH Price (1 min ago)', got)                                    # the made item's (variant) link is ignored
 
     def test_old_prices_say_so_and_the_lines_can_be_switched_off(self):
         self.app_data(at_offset=8 * 3600)
-        self.assertEqual(self.lines(2770)[0], ('PH Price (8h)', '1g 25s 50c'))   # the age without colour
-        self.assertEqual(self.lua.eval('FMITracker.tooltipLines')(2770, None)[1][1], 'PH Price (8h)')
+        self.assertEqual(self.lines(2770)[0], ('PH Price (8 h ago)', '1g 25s 50c'))   # the age without colour
+        self.assertEqual(self.lua.eval('FMITracker.tooltipLines')(2770, None)[1][1], 'PH Price (8 h ago)')
         self.lua.execute('SlashCmdList["FMITRACKER"]("tooltip off")')
         self.assertEqual(self.lines(2770), [])
 
@@ -529,12 +529,12 @@ class Addon(unittest.TestCase):
         self.lua.execute('FMITrackerAppData = nil; _t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 12550, totalQuantity = 340}}')
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.lua.execute('_t = 3000120')
-        self.assertEqual(self.lines(2770), [('PH Price (2m)', '1g 25s 50c')])
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1g 25s 50c')])
         self.app_data()                                                       # the app's data, older than the search
         self.lua.execute('_t = 3000120; _browse[1].minPrice = 11000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 10s'))      # what you searched is the freshest
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s'))      # what you searched is the freshest
         self.lua.execute('FMITrackerAppData["at"] = 3000120')                 # the app's data newer: its real price
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 25s 50c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_live_prices_survive_a_reload_and_old_ones_hide(self):
         self.lua.execute(self.AH)
@@ -543,7 +543,7 @@ class Addon(unittest.TestCase):
         self.g.fire('ADDON_LOADED', 'FMITracker')                             # the saved table is read again after a reload
         self.assertEqual(self.live(2770), (120, 5, 3000000))
         self.lua.execute('FMITrackerAppData = nil; _t = 3000000 + 7 * 3600')
-        self.assertEqual(self.lines(2770), [('PH Price (7h)', '1s 20c')])
+        self.assertEqual(self.lines(2770), [('PH Price (7 h ago)', '1s 20c')])
         self.lua.execute('_t = 3000000 + 25 * 3600')
         self.assertEqual(self.lines(2770), [])                                # older than a day: hidden
 
@@ -702,10 +702,10 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 2000300')
         self.assertEqual(self.scan(2770), (9000, 10, 2000000))
         got = self.lines(2770)
-        self.assertEqual(got[0], ('PH Price (5m)', '1g 30s'))                    # the scan's real price, not the bait
+        self.assertEqual(got[0], ('PH Price (5 min ago)', '1g 30s'))                    # the scan's real price, not the bait
         self.assertEqual(len([l for l in got if l[0].startswith('PH Price')]), 1)
         self.lua.execute('FMITrackerAppData["at"] = 2000200')            # after a reload the app's data is newer again
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 25s 50c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_24h_from_the_scan_against_the_app_market_a_day_before(self):
         self.app_data(at_offset=3 * 3600)
@@ -713,7 +713,7 @@ class Addon(unittest.TestCase):
         self.lua.execute(self.REPL)
         self.lua.execute('_t = 2000000; _repl = {{2770, 10, 110440}}')    # 11044 each = +10% on 10040
         self.replicate()
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 10s 44c +10%'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 
     def test_with_auctiondb_loaded_the_price_line_stays(self):
         # 0.15.0: no lowest-lot line at all, so AuctionDB hides nothing; the scan's real price near its min still shows
@@ -723,9 +723,9 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 2000000; _repl = {{2770, 10, 5400}}')
         self.replicate()
         self.lua.execute('_t = 2000300')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (5m)', '5s 40c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (5 min ago)', '5s 40c'))
         self.lua.execute('C_AddOns = nil')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (5m)', '5s 40c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (5 min ago)', '5s 40c'))
     def test_the_house_is_scanned_on_opening_at_most_every_15_min(self):
         self.lua.execute(self.REPL)
         self.lua.execute('_asked = 0; C_AuctionHouse.ReplicateItems = function() _asked = _asked + 1 end; _t = 3000000')

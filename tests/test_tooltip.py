@@ -84,15 +84,15 @@ class ItemTooltip(unittest.TestCase):
         self.app_data(at_offset=3 * 3600)
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)})
         got = self.lines(2770)
-        self.assertEqual(got, [('PH Price (5m)', '1g 30s'), ('PH You sold (2h)', '1g 19s')])
+        self.assertEqual(got, [('PH Price (5 min ago)', '1g 30s'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertFlat(got)
 
     def test_the_app_data_with_its_age_and_the_24h_change_from_1s(self):
         self.app_data()
         self.run_('FMITrackerAppData["items"][2770][6] = -6; FMITrackerAppData["items"][2589][6] = -10')
-        self.assertEqual(self.lines(2770), [('PH Price (1m)', '1g 25s 50c -6%'), ('PH You sold (2h)', '1g 19s')])
+        self.assertEqual(self.lines(2770), [('PH Price (1 min ago)', '1g 25s 50c -6%'), ('PH You sold (2 h ago)', '1g 19s')])
         # 50c that moved 10%: a few copper is noise, no percent
-        self.assertEqual(self.lines(2589), [('PH Price (1m)', '50c'), ('PH You bought (10m)', '45c')])
+        self.assertEqual(self.lines(2589), [('PH Price (1 min ago)', '50c'), ('PH You bought (10 min ago)', '45c')])
         self.assertFalse([l for l in self.lines(2770) if 'Horde' in l[0]])      # no house name: the age says enough
 
     def test_the_change_is_coloured_by_its_sign(self):
@@ -118,15 +118,15 @@ class ItemTooltip(unittest.TestCase):
         self.app_data()
         self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["de"] = {[2770] = {20000, 1}}')
         got = self.lines(2770)
-        self.assertEqual([l[0] for l in got], ['PH Price (1m)', 'PH Sells', 'PH Disenchant avg', 'PH You sold (2h)'])
+        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Disenchant avg', 'PH You sold (2 h ago)'])
         self.assertFlat(got)
 
     def test_only_the_newest_trade(self):
         self.app_data()
         self.run_('FMITrackerAppData["bought"][2770] = {11000, 2000000 - 600}')
-        self.assertEqual(self.lines(2770)[-1], ('PH You bought (10m)', '1g 10s'))
+        self.assertEqual(self.lines(2770)[-1], ('PH You bought (10 min ago)', '1g 10s'))
         self.run_('FMITrackerAppData["bought"][2770] = {11000, 2000000 - 3 * 86400}')
-        self.assertEqual(self.lines(2770)[-1], ('PH You sold (2h)', '1g 19s'))
+        self.assertEqual(self.lines(2770)[-1], ('PH You sold (2 h ago)', '1g 19s'))
         self.assertEqual(len([l for l in self.lines(2770) if 'You ' in l[0]]), 1)
 
     def test_disenchant_is_green_when_it_beats_selling(self):
@@ -141,7 +141,7 @@ class ItemTooltip(unittest.TestCase):
     def test_no_lowest_lot_line_and_auctiondb_hides_nothing(self):
         self.app_data()
         want = self.lines(2770)
-        self.assertFalse([l for l in want if 'min' in l[0].lower() or 'listed' in l[0] or 'Lowest' in l[0]])
+        self.assertFalse([l for l in want if 'listed' in l[0] or 'Lowest' in l[0] or l[0].startswith('PH min')])
         self.adb()
         self.assertEqual(self.lines(2770), want)
 
@@ -153,26 +153,26 @@ class ItemTooltip(unittest.TestCase):
 
     def test_a_live_search_alone_is_the_price_the_app_real_price_wins(self):
         self.run_('FMITrackerAppData = nil; _t = 3000000; FMITrackerDB.live[2770] = {120, 5, 3000000 - 120}')
-        self.assertEqual(self.lines(2770), [('PH Price (2m)', '1s 20c')])       # no app data: the lowest lot it saw
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])       # no app data: the lowest lot it saw
         self.adb()
-        self.assertEqual(self.lines(2770), [('PH Price (2m)', '1s 20c')])
+        self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])
         self.app_data()
         self.run_('FMITrackerDB.live[2770] = {11000, 340, 2000000 - 120}')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 25s 50c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_a_searched_price_gets_its_24h_change_too(self):
         # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
         self.app_data()
         self.run_('FMITrackerAppData["items"][2770][6] = 25; FMITrackerDB.live[2770] = {11044, 340, 2000000 - 30}; '
                   'FMITrackerAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 10s 44c +10%'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 
     # ---------------------------------------------------------------- 0.16.0: craft cost and vendor
     def test_craft_cost_with_the_profit_in_brackets_after_sells(self):
         self.app_data()
         self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
         got = self.lines(2770)
-        self.assertEqual([l[0] for l in got], ['PH Price (1m)', 'PH Sells', 'PH Craft cost', 'PH You sold (2h)'])
+        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Craft cost', 'PH You sold (2 h ago)'])
         self.assertIn(('PH Craft cost', '3s (+1g 16s 23c)'), got)              # 12550 * .95 - 300
 
     def test_the_cheapest_priced_recipe_per_item_made(self):
@@ -188,13 +188,13 @@ class ItemTooltip(unittest.TestCase):
         raw = [r for l, r in self.raw(2589) if l == 'PH Craft cost'][0]
         self.assertIn('|cfff07a6a-', raw)
         self.assertEqual(plain(raw), '1g 25s 50c (-1g 25s 03c)')
-        self.assertIn(('PH Craft cost', '1g 25s 50c'), self.lines(2589, None, True))
+        self.assertIn(('PH Craft cost', '1g 25s 50c (-1g 25s 03c)'), self.lines(2589, None, True))   # 0.16.1: a new one can be sold
 
     def test_a_recipe_item_shows_the_cost_of_what_it_teaches(self):
         self.app_data()
         self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '
                   'FMITrackerAppData["items"][6068] = {9000, 8000, 4, 1}')
-        self.assertEqual(self.lines(6068), [('PH Price (1m)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
+        self.assertEqual(self.lines(6068), [('PH Price (1 min ago)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
 
     def test_the_vendor_line_only_when_it_pays_more(self):
         self.app_data()
@@ -202,7 +202,7 @@ class ItemTooltip(unittest.TestCase):
         self.run_('local info = C_Item.GetItemInfo; C_Item.GetItemInfo = function(x) if x == 2589 then '
                   'return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, 100 end return info(x) end')
         got = self.lines(2589)
-        self.assertEqual([l[0] for l in got], ['PH Price (1m)', 'PH Vendor pays more', 'PH You bought (10m)'])
+        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Vendor pays more', 'PH You bought (10 min ago)'])
         self.assertIn(('PH Vendor pays more', '1s'), got)
         # bound: against disenchanting it
         self.run_('FMITrackerAppData["de"] = {[2589] = {80, 1}}')
@@ -216,12 +216,12 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2),
                                                         'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36m)', '1g 80s')])   # no suffix in the label
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36 min ago)', '1g 80s')])   # no suffix in the label
 
     def test_a_variant_from_the_app_when_the_scan_has_none_or_is_old_or_elsewhere(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
-        want = [('PH Price (1m)', '90s')]
+        want = [('PH Price (1 min ago)', '90s')]
         self.assertEqual(self.lines(14121, EAGLE), want)
         gear = {14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}
         self.full_scan(2000000 - 25 * 3600, gear=gear, looked=[14121])            # older than 24 h
@@ -235,23 +235,23 @@ class ItemTooltip(unittest.TestCase):
         self.app_data()
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (8000, 1, 1),
                                                         'Lodestone Hoop of the Owl': (18000, 3, 2)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (36m)', '80s – 1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (36 min ago)', '80s – 1g 80s')])
         self.full_scan(2000000 - 36 * 60, looked=[14121])                          # looked for, none listed at all
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (36m)',)])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (36 min ago)',)])
 
     def test_similar_from_the_app(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}, '
                   '["Lodestone Hoop of the Owl"] = {20000, 18000, 2}, ["Silver Ring of the Eagle"] = {100, 100, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1m)', '80s – 1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1 min ago)', '80s – 1g 80s')])
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1m)', '80s'))
+        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '80s'))
 
     def test_similar_from_the_app_carries_the_app_age_even_when_the_scan_looked(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
         self.full_scan(2000000 - 36 * 60, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1m)', '80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1 min ago)', '80s')])
 
     def test_similar_indexes_the_app_names_once_not_on_every_hover(self):
         self.app_data()
@@ -259,10 +259,10 @@ class ItemTooltip(unittest.TestCase):
                   'vn["Lodestone Hoop of the Bear"] = {9000, 8000, 1}; FMITrackerAppData["vn"] = vn; '
                   '_walks = 0; local p = pairs; pairs = function(t) if t == vn then _walks = _walks + 1 end return p(t) end')
         for _ in range(50):
-            self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1m)', '80s'))
+            self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '80s'))
         self.assertLessEqual(self.ev('_walks'), 1)
         self.run_('FMITrackerAppData = {["at"] = 2000000, ["items"] = {}, ["vn"] = {["Lodestone Hoop of the Owl"] = {20000, 18000, 1}}}')
-        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1m)', '1g 80s'))
+        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '1g 80s'))
 
     def test_a_bonus_id_piece_without_a_suffix_has_its_own_price(self):
         self.app_data()
@@ -270,12 +270,12 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Plain Band"] = {500, 400, 1}}; _names[%r] = "Plain Band"; '
                   'local byId = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) '
                   'if id == 14122 then return "Plain Band" end return byId(id) end' % band)
-        self.assertEqual(self.lines(14122, band), [('PH Price (1m)', '5s')])
+        self.assertEqual(self.lines(14122, band), [('PH Price (1 min ago)', '5s')])
 
     def test_a_variant_without_any_price_gets_no_price_of_the_plain_item(self):
         self.app_data()
         self.run_('FMITrackerAppData["items"][14121] = {50000, 50000, 9}; FMITrackerAppData["vn"] = {}')
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (1m)',)])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (1 min ago)',)])
 
     def test_an_enchanted_or_gemmed_piece_is_priced_as_the_plain_item(self):
         # 3 Dec 2026: an enchant or a gem does not change what the auction house lists
@@ -284,12 +284,12 @@ class ItemTooltip(unittest.TestCase):
         krol = '|cffa335ee|Hitem:2244:1900::::::::51:::::|h[Krol Blade]|h|r'                 # enchanted: Crusader
         gemmed = '|cffa335ee|Hitem:2244::3001:::::::51:::::|h[Krol Blade]|h|r'
         got = self.lines(2244, krol)
-        self.assertEqual(got, [('PH Price (1m)', '112g 67c -11%'), ('PH Sells', '12+/day')])
+        self.assertEqual(got, [('PH Price (1 min ago)', '112g 67c -11%'), ('PH Sells', '12+/day')])
         self.assertEqual(self.lines(2244, gemmed), got)
         # the scan's gear by the plain name prices an enchanted piece the app does not have
         self.run_('FMITrackerAppData.items[2244] = nil; _names[%r] = "Krol Blade"' % krol)
         self.full_scan(2000000 - 600, gear={2244: {'Krol Blade': (1249999, 6, 3)}}, looked=[2244])
-        self.assertEqual(self.lines(2244, krol)[0], ('PH Price (10m)', '124g 99s 99c'))
+        self.assertEqual(self.lines(2244, krol)[0], ('PH Price (10 min ago)', '124g 99s 99c'))
         v = self.lua.eval('FMITracker.auctionVariant')
         self.assertFalse(v(krol))
         self.assertFalse(v(gemmed))
@@ -300,14 +300,14 @@ class ItemTooltip(unittest.TestCase):
     # ---------------------------------------------------------------- nothing known, bound
     def test_a_sellable_item_without_a_price_is_not_seen_on_the_ah(self):
         self.app_data(at_offset=2 * 3600)
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (2h)',)])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (2 h ago)',)])
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})                 # this house's scan: its age
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (10m)',)])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (10 min ago)',)])
         self.full_scan(2000000 - 3 * 3600, {2770: (9000, 10, 13000)})            # the app looked later
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (2h)',)])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (2 h ago)',)])
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
         self.run_('FMITrackerAppData = {["items"] = {}}')                         # an old file without a time
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (10m)',)])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (10 min ago)',)])
         self.run_('FMITrackerDB.scan = nil; fire("ADDON_LOADED", "FMITracker")')
         self.assertEqual(self.lines(999), [('PH Not seen on the AH',)])
         lua = R.LuaRuntime(unpack_returned_tuples=True)                         # no app data and no scan ever
@@ -318,7 +318,7 @@ class ItemTooltip(unittest.TestCase):
     def test_not_seen_comes_first_before_disenchant(self):
         self.app_data()
         self.run_('FMITrackerAppData["de"] = {[999] = {5000, 0}}')
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1m)',), ('PH Disenchant avg', '50s+')])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',), ('PH Disenchant avg', '50s+')])
 
     def test_bound_grey_and_quest_items_get_nothing(self):
         self.app_data()
@@ -337,14 +337,14 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
                   '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}; FMITrackerAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1m)', '1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1 min ago)', '1g 80s')])
         self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Similar (1m)', '80s')])
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Similar (1 min ago)', '80s')])
         self.run_('FMITrackerAppData["de"] = {[14121] = {50000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
         got = self.raw(14121, EAGLE, True)
-        self.assertEqual([l for l, _ in got], ['PH Similar (1m)', 'PH Disenchant avg', 'PH You sold (2h)'])
+        self.assertEqual([l for l, _ in got], ['PH Similar (1 min ago)', 'PH Disenchant avg', 'PH You sold (2 h ago)'])
         self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
-        self.assertEqual(self.lines(2770, None, True), [('PH Price (1m)', '1g 25s 50c'), ('PH You sold (2h)', '1g 19s')])
+        self.assertEqual(self.lines(2770, None, True), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertEqual(self.lines(999, None, True), [])                         # no price: nothing, not "not seen"
 
     def test_the_hook_reads_a_bound_line_of_the_tooltip(self):
@@ -385,7 +385,7 @@ class ItemTooltip(unittest.TestCase):
 
     # ---------------------------------------------------------------- rules kept
     def test_the_age_has_no_colour(self):
-        for offset, text in ((59 * 60, '59m'), (2 * 3600, '2h'), (7 * 3600, '7h'), (3 * 86400, '3d')):
+        for offset, text in ((59 * 60, '59 min ago'), (2 * 3600, '2 h ago'), (7 * 3600, '7 h ago'), (3 * 86400, '3 d ago')):
             self.app_data(at_offset=offset)
             left, right = self.raw(2770)[0]
             self.assertEqual(left, 'PH Price (%s)' % text)
@@ -394,19 +394,19 @@ class ItemTooltip(unittest.TestCase):
     def test_a_scan_from_another_house_is_never_used(self):
         self.app_data(at_offset=3 * 3600)
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)}, faction='Alliance')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (3h)', '1g 25s 50c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (3 h ago)', '1g 25s 50c'))
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)}, faction=None)   # an old scan: house unknown
-        self.assertEqual(self.lines(2770)[0], ('PH Price (3h)', '1g 25s 50c'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (3 h ago)', '1g 25s 50c'))
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)})
-        self.assertEqual(self.lines(2770)[0], ('PH Price (5m)', '1g 30s'))
+        self.assertEqual(self.lines(2770)[0], ('PH Price (5 min ago)', '1g 30s'))
 
     def test_on_retail_a_scan_from_another_realm_is_never_used(self):
         self.run_('WOW_PROJECT_ID = 1; fire("PLAYER_LOGIN")')
         self.app_data(at_offset=3 * 3600)
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)}, char='Alt-OtherRealm')
-        self.assertEqual(self.lines(2770)[0][0], 'PH Price (3h)')
+        self.assertEqual(self.lines(2770)[0][0], 'PH Price (3 h ago)')
         self.full_scan(2000000 - 300, {2770: (9000, 10, 13000)}, char='Alt-Realm')
-        self.assertEqual(self.lines(2770)[0][0], 'PH Price (5m)')
+        self.assertEqual(self.lines(2770)[0][0], 'PH Price (5 min ago)')
 
     def test_the_drawn_colours_left_light_orange_values_white(self):
         self.app_data()

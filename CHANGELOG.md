@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.1 (7 Dec 2026)
+
+- The age reads "(48 min ago)", "(3 h ago)", "(2 d ago)" again (owner, 7 Dec: "48m" was too short to read at once).
+- **PH Craft cost on a worn piece shows the profit too**: it is the profit of crafting and selling a new one, which a
+  bound copy does not change (owner, 7 Dec: Timbermaw Tunic had the cost only). The app does not know which recipes
+  you know, so the line is the same for everyone.
+
 ## 0.16.0 (7 Dec 2026)
 
 - **PH Craft cost on every item that is crafted** (bags, bank, chat links, loot), not only in the profession window:

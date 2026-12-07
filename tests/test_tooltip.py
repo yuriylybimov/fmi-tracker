@@ -247,6 +247,13 @@ class ItemTooltip(unittest.TestCase):
         self.assertTrue(dust.startswith('PH    |T132857:0|t '), dust)
         self.assertIn('|cff1eff00Lesser Magic Essence|r', essence)
         self.assertNotIn('|T', essence)                                          # no icon known: none drawn
+        # 0.17.5: Forever's client has no global GetItemQualityColor: the quality table's hex
+        self.run_('GetItemQualityColor = nil; ITEM_QUALITY_COLORS = {[2] = {hex = "|cff1eff00"}}')
+        essence = [l for l, _ in self.raw(4243, None, None, None, True) if 'Lesser Magic Essence' in l][0]
+        self.assertIn('|cff1eff00Lesser Magic Essence|r', essence)
+        self.run_('ITEM_QUALITY_COLORS = nil; C_Item.GetItemQualityColor = function(q) return 0, 1, 0, "ff1eff00" end')
+        essence = [l for l, _ in self.raw(4243, None, None, None, True) if 'Lesser Magic Essence' in l][0]
+        self.assertIn('|cff1eff00Lesser Magic Essence|r', essence)
 
 
     def test_the_hook_reads_the_stack_from_the_button_and_shift_rebuilds(self):

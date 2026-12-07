@@ -200,10 +200,19 @@ local function matLabel(mat)
       quality = ok and tonumber(q) or nil
     end
   end
+  -- 0.17.5: the colour from whichever the client has (Forever's client has no global GetItemQualityColor): the
+  -- quality table's "|cff...", C_Item.GetItemQualityColor or the old global; the hex without "|c" in the last two
   local hex
-  if quality and GetItemQualityColor then
-    local ok, _, _, _, h = pcall(GetItemQualityColor, quality)
-    hex = ok and type(h) == "string" and h or nil
+  local q = tonumber(quality)
+  local row = q and type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS[q]
+  if type(row) == "table" and type(row.hex) == "string" and row.hex:find("^|c") then
+    hex = row.hex:sub(3)
+  else
+    local get = (C_Item and C_Item.GetItemQualityColor) or GetItemQualityColor
+    if q and get then
+      local ok, _, _, _, h = pcall(get, q)
+      hex = ok and type(h) == "string" and h or nil
+    end
   end
   if hex then name = "|c" .. (#hex == 6 and "ff" .. hex or hex) .. name .. "|r" end
   if icon then name = "|T" .. tostring(icon) .. ":0|t " .. name end

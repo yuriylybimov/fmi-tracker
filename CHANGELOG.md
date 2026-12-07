@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.5 (7 Dec 2026)
+
+- The materials' quality colour now shows on Forever (0.17.3 asked a function its client does not have, so the names
+  stayed orange): the colour comes from the game's quality table, else `C_Item.GetItemQualityColor`.
+
 ## 0.17.4 (7 Dec 2026)
 
 - The "Not known yet" line of 0.17.1 is gone (owner, 7 Dec): the value's "+" already says only part of the results is

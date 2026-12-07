@@ -2,7 +2,7 @@
 ## Title: PriceHead
 ## Notes: Auction house prices in item tooltips: what an item really sells for, how many sell a day, disenchant value and craft cost. Records your auction sales, vendor trades and costs for the PriceHead app. Never buys.
 ## Author: PriceHead
-## Version: 0.17.5
+## Version: 0.17.6
 ## Category: Auction & Economy
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## SavedVariables: FMITrackerDB

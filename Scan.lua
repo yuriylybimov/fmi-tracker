@@ -142,7 +142,7 @@ local function ReadReplicate()
   -- 0.11.8: the game drops the list when the window closes, so the read needs the window open: say it when it starts
   -- (like AuctionDB's "full scan started") and again when it is done
   if not (DB and DB.opt and DB.opt.scanmsg == false) then
-    print("|cff66ccffPriceHead|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")
+    print("|cff66ccffPriceHead|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")   -- the lots arrived
   end
   local function cut()
     scanState = nil
@@ -246,6 +246,10 @@ local function AskScan()
   end
   DB.ownScanAt = now()
   AH.ReplicateItems()
+  -- 0.17.6 (owner, 7.12): say it at once; the game takes a while (up to about a minute) to hand the lots over
+  if DB.opt.scanmsg ~= false then
+    print("|cff66ccffPriceHead|r: full scan asked. Keep the auction house open: the game sends the lots in a moment.")
+  end
 end
 local function LoadScan()
   if DB and type(DB.scan) == "table" and type(DB.scan.items) == "table" then

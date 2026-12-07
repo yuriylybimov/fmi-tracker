@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.6 (7 Dec 2026)
+
+- **A chat line as soon as the auction house opens and the full scan is asked** (owner, 7 Dec: the first line came only
+  when the game sent the lots, a while later): "full scan asked. Keep the auction house open: the game sends the lots in
+  a moment." The lines when reading starts and when it is done stay; `/ph scanmsg off` hides all of them.
+
 ## 0.17.5 (7 Dec 2026)
 
 - The materials' quality colour now shows on Forever (0.17.3 asked a function its client does not have, so the names

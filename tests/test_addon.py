@@ -636,8 +636,12 @@ class Addon(unittest.TestCase):
     def test_a_line_when_done_and_a_closed_auction_house_cuts_nothing_into_the_saved_scan(self):
         # 0.11.4
         self.lua.execute(self.REPL)
-        self.lua.execute('_t = 3000000; for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end')
+        self.lua.execute('_t = 3000000; for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end; '
+                         'C_AuctionHouse.ReplicateItems = function() end')
         self.g.fire('AUCTION_HOUSE_SHOW')
+        # 0.17.6: a line at once, before the game sends the lots
+        said = [self.lua.eval('_said[%d]' % i) for i in range(1, int(self.lua.eval('#_said or 0')) + 1)]
+        self.assertTrue(any('full scan asked' in (x or '') for x in said), said)
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
         self.drain()
         self.assertTrue(any('scan started, reading 4500 lots' in self.lua.eval('_said[%d]' % i) for i in range(1, int(self.lua.eval('#_said')) + 1)))

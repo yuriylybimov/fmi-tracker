@@ -235,6 +235,12 @@ local function TooltipLines(itemId, link, bound)
       -- the app's real price, unless what you searched in game is newer than the app's data (then that lowest lot is
       -- the freshest price there is)
       if it and not (lv and not (tonumber(A.at) and A.at >= lv[3])) then realP, realSrc, change = it[1], appSrc, it[6] end
+      -- 0.15.3: the price you searched gets its 24 h change too, against the app's price a day before its data (owner,
+      -- 7.12: Elixir of the Mongoose had no percent)
+      if lv and not realP and it and it[1] and it[6] then
+        local before = it[1] / (1 + it[6] / 100)
+        if before > 0 then change = math.floor((lv[1] / before - 1) * 100 + 0.5) end
+      end
     end
   end
   local priceP, priceSrc = realP or minP, realP and realSrc or minSrc

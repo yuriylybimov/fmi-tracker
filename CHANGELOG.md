@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.3 (7 Dec 2026)
+
+- **The 24 h change shows on a searched price too** (owner, 7 Dec: Elixir of the Mongoose had none). When the lowest lot
+  you searched at the auction house is the price, its change is counted against the app's price a day before.
+
 ## 0.15.2 (7 Dec 2026)
 
 - **PH Craft cost** puts the profit in brackets: "2g (+59g 98s 75c)" (owner, 7 Dec: two sums side by side read as two

@@ -160,6 +160,13 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerDB.live[2770] = {11000, 340, 2000000 - 120}')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 25s 50c'))
 
+    def test_a_searched_price_gets_its_24h_change_too(self):
+        # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
+        self.app_data()
+        self.run_('FMITrackerAppData["items"][2770][6] = 25; FMITrackerDB.live[2770] = {11044, 340, 2000000 - 30}; '
+                  'FMITrackerAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1m)', '1g 10s 44c +10%'))
+
     # ---------------------------------------------------------------- suffix variants
     def test_a_variant_from_the_scan_comes_first(self):
         self.app_data()

@@ -163,7 +163,7 @@ end
 -- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
 -- its own full name (no suffix in the label: the item's name shows it): 1) this house's scan of the gear in the bags
 -- (at most 24 h old), 2) the app's data; when neither has it, "Similar" with the range of its other suffixes. A
--- sellable item without any price: "Not seen on the AH"; a bound one: only disenchant and your trades.
+-- sellable item without any price: "Not seen on the AH"; a bound one (0.15.1): its price, disenchant and your trades.
 -- Sells: only the sure buys a day (the lower bound of the app's demand, owner 7.12: we show what we know was bought),
 -- per week when under one a day. bound: the caller read the tooltip (nil: not known, treated as sellable).
 local function TooltipLines(itemId, link, bound)
@@ -180,9 +180,10 @@ local function TooltipLines(itemId, link, bound)
   end
   -- the prices: each with its source {at = when}
   local minP, minSrc, realP, realSrc, others, othersSrc, change, it
-  if bound then
-    lastStep = "bound"
-  elseif variant then
+  -- 0.15.1 (owner, 7.12): a bound piece (worn, soulbound) shows its price too: what it is worth, what a new one costs.
+  -- It cannot be sold, so it gets no Sells line and no "not seen", and disenchanting is never green against that price.
+  if bound and not variant then lastStep = "bound" end
+  if variant then
     local full = fullName(link)
     local at = scanHere(DAY)
     local mine = at and full and (ns.Scan.gear(itemId) or {})[full]
@@ -270,7 +271,7 @@ local function TooltipLines(itemId, link, bound)
   local de = A.de and A.de[itemId]
   if de and de[1] and de[1] > 0 then
     local txt = (de[2] == 1 and T.deAbout or T.deAtLeast):format(coins(de[1], true))
-    if priceP and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
+    if priceP and not bound and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
     row(T.de, txt)
   end
   -- your newest trade of it, one line

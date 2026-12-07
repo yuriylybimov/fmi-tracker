@@ -101,5 +101,5 @@ L.tip = {
           app = "variant price: step 2, the app's data by its name",
           others = "variant price: step 3, other suffixes only (this one not listed)",
           none = "variant price: none of the three steps has it",
-          bound = "bound: no auction house price, only disenchant and your last trades" },
+          bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }

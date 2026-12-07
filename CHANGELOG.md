@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 (7 Dec 2026)
+
+- **A worn or soulbound piece shows its price again** (owner, 7 Dec: a crafted piece you wear said nothing): PH Price
+  is what it is worth, what a new one costs. It cannot be sold, so no PH Sells, no "Not seen on the AH", and its
+  disenchant value is never green against that price.
+
 ## 0.15.0 (7 Dec 2026): PriceHead
 
 - **The addon is called PriceHead** (owner, 7 Dec: "FMI" was taken on CurseForge). The add-on list shows "PriceHead",

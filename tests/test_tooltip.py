@@ -280,15 +280,22 @@ class ItemTooltip(unittest.TestCase):
                   'return x, "Quest", "Quest", "", 0, 12, 0 end return inst(x) end')
         self.assertEqual(self.lines(997), [])                                     # a quest item
 
-    def test_an_equipped_suffix_ring_gets_only_disenchant_and_trades(self):
+    def test_a_bound_piece_shows_its_price_but_no_sells_and_no_green(self):
+        # 0.15.1 (owner, 7.12): a worn crafted piece still shows what it is worth; it cannot be sold, so no Sells line,
+        # no "not seen", and disenchanting is not compared with a sale
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
                   '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}; FMITrackerAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE, True), [])
-        self.run_('FMITrackerAppData["de"] = {[14121] = {5000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
-        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Disenchant avg', '~50s'), ('PH You sold (2h)', '70s')])
-        self.assertEqual(self.lines(2770, None, True), [('PH You sold (2h)', '1g 19s')])   # no Sells for a bound one
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1m)', '1g 80s')])
+        self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Similar (1m)', '80s')])
+        self.run_('FMITrackerAppData["de"] = {[14121] = {50000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
+        got = self.raw(14121, EAGLE, True)
+        self.assertEqual([l for l, _ in got], ['PH Similar (1m)', 'PH Disenchant avg', 'PH You sold (2h)'])
+        self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
+        self.assertEqual(self.lines(2770, None, True), [('PH Price (1m)', '1g 25s 50c'), ('PH You sold (2h)', '1g 19s')])
+        self.assertEqual(self.lines(999, None, True), [])                         # no price: nothing, not "not seen"
 
     def test_the_hook_reads_a_bound_line_of_the_tooltip(self):
         lua = R.LuaRuntime(unpack_returned_tuples=True)

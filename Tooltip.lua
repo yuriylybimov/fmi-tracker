@@ -25,6 +25,7 @@ local function coins(c, pad)
   return table.concat(out, " ")
 end
 local GREEN, RED = "|cff4fd27a", "|cfff07a6a"                      -- signed changes only
+local BLUE = "|cff66b3ff"                                           -- 0.17.0: the "×N" of a stack total (Shift)
 local function agoText(ts)
   local A, d = ns.L.tip.ago, now() - (tonumber(ts) or 0)
   if d < 3600 then return A.min:format(math.max(1, math.floor(d / 60))) end
@@ -202,14 +203,18 @@ end
 -- sellable item without any price: "Not seen on the AH"; a bound one (0.15.1): its price, disenchant and your trades.
 -- Sells: only the sure buys a day (the lower bound of the app's demand, owner 7.12: we show what we know was bought),
 -- per week when under one a day. bound: the caller read the tooltip (nil: not known, treated as sellable).
-local function TooltipLines(itemId, link, bound)
+local function TooltipLines(itemId, link, bound, stack, shift)
   lastStep = nil
+  -- 0.17.0 (Shift, owner 7.12): over a stack the money lines are the stack's total and say "×N" in blue; over one piece
+  -- (gear) the disenchant line opens into its results
+  local n = (shift and tonumber(stack) and tonumber(stack) > 1) and math.floor(tonumber(stack)) or 1
   if not itemId then return {} end
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T, A = ns.L.tip, appData()
   local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
   local out = {}
   local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
+  local function times(label) return n > 1 and T.times:format(label, BLUE .. T.count:format(n) .. "|r") or label end
   local function aged(label, src)
     local at = src and tonumber(src.at)
     return at and T.meta:format(label, agoText(at)) or label
@@ -281,11 +286,11 @@ local function TooltipLines(itemId, link, bound)
   end
   local priceP, priceSrc = realP or minP, realP and realSrc or minSrc
   if priceP then
-    local value = coins(priceP, true)
+    local value = coins(priceP * n, true)
     -- the 24 h change only when it moved the price by 1s or more (a few copper of a cheap item is noise)
     local ch = tonumber(change)
     if ch and ch ~= 0 and math.abs(priceP - priceP / (1 + ch / 100)) >= 100 then value = value .. " " .. pct(ch) end
-    row(aged(T.price, priceSrc), value)
+    row(aged(times(T.price), priceSrc), value)
   elseif others then
     row(aged(T.similar, othersSrc), others[1] == others[2] and coins(others[1], true)
         or T.range:format(coins(others[1], true), coins(others[2], true)))
@@ -315,12 +320,12 @@ local function TooltipLines(itemId, link, bound)
   if makes then craftOf, sellOf = makes, unitPrice(makes) end
   local cc = craftCost(craftOf)
   if cc then
-    local value = coins(cc, true)
+    local value = coins(cc * n, true)
     if sellOf then                               -- 0.16.1: a bound piece too: the profit of crafting and selling a new one
-      local profit = sellOf * (1 - CUT) - cc
+      local profit = (sellOf * (1 - CUT) - cc) * n
       value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
     end
-    row(T.craftCost, value)
+    row(times(T.craftCost), value)
   end
   -- 0.13.0: what disenchanting it gives on average (the app's chances, materials at the market after the AH cut),
   -- "at least" when only part of the outcomes is known; green when it beats selling (after the cut). A suffix variant
@@ -330,13 +335,26 @@ local function TooltipLines(itemId, link, bound)
     local txt = (de[2] == 1 and T.deAbout or T.deAtLeast):format(coins(de[1], true))
     if priceP and not bound and de[1] > priceP * (1 - CUT) then txt = GREEN .. txt .. "|r" end
     row(T.de, txt)
+    -- Shift over one piece: each result, its chance, how many and the price of one (the app's results, deo[k])
+    local parts = shift and n == 1 and tonumber(de[3]) and A.deo and A.deo[tonumber(de[3])]
+    if type(parts) == "table" then
+      for i = 1, #parts - 3, 4 do
+        local mat, chance, lo, hi = parts[i], tonumber(parts[i + 1]) or 0, parts[i + 2], parts[i + 3]
+        local p = chance * 100
+        local pctText = (p >= 1 or p == 0) and T.pctWhole:format(math.floor(p + 0.5)) or T.pctTenth:format(p)
+        local qty = (lo == hi) and tostring(lo) or T.qtyRange:format(lo, hi)
+        local each = unitPrice(mat)
+        row(T.dePart:format(ns.itemName(mat) ~= "" and ns.itemName(mat) or ("#" .. tostring(mat))),
+            each and T.dePartPriced:format(pctText, qty, coins(each, true)) or T.dePartValue:format(pctText, qty))
+      end
+    end
   end
   -- 0.16.0: the vendor, only when it pays more than selling on the AH after the cut (a bound piece: more than
   -- disenchanting it; the game shows its sell price anyway)
   local vend = vendorPrice(itemId)
   if vend > 0 then
     local other = bound and (de and de[1]) or (not bound and priceP and priceP * (1 - CUT))
-    if other and vend > other then row(T.vendor, coins(vend, true)) end
+    if other and vend > other then row(times(T.vendor), coins(vend * n, true)) end
   end
   -- your newest trade of it, one line
   local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]
@@ -390,7 +408,13 @@ local function AddLines(tt, itemId, link, data)
   local bound = isBound(tt, data)
   lastTip = { id = itemId, link = link, bound = bound }
   NoteSell(itemId)
-  draw(tt, TooltipLines(itemId, link, bound))
+  -- the stack under the mouse: the item button the tooltip belongs to keeps its count (SetItemButtonCount sets .count:
+  -- bags, bank, mail, loot, merchant, other addons' bag frames built on ItemButton)
+  local owner = tt.GetOwner and tt:GetOwner()
+  local stack = type(owner) == "table" and tonumber(rawget(owner, "count")) or nil
+  local shift = IsShiftKeyDown and IsShiftKeyDown() and true or false
+  lastTip.stack, lastTip.shift = stack, shift
+  draw(tt, TooltipLines(itemId, link, bound, stack, shift))
 end
 -- ---------------------------------------------------------------- the profession window (0.11.0)
 -- Over the item a recipe makes: what the reagents cost on the AH, what the result sells for, and the profit after the
@@ -495,6 +519,21 @@ FMITracker.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
 ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
+
+-- 0.17.0: Shift pressed or released over an item: build its tooltip again (the button's own OnEnter), so the totals or
+-- the disenchant results show without moving the mouse
+ns.On("MODIFIER_STATE_CHANGED", function(key)
+  if type(key) ~= "string" or not key:find("SHIFT") then return end
+  safe(function()
+    local tt = GameTooltip
+    if not (tt and tt.IsShown and tt:IsShown() and tt.GetOwner) then return end
+    local owner = tt:GetOwner()
+    if owner and owner.IsMouseOver and owner:IsMouseOver() and owner.GetScript then
+      local enter = owner:GetScript("OnEnter")
+      if enter then enter(owner) end
+    end
+  end)
+end)
 
 ns.On("PLAYER_LOGIN", function()
   safe(HookTooltips)

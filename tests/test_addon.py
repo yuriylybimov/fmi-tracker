@@ -482,9 +482,9 @@ class Addon(unittest.TestCase):
     def test_the_tooltip_says_what_disenchanting_gives_and_how_much_over_the_lowest_lot(self):
         self.app_data()
         self.lua.execute('FMITrackerAppData["items"][4243] = {900, 800, 4, 1}; FMITrackerAppData["de"] = {[4243] = {1250, 1}, [4244] = {300, 0}}')
-        self.assertIn(('PH Disenchant avg', '~12s 50c'), self.lines(4243))      # green: beats 9s after the cut
-        self.assertIn(('PH Disenchant avg', '3s+'), self.lines(4244))
-        self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Disenchant avg'])
+        self.assertIn(('PH Expected Disenchant Value', '~12s 50c'), self.lines(4243))      # green: beats 9s after the cut
+        self.assertIn(('PH Expected Disenchant Value', '3s+'), self.lines(4244))
+        self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Expected Disenchant Value'])
 
     def test_without_app_data_nothing_is_added(self):
         self.lua.execute('FMITrackerAppData = nil')

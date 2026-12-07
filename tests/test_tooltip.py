@@ -47,12 +47,12 @@ class ItemTooltip(unittest.TestCase):
     def ev(self, code):
         return self.lua.eval(code)
 
-    def raw(self, item_id, link=None, bound=None):
-        t = self.ev('FMITracker.tooltipLines')(item_id, link, bound)
+    def raw(self, item_id, link=None, bound=None, stack=None, shift=False):
+        t = self.ev('FMITracker.tooltipLines')(item_id, link, bound, stack, shift)
         return [(l[1], l[2]) for l in t.values()]
 
-    def lines(self, item_id, link=None, bound=None):
-        return [tuple(plain(v) for v in (l, r) if v is not None) for l, r in self.raw(item_id, link, bound)]
+    def lines(self, item_id, link=None, bound=None, stack=None, shift=False):
+        return [tuple(plain(v) for v in (l, r) if v is not None) for l, r in self.raw(item_id, link, bound, stack, shift)]
 
     def assertFlat(self, got):
         """No header, no indent: every line starts with "PH "."""
@@ -118,7 +118,7 @@ class ItemTooltip(unittest.TestCase):
         self.app_data()
         self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["de"] = {[2770] = {20000, 1}}')
         got = self.lines(2770)
-        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Disenchant avg', 'PH You sold (2 h ago)'])
+        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
         self.assertFlat(got)
 
     def test_only_the_newest_trade(self):
@@ -132,11 +132,11 @@ class ItemTooltip(unittest.TestCase):
     def test_disenchant_is_green_when_it_beats_selling(self):
         self.app_data()                                                          # price 1g 25s 50c, after the cut 1g 19s 22c
         self.run_('FMITrackerAppData["de"] = {[2770] = {20000, 1}}')
-        de = [r for l, r in self.raw(2770) if l == 'PH Disenchant avg'][0]
+        de = [r for l, r in self.raw(2770) if l == 'PH Expected Disenchant Value'][0]
         self.assertTrue(de.startswith('|cff4fd27a') and plain(de) == '~2g', de)
         self.run_('FMITrackerAppData["de"] = {[2770] = {5000, 0}}')
-        self.assertIn(('PH Disenchant avg', '50s+'), self.lines(2770))
-        self.assertNotIn('|c', [r for l, r in self.raw(2770) if l == 'PH Disenchant avg'][0])
+        self.assertIn(('PH Expected Disenchant Value', '50s+'), self.lines(2770))
+        self.assertNotIn('|c', [r for l, r in self.raw(2770) if l == 'PH Expected Disenchant Value'][0])
 
     def test_no_lowest_lot_line_and_auctiondb_hides_nothing(self):
         self.app_data()
@@ -209,6 +209,47 @@ class ItemTooltip(unittest.TestCase):
         self.assertIn(('PH Vendor pays more', '1s'), self.lines(2589, None, True))
         self.run_('FMITrackerAppData["de"] = {[2589] = {500, 1}}')
         self.assertFalse([l for l in self.lines(2589, None, True) if l[0] == 'PH Vendor pays more'])
+
+    # ---------------------------------------------------------------- 0.17.0: Shift
+    def test_shift_over_a_stack_shows_the_totals_with_a_blue_times(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        plain_lines = self.lines(2770, None, None, 20, False)
+        self.assertEqual(plain_lines, self.lines(2770))                          # without Shift: one unit
+        got = self.lines(2770, None, None, 20, True)
+        self.assertEqual(got[0], ('PH Price ×20 (1 min ago)', '25g 10s'))
+        self.assertIn(('PH Sells', '30+/day'), got)                              # not multiplied
+        self.assertIn(('PH Craft cost ×20', '60s (+23g 24s 50c)'), got)
+        self.assertIn(('PH You sold (2 h ago)', '1g 19s'), got)                  # your trade: per unit as it was
+        self.assertIn('|cff66b3ff×20|r', self.raw(2770, None, None, 20, True)[0][0])
+        self.assertEqual(self.lines(2770, None, None, 1, True), self.lines(2770))   # a single unit: no ×1
+
+    def test_shift_over_one_piece_lists_the_disenchant_results(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["de"] = {[4243] = {1250, 1, 1}}; '
+                  'FMITrackerAppData["deo"] = {{10940, 0.75, 1, 2, 10938, 0.2, 1, 2, 10978, 0.005, 1, 1}}; '
+                  'FMITrackerAppData["items"][10940] = {1200, 1100, 50}; '
+                  'local byId = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) '
+                  'if id == 10940 then return "Strange Dust" end if id == 10938 then return "Lesser Magic Essence" end '
+                  'return byId(id) end')
+        self.assertEqual([l[0] for l in self.lines(4243)], ['PH Not seen on the AH (1 min ago)', 'PH Expected Disenchant Value'])
+        got = self.lines(4243, None, None, None, True)
+        self.assertEqual(got[2:], [('PH    Strange Dust', '75% · 1–2 @ 12s'), ('PH    Lesser Magic Essence', '20% · 1–2'),
+                                   ('PH    #10978', '0.5% · 1')])
+
+    def test_the_hook_reads_the_stack_from_the_button_and_shift_rebuilds(self):
+        self.app_data()
+        self.run_('_shift = true; IsShiftKeyDown = function() return _shift end; _btn = {count = 5}; '
+                  '_tt = {lines = {}, AddDoubleLine = function(self, a) table.insert(self.lines, a) end, '
+                  'AddLine = function(self, a) table.insert(self.lines, a) end, GetOwner = function() return _btn end}')
+        self.ev('FMITracker.addLines')(self.ev('_tt'), 2770, None)
+        self.assertTrue(self.ev('_tt.lines[1]').startswith('PH Price |cff66b3ff×5|r'))
+        # Shift pressed over a button: its OnEnter runs again
+        self.run_('_entered = 0; _btn.IsMouseOver = function() return true end; '
+                  '_btn.GetScript = function(self, w) return function() _entered = _entered + 1 end end; '
+                  'GameTooltip = {IsShown = function() return true end, GetOwner = function() return _btn end}')
+        self.run_('fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1); fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)')
+        self.assertEqual(self.ev('_entered'), 1)
 
     # ---------------------------------------------------------------- suffix variants
     def test_a_variant_from_the_scan_comes_first(self):
@@ -318,7 +359,7 @@ class ItemTooltip(unittest.TestCase):
     def test_not_seen_comes_first_before_disenchant(self):
         self.app_data()
         self.run_('FMITrackerAppData["de"] = {[999] = {5000, 0}}')
-        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',), ('PH Disenchant avg', '50s+')])
+        self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',), ('PH Expected Disenchant Value', '50s+')])
 
     def test_bound_grey_and_quest_items_get_nothing(self):
         self.app_data()
@@ -342,7 +383,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(self.lines(14121, EAGLE, True), [('PH Similar (1 min ago)', '80s')])
         self.run_('FMITrackerAppData["de"] = {[14121] = {50000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
         got = self.raw(14121, EAGLE, True)
-        self.assertEqual([l for l, _ in got], ['PH Similar (1 min ago)', 'PH Disenchant avg', 'PH You sold (2 h ago)'])
+        self.assertEqual([l for l, _ in got], ['PH Similar (1 min ago)', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
         self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
         self.assertEqual(self.lines(2770, None, True), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertEqual(self.lines(999, None, True), [])                         # no price: nothing, not "not seen"

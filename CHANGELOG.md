@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 (7 Dec 2026)
+
+- **Shift over a stack shows the totals**: Price, Craft cost and Vendor pays more for the whole stack under the mouse,
+  with "×20" in blue after the label ("PH Price ×20 (48 min ago)"). Sells and your trades stay per unit. A single
+  unit shows no "×1". The count comes from the item button the tooltip belongs to (bags, bank, mail, loot, merchant,
+  bag addons built on the game's item buttons).
+- **Shift over one piece (gear) opens the disenchant value into its results**: each material, its chance, how many,
+  and the price of one ("Strange Dust 75% · 1–2 @ 12s"). Needs the app's v987 (`deo` in `FMITracker_Data`).
+- Pressing or releasing Shift rebuilds the tooltip at once, without moving the mouse.
+- **"PH Expected Disenchant Value"** is the disenchant line's new name (owner, 7 Dec).
+
 ## 0.16.1 (7 Dec 2026)
 
 - The age reads "(48 min ago)", "(3 h ago)", "(2 d ago)" again (owner, 7 Dec: "48m" was too short to read at once).

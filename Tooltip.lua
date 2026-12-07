@@ -343,7 +343,10 @@ local function TooltipLines(itemId, link, bound, stack, shift)
         local p = chance * 100
         local pctText = (p >= 1 or p == 0) and T.pctWhole:format(math.floor(p + 0.5)) or T.pctTenth:format(p)
         local qty = (lo == hi) and tostring(lo) or T.qtyRange:format(lo, hi)
-        local each = unitPrice(mat)
+        -- the price the value was counted with: the app's lowest lot of the material (the Market column's rule), so
+        -- the results add up to the value; else the freshest price there is
+        local it = A.items and A.items[mat]
+        local each = (it and tonumber(it[2])) or unitPrice(mat)
         row(T.dePart:format(ns.itemName(mat) ~= "" and ns.itemName(mat) or ("#" .. tostring(mat))),
             each and T.dePartPriced:format(pctText, qty, coins(each, true)) or T.dePartValue:format(pctText, qty))
       end

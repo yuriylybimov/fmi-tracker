@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.2 (7 Dec 2026)
+
+- **Shift's disenchant results use the same material prices as the value**: the app counts the value with each
+  material's lowest lot (the Market column's rule), the results showed the real price, so they did not add up
+  (Dervish Spaulders: Greater Astral Essence 25s 70c in the results, a lower price in the value).
+
 ## 0.17.1 (7 Dec 2026)
 
 - **Shift's disenchant results say what is not known yet**: when the sources confirm only part of the chance (the value

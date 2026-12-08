@@ -10,7 +10,7 @@
 -- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
 -- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /ph scan off), kept as
 -- FMITrackerDB.scan (the latest scan only), see "full scan of the auction house" below.
--- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character"
+-- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character" (`ap`: "|house" after it)
 --   as: a = price (copper, all units), b = AH cut, c = deposit returned
 --   ab: a = price paid (all units)
 --   vs: a = copper received (all units)   vb: a = copper paid (all units)
@@ -42,7 +42,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.17.6"
+local VERSION = "0.18.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -93,11 +93,13 @@ function ns.Noted()
   newN = newN + 1
   if ns.afterLog then ns.afterLog() end        -- set by Save.lua
 end
-local function Log(kind, itemId, name, qty, a, b, c)
+-- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field
+local function Log(kind, itemId, name, qty, a, b, c, where)
   ns.Noted()
   local log = DB.log
-  log[#log + 1] = table.concat({
-    now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }, "|")
+  local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
+  if where then f[#f + 1] = clean(where) end
+  log[#log + 1] = table.concat(f, "|")
   if #log > MAX_LOG + 1000 then trim() end
 end
 ns.Log, ns.clean = Log, clean

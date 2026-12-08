@@ -1,5 +1,7 @@
 -- FMI Tracker: every auction the character posts becomes one `ap` line in the log
---   ts|ap|itemId|name|qty|unitPrice|deposit|hours|character   (unitPrice and deposit in copper, hours 2/8/24 Forever, 12/24/48 Retail)
+--   ts|ap|itemId|name|qty|unitPrice|deposit|hours|character|house   (unitPrice and deposit in copper, hours 2/8/24 Forever,
+--   12/24/48 Retail; house (0.18.0) = the auctioneer's side: Horde, Alliance or Neutral, so the app knows which auction
+--   house the lot went to: a Forever character can post at its faction's house or at the neutral one)
 -- The game's AUCTION_HOUSE_AUCTION_CREATED carries only the auction id, so what was posted is read from the arguments of
 -- C_AuctionHouse.PostCommodity / PostItem (hooksecurefunc, after the call: it works for any window that posts, Blizzard's
 -- own included) and kept as a pending post. Each AUCTION_HOUSE_AUCTION_CREATED confirms the oldest pending post
@@ -56,8 +58,9 @@ local function note(kind, loc, duration, qty, price)
   if ok and type(d) == "number" then deposit = d end
   local hours = DURATIONS[edition()][duration] or 0
   local have = ns.Holdings.bagCounts()[id] or 0
+  local side = UnitFactionGroup and UnitFactionGroup("npc")
   pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
-    deposit = deposit, hours = hours }
+    deposit = deposit, hours = hours, house = side or "Neutral" }
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -88,7 +91,7 @@ local function match()
     if not hit then return end
     local p = pending[hit]
     for _ = 1, hit do table.remove(pending, 1) end
-    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours)
+    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours, p.house)
     owed = owed - 1
   end
   tries = 0

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (8 Dec 2026)
+
+- **A posted auction says where it went:** the `ap` line gets a 10th field, the auctioneer's side (`Horde`, `Alliance`
+  or `Neutral`). A Forever character can post at its faction's auction house or at the neutral one, and the app's
+  own-lot audit has to know which house's lots to look in; without it a post at the neutral house would read as a lot
+  the API never saw. Other lines keep 9 fields. The app reads both (wowresearchmarket v1003).
+
 ## 0.17.6 (7 Dec 2026)
 
 - **A chat line as soon as the auction house opens and the full scan is asked** (owner, 7 Dec: the first line came only

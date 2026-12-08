@@ -57,6 +57,8 @@ class PostLog(unittest.TestCase):
         self.assertEqual(len(self.ap()), 1)
         # ts|ap|itemId|name|qty|unitPrice|deposit|hours|character ; Forever 3 = 24 h; deposit fake = 10 * duration * qty
         self.assertEqual(parts[1:8], ['ap', '2770', 'Copper Ore', '200', '1500', '6000', '24'])
+        self.assertEqual(len(parts), 10)
+        self.assertEqual(parts[9], 'Horde')                       # 0.18.0: the auctioneer's side
         self.created(2)                                          # a stray second event adds nothing
         self.assertEqual(len(self.ap()), 1)
 
@@ -66,6 +68,13 @@ class PostLog(unittest.TestCase):
         self.leave(1, 20)
         self.created()
         self.assertEqual(self.ap()[0].split('|')[2:8], ['2770', 'Copper Ore', '20', '90', '200', '2'])
+
+    def test_a_post_at_a_neutral_auction_house_says_neutral(self):
+        self.lua.execute('_npc = nil')                           # the auctioneer has no side: the neutral house
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')
+        self.leave(1, 5)
+        self.created()
+        self.assertEqual(self.ap()[0].split('|')[9], 'Neutral')
 
     def test_a_post_the_game_refused_is_not_logged(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0 (9 Dec 2026)
+
+- **The vendor prices are asked again after each login.** A price in `FMITrackerDB.sell` was only refreshed when the
+  item was seen again (bags, bank, mail, tooltip, auction results), so a hotfix left the old price in the file: Golem
+  Heart's 2g 50s of 5 Dec outlived the cut to 50s, and the app showed a vendor flip that loses gold
+  (wowresearchmarket v1058). Now, 5 s after a login, every kept price is read again, 200 items every half second; an
+  item the client has not loaded is requested (`C_Item.RequestLoadItemDataByID`) and read when
+  `ITEM_DATA_LOAD_RESULT` says it loaded. A changed price starts a new "since"; the same one moves "checked", which
+  the app now needs to be within 48 h to believe a price outright (v1058).
+
 ## 0.18.0 (8 Dec 2026)
 
 - **A posted auction says where it went:** the `ap` line gets a 10th field, the auctioneer's side (`Horde`, `Alliance`

@@ -113,6 +113,35 @@ class Addon(unittest.TestCase):
         self.g.run_timers()
         self.assertEqual((get('[2770][1]'), get('[2770][2]'), get('[2770][3]')), (4, 1000120, 1000120))
 
+    def test_every_kept_vendor_price_is_asked_again_after_a_login(self):
+        # 0.19.0 (9 Dec 2026): a hotfix cut Golem Heart's vendor price 2g 50s -> 50s; the price kept on 5 Dec stayed,
+        # because a price was only refreshed when the item was seen again. Now each login asks the client again.
+        self.lua.execute('FMITrackerDB.sell = {[2770] = {25000, 1, 2}, [2589] = {13, 1, 2}}; _t = _t + 100')
+        self.g.fire('PLAYER_LOGIN')
+        while self.lua.eval('#_timers') > 0:
+            self.g.run_timers()
+        get = lambda path: self.lua.eval('FMITrackerDB.sell%s' % path)
+        self.assertEqual((get('[2770][1]'), get('[2770][2]'), get('[2770][3]')), (10, 1000100, 1000100))   # new price
+        self.assertEqual((get('[2589][1]'), get('[2589][2]'), get('[2589][3]')), (13, 1, 1000100))         # same: checked
+
+    def test_an_unloaded_item_is_asked_for_and_read_when_it_loads(self):
+        self.lua.execute('_asked = {}; C_Item.RequestLoadItemDataByID = function(id) _asked[#_asked + 1] = id end; '
+                         '_loaded = false; local f = C_Item.GetItemInfo; '
+                         'C_Item.GetItemInfo = function(id) if id == 273127 and not _loaded then return nil end '
+                         'if id == 273127 then return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, 5000 end return f(id) end; '
+                         'FMITrackerDB.sell = {[273127] = {25000, 1, 2}}; _t = _t + 100')
+        self.g.fire('PLAYER_LOGIN')
+        while self.lua.eval('#_timers') > 0:
+            self.g.run_timers()
+        self.assertEqual(self.lua.eval('_asked[1]'), 273127)
+        self.assertEqual(self.lua.eval('FMITrackerDB.sell[273127][1]'), 25000)        # not loaded yet: kept as it was
+        self.lua.execute('_loaded = true')
+        self.g.fire('ITEM_DATA_LOAD_RESULT', 2770, True)                              # another item: nothing
+        self.assertEqual(self.lua.eval('FMITrackerDB.sell[273127][1]'), 25000)
+        self.g.fire('ITEM_DATA_LOAD_RESULT', 273127, True)
+        self.assertEqual((self.lua.eval('FMITrackerDB.sell[273127][1]'), self.lua.eval('FMITrackerDB.sell[273127][2]')),
+                         (5000, 1000100))
+
     def test_an_item_the_client_has_not_loaded_gives_no_vendor_price(self):
         self.lua.execute('C_Item.GetItemInfo = function(id) return nil end; _bags = {[2770]=30}')
         self.g.fire('PLAYER_ENTERING_WORLD')

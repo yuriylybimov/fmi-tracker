@@ -29,7 +29,8 @@
 -- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
 -- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
 -- vendors do not buy it. "since" is when that price was first seen, "checked" the last time. The app uses it instead of
--- its client tables, which are older than the hotfixes (Iron Grenade 5s -> 1s 25c on 10 Nov 2026).
+-- its client tables, which are older than the hotfixes (Iron Grenade 5s -> 1s 25c on 10 Nov 2026). Since 0.19.0
+-- every kept price is asked again after each login, so "checked" moves even for items not seen since.
 -- 0.13.0: FMITrackerDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
 -- app checks its chances against your results); "FMI disenchant" in tooltips from the app's data.
 -- 0.14.2: the addon is split into modules, one file per job, listed in FMITracker.toc in the order they load:
@@ -42,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.18.0"
+local VERSION = "0.19.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -134,6 +135,40 @@ end
 
 local function NoteSells(items)
   for id in pairs(items or {}) do if type(id) == "number" then NoteSell(id) end end
+end
+
+-- 0.19.0 (9 Dec 2026): a kept vendor price was refreshed only when the item was seen again, so a hotfix (Golem Heart
+-- 2g 50s -> 50s) left the old price in the file for days. After each login every kept price is asked again, a batch
+-- at a time; an item the client has not loaded is requested and read when ITEM_DATA_LOAD_RESULT says it loaded.
+local SELL_BATCH = 200
+local sellWaiting = {}
+local function RecheckSells()
+  if not DB or type(DB.sell) ~= "table" then return end
+  local ids = {}
+  for id in pairs(DB.sell) do if type(id) == "number" then ids[#ids + 1] = id end end
+  local request = C_Item and C_Item.RequestLoadItemDataByID
+  local loaded = C_Item and C_Item.IsItemDataCachedByID
+  local i = 1
+  local function step()
+    for _ = 1, SELL_BATCH do
+      local id = ids[i]
+      if not id then return end
+      i = i + 1
+      local before = DB.sell[id] and DB.sell[id][3]
+      if loaded and not loaded(id) and request then
+        sellWaiting[id] = true
+        pcall(request, id)
+      else
+        NoteSell(id)
+        if request and DB.sell[id] and DB.sell[id][3] == before then   -- not answered yet: ask the client to load it
+          sellWaiting[id] = true
+          pcall(request, id)
+        end
+      end
+    end
+    if ids[i] and C_Timer then C_Timer.After(0.5, step) end
+  end
+  step()
 end
 
 local function itemIdOf(x)
@@ -243,7 +278,15 @@ ns.On("ADDON_LOADED", function()
   DB.live = DB.live or {}
 end)
 
+ns.On("ITEM_DATA_LOAD_RESULT", function(id, ok)
+  if sellWaiting[id] then
+    sellWaiting[id] = nil
+    if ok then NoteSell(id) end
+  end
+end)
+
 ns.On("PLAYER_LOGIN", function()
+  if C_Timer then C_Timer.After(5, RecheckSells) else RecheckSells() end
   char = charKey()
   local level = UnitLevel("player")
   -- update the character, never replace it: bank and mail are only read when opened and must survive a new login

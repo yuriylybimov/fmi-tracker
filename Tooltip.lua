@@ -435,6 +435,9 @@ local function isBound(tt, data)
   return false
 end
 local lastTip = nil                                                   -- 0.11.9: the last item a tooltip was built for (/ph why)
+-- 0.19.4 (owner, 9 Dec 2026): the item a tooltip's own lines last gave "PH Craft cost" for; the profession window's
+-- recipe line (AddCraft) is left out for that item, so the line shows once
+local craftShown = setmetatable({}, { __mode = "k" })
 local function AddLines(tt, itemId, link, data)
   -- 0.11.10: a recipe's tooltip answers GetItem() with the item the recipe makes (Recipe: Transmute Iron to Gold gave the
   -- Gold Bar link), so a link of another item is not this item's link
@@ -449,7 +452,15 @@ local function AddLines(tt, itemId, link, data)
   local stack = type(owner) == "table" and tonumber(rawget(owner, "count")) or nil
   local shift = IsShiftKeyDown and IsShiftKeyDown() and true or false
   lastTip.stack, lastTip.shift = stack, shift
-  draw(tt, TooltipLines(itemId, link, bound, stack, shift))
+  local lines = TooltipLines(itemId, link, bound, stack, shift)
+  craftShown[tt] = nil
+  for _, l in ipairs(lines) do
+    if type(l[1]) == "string" and l[1]:find(ns.L.tip.craftCost, 1, true) then   -- "PH Craft cost", also "×N" over a stack
+      craftShown[tt] = itemId
+      break
+    end
+  end
+  draw(tt, lines)
 end
 -- ---------------------------------------------------------------- the profession window (0.11.0)
 -- Over the item a recipe makes: what the reagents cost on the AH, what the result sells for, and the profit after the
@@ -507,6 +518,9 @@ local function schematicReagents(recipeId)
   return list, S.outputItemID, S.quantityMin or 1
 end
 local function AddCraft(tt, reagents, outId, made)
+  local shown = craftShown[tt]
+  craftShown[tt] = nil
+  if shown and outId and shown == outId then return end   -- the item's own lines already have its craft cost
   local lines = craftLines(reagents, outId, made)
   draw(tt, lines)
   if #lines > 0 and tt.Show then tt:Show() end

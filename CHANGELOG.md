@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.4 (9 Dec 2026)
+
+- **"PH Craft cost" once in the profession window** (owner, 9 Dec: Mithril Shield Spike and Coarse Sharpening Stone
+  showed it twice). The item's own lines carry the app's craft cost (0.16.0), and the window's recipe line (0.11.0)
+  added a second one for the same item. The recipe line is now left out when the item's lines already have the craft
+  cost for the item the recipe makes; a recipe whose item has no app craft (or an enchant) still gets it.
+
 ## 0.19.3 (9 Dec 2026)
 
 - **`/ph` is the state, `/ph help` the commands** (owner, 9 Dec, after a UX look: `/ph` is typed often to check, the

@@ -805,6 +805,27 @@ class Addon(unittest.TestCase):
         self.lua.execute('GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(3, 1)')                   # a reagent: no craft lines
         self.assertEqual(len(self.lua.eval('GameTooltip.n')), 0)
 
+    def test_the_craft_cost_shows_once_when_the_item_lines_already_have_it(self):
+        # 0.19.4 (owner, 9 Dec 2026): in the profession window "PH Craft cost" showed twice: the item's own lines (the
+        # app's crafts) and the window's recipe line. The window's line is added only when the item's lines have none.
+        self.app_data()
+        self.lua.execute('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
+                         'GameTooltip = {n = {}, AddDoubleLine = function(self, a) table.insert(self.n, a) end, '
+                         ' AddLine = function(self, a) table.insert(self.n, a) end, Show = function() end, '
+                         ' SetTradeSkillItem = function(self) FMITracker.addLines(self, 2770, "|Hitem:2770::|h") end}; '
+                         'function GetTradeSkillNumReagents() return 1 end; '
+                         'function GetTradeSkillReagentInfo() return "Linen Cloth", nil, 6, 0 end; '
+                         'function GetTradeSkillReagentItemLink() return "|Hitem:2589::|h" end; '
+                         'function GetTradeSkillNumMade() return 1, 1 end; '
+                         'function GetTradeSkillItemLink() return 2770 end')
+        self.g.fire('PLAYER_LOGIN')
+        self.lua.execute('GameTooltip:SetTradeSkillItem(3)')
+        crafts = [l for l in self.lua.eval('GameTooltip.n').values() if l == 'PH Craft cost']
+        self.assertEqual(len(crafts), 1)
+        # another recipe whose item has no app craft: the window's line still comes
+        self.lua.execute('FMITrackerAppData["crafts"] = nil; GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(4)')
+        self.assertEqual([l for l in self.lua.eval('GameTooltip.n').values() if l == 'PH Craft cost'], ['PH Craft cost'])
+
     # ------------------------------------------------------------ /ph and /ph help (0.19.3, owner 9 Dec 2026)
     def said(self):
         return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]

@@ -10,6 +10,22 @@ SLASH_FMITRACKER2 = "/fmit"                       -- the old name, until the rel
 SlashCmdList["FMITRACKER"] = function(msg)
   if not DB then return end
   msg = tostring(msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+  if msg == "help" or msg == "?" then
+    local H, o = ns.L.help, DB.opt
+    local onoff = function(x) return x and H.on or H.off end
+    print("|cff66ccffPriceHead " .. ns.VERSION .. "|r " .. H.title)
+    for _, line in ipairs({
+      H.save,
+      H.tooltip:format(onoff(o.tooltip ~= false)),
+      H.scan:format(onoff(o.scan ~= "off")),
+      H.scanmsg:format(onoff(o.scanmsg ~= false)),
+      H.autosync:format(onoff(o.autosync == true)),
+      H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
+      H.why,
+      H.help,
+    }) do print("  " .. line) end
+    return
+  end
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
     DB.opt.tooltip = (msg == "tooltip on")
@@ -66,7 +82,7 @@ SlashCmdList["FMITRACKER"] = function(msg)
     print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
-  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save. /ph save (or sync) writes them and loads the app's prices (reloads the interface); /ph autosync on|off (off by default); /ph scan on|off; /ph reminder button|popup|off; /ph tooltip off|on; /ph kit (the UI kit's preview).")
+  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save. /ph help lists the commands; /ph save writes them and loads the app's prices (reloads the interface).")
   local A = FMITrackerAppData
   if type(A) == "table" and A.items then
     local n = 0

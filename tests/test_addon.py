@@ -805,6 +805,39 @@ class Addon(unittest.TestCase):
         self.lua.execute('GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(3, 1)')                   # a reagent: no craft lines
         self.assertEqual(len(self.lua.eval('GameTooltip.n')), 0)
 
+    # ------------------------------------------------------------ /ph help (0.19.1)
+    def said(self):
+        return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]
+
+    def test_help_lists_every_command_with_what_it_does_and_its_state(self):
+        # owner, 9 Dec 2026: "/ph help" shows every command in chat and what it is for
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("autosync on"); _said = {}')
+        self.lua.execute('SlashCmdList["FMITRACKER"]("help")')
+        text = '\n'.join(self.said())
+        for cmd in ('/ph save', '/ph autosync on|off', '/ph reminder button|popup|off', '/ph scan on|off',
+                    '/ph scanmsg on|off', '/ph tooltip on|off', '/ph why', '/ph help'):
+            self.assertIn(cmd, text)
+        line = next(l for l in self.said() if '/ph autosync' in l)
+        self.assertIn('now: on', line)
+        self.assertIn('now: off', next(l for l in self.said() if '/ph reminder' in l))    # off by default (0.14.4)
+        self.assertGreater(len(self.said()), 8)                                            # one line a command
+
+    def test_every_command_the_help_names_is_one_the_addon_answers(self):
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("help")')
+        import re
+        words = {m.group(1) for l in self.said() for m in [re.search(r'/ph (\w+)', l)] if m}
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'why', 'help'})
+        for w in words - {'save'}:                                  # save reloads the interface
+            self.lua.execute('_said = {}')
+            arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
+                   'tooltip': 'tooltip on', 'why': 'why 2770', 'help': 'help'}[w]
+            self.lua.execute('SlashCmdList["FMITRACKER"]("%s")' % arg)
+            self.assertFalse(any('new since the last save' in l for l in self.said()), w)   # not the fallback
+
+    def test_the_bare_command_points_to_the_help(self):
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("")')
+        self.assertIn('/ph help', self.said()[0])
+
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):
         self.lua.execute('SlashCmdList["FMITRACKER"]("autosync on")')     # 0.14.4: off by default

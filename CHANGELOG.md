@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.1 (9 Dec 2026)
+
+- **`/ph help`** (also `/ph ?`; owner, 9 Dec): every command in the chat, one line each, with what it is for and how
+  each switch is set now (tooltip lines, the full scan, its chat line, autosync, the save reminder). Saving stays a
+  command: the game writes an addon's file only at logout or a reload, so `/ph save` reloads the interface, and
+  autosync stays off by default. The bare `/ph` points to the help instead of naming every command itself. `/ph sync`
+  (the same as save) and `/ph kit` (a developer preview) still work and are left out of the list.
+
 ## 0.19.0 (9 Dec 2026)
 
 - **The vendor prices are asked again after each login.** A price in `FMITrackerDB.sell` was only refreshed when the

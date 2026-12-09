@@ -805,48 +805,69 @@ class Addon(unittest.TestCase):
         self.lua.execute('GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(3, 1)')                   # a reagent: no craft lines
         self.assertEqual(len(self.lua.eval('GameTooltip.n')), 0)
 
-    # ------------------------------------------------------------ /ph help (0.19.1)
+    # ------------------------------------------------------------ /ph and /ph help (0.19.3, owner 9 Dec 2026)
     def said(self):
         return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]
 
-    def test_help_lists_every_command_with_what_it_does_and_its_state(self):
-        # owner, 9 Dec 2026: "/ph help" shows every command in chat and what it is for
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("autosync on"); _said = {}')
-        self.lua.execute('SlashCmdList["FMITRACKER"]("help")')
-        text = '\n'.join(self.said())
-        for cmd in ('/ph save', '/ph autosync on|off', '/ph reminder button|popup|off', '/ph scan on|off',
-                    '/ph scanmsg on|off', '/ph tooltip on|off', '/ph why', '/ph status'):
-            self.assertIn(cmd, text)
-        line = next(l for l in self.said() if '/ph autosync' in l)
-        self.assertIn('now: on', line)
-        self.assertIn('now: off', next(l for l in self.said() if '/ph reminder' in l))    # off by default (0.14.4)
-        self.assertGreater(len(self.said()), 8)                                            # one line a command
+    def ph(self, arg=''):
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("%s")' % arg)
+        return self.said()
+
+    def test_the_bare_command_is_the_state_in_three_lines(self):
+        said = self.ph()
+        self.assertEqual(len(said), 3)
+        self.assertIn('Nothing new to save', said[0])
+        self.assertIn('No app data yet', said[1])
+        self.assertIn('full scan: ready', said[1])
+        self.assertIn('/ph help', said[2])
+
+    def test_what_waits_to_be_saved_comes_first_with_how_to_save_it(self):
+        self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice={type="seller",name="Copper Ore",'
+                         'player="B",bid=8000,buyout=8000,deposit=300,cut=400,count=20}}}')
+        self.g.fire('MAIL_SHOW')
+        self.assertRegex(self.ph()[0], r'1 new since the last save\. /ph save writes')
+
+    def test_old_app_prices_say_what_to_do(self):
+        self.lua.execute('FMITrackerAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600, items = {[2770] = {}}}')
+        line = self.ph()[1]
+        self.assertIn('Twisting Nether', line)
+        self.assertIn('start the app, then /reload', line)
+        self.lua.execute('FMITrackerAppData.at = _t - 600')
+        self.assertNotIn('start the app', self.ph()[1])
+
+    def test_a_switch_away_from_its_default_is_named_with_the_way_back(self):
+        self.ph('tooltip off')
+        said = self.ph()
+        self.assertEqual(len(said), 4)
+        self.assertIn('/ph tooltip on', said[2])
+        self.ph('tooltip on')
+        self.assertEqual(len(self.ph()), 3)
+
+    def test_help_is_every_command_by_group_with_its_state(self):
+        self.ph('autosync on')
+        for arg in ('help', '?', 'nonsense'):
+            said = self.ph(arg)
+            self.assertRegex(said[0], r'PriceHead [\d.]+\|r commands:')
+            text = '\n'.join(said)
+            for head in (' Saving', ' Tooltips', ' Auction house'):
+                self.assertIn(head, said)
+            for cmd in ('/ph save', '/ph reminder button|popup|off', '/ph autosync on|off', '/ph tooltip on|off',
+                        '/ph why', '/ph scan on|off', '/ph scanmsg on|off', '/ph status'):
+                self.assertIn(cmd, text)
+            self.assertIn('now: on', next(l for l in said if '/ph autosync' in l))
+            self.assertIn('now: off', next(l for l in said if '/ph reminder' in l))
 
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("")')
         import re
-        words = {m.group(1) for l in self.said() for m in [re.search(r'^\s*/ph (\w+)', l)] if m}
+        words = {m.group(1) for l in self.ph('help') for m in [re.search(r'/ph (\w+)', l)] if m}
         self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'why', 'status'})
         for w in words - {'save'}:                                  # save reloads the interface
-            self.lua.execute('_said = {}')
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
                    'tooltip': 'tooltip on', 'why': 'why 2770', 'status': 'status'}[w]
-            self.lua.execute('SlashCmdList["FMITRACKER"]("%s")' % arg)
-            self.assertFalse(any('commands:' in l for l in self.said()), w)              # not the list again
-
-    def test_the_bare_command_is_the_list_and_one_status_line(self):
-        # owner, 9 Dec 2026: "/ph" itself, not "/ph help"; help and an unknown word show the same
-        for arg in ('', 'help', 'nonsense'):
-            self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("%s")' % arg)
-            said = self.said()
-            self.assertRegex(said[0], r'PriceHead [\d.]+\|r commands:')
-            self.assertTrue(any('/ph save' in l for l in said))
-            self.assertIn('new since the last save', said[-1])
-            self.assertFalse(any(l.startswith('  ') and '|' in l and l.count('|') >= 5 for l in said[-1:]))  # no log lines
+            self.assertFalse(any('commands:' in l for l in self.ph(arg)), w)            # not the list again
 
     def test_status_shows_the_entries(self):
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("status")')
-        self.assertTrue(any('entries (written to the file' in l for l in self.said()))
+        self.assertTrue(any('entries (written to the file' in l for l in self.ph('status')))
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):

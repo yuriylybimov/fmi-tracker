@@ -114,17 +114,37 @@ L.tip = {
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 
--- /ph (0.19.1, owner 9 Dec 2026; also /ph help): every command with what it is for; "%s" is the switch as it is now
+-- /ph and /ph help (0.19.3, owner 9 Dec 2026). /ph: the state in three lines (a fourth when a switch is away from its
+-- default); /ph help: every command by what it does, "%s" is the switch as it is now.
+L.state = {
+  unsaved = "%d new since the last save. /ph save writes them (reloads the UI).",
+  nothing = "Nothing new to save.",
+  app = "App data: %s %s, %d items, prices %s",
+  appOld = "App data: %s %s, prices %s: start the app, then /reload",
+  noApp = "No app data yet: start the app, then /reload (enable FMITracker_Data)",
+  scanReady = "full scan: ready",
+  scanIn = "next full scan in %d min",
+  helpHint = "/ph help: all commands and settings.",
+  changed = "Changed: %s.",
+  tooltip = "PH lines in tooltips off (/ph tooltip on)",
+  scan = "full scan off (/ph scan on)",
+  scanmsg = "scan chat line off (/ph scanmsg on)",
+  autosync = "autosync on (/ph autosync off)",
+  reminder = "save reminder: %s (/ph reminder off)",
+}
 L.help = {
   title = "commands:",
-  save = "/ph save: write what was recorded to the file and load the app's prices (reloads the interface). The game also writes it at logout.",
-  tooltip = "/ph tooltip on|off: the PH lines in item tooltips (now: %s).",
-  scan = "/ph scan on|off: the full auction house scan when the auction house opens (now: %s).",
-  scanmsg = "/ph scanmsg on|off: the chat line when a scan is read (now: %s).",
-  autosync = "/ph autosync on|off: reload by itself when a mailbox, merchant or the auction house closes with something to save (now: %s).",
-  reminder = "/ph reminder button|popup|off: a reminder to save after the mailbox or a merchant (now: %s).",
-  why = "/ph why [itemId]: why the last item hovered (or that item) has no PH lines.",
-  status = "/ph status: what is recorded since the last save, the app's data and the last entries.",
+  saving = " Saving",
+  tooltips = " Tooltips",
+  ah = " Auction house",
+  save = "  /ph save: write what was recorded and load the app's prices (reloads the UI). The game also writes it at logout.",
+  reminder = "  /ph reminder button|popup|off: a reminder to save after the mailbox or a merchant (now: %s).",
+  autosync = "  /ph autosync on|off: reload by itself after the mailbox, a merchant or the AH (now: %s).",
+  tooltip = "  /ph tooltip on|off: the PH lines in item tooltips (now: %s).",
+  why = "  /ph why [itemId]: why an item has no PH lines.",
+  scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
+  scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",
+  status = " /ph status: the details and the last entries (for a bug report).",
   on = "on",
   off = "off",
 }

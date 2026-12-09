@@ -7,21 +7,38 @@ local agoText = ns.Tooltip.agoText
 
 SLASH_FMITRACKER1 = "/ph"                         -- 0.15.0: PriceHead
 SLASH_FMITRACKER2 = "/fmit"                       -- the old name, until the release (7.21)
--- 0.19.1 (owner, 9 Dec 2026): /ph itself lists every command with what it is for and how each switch is set, then one
--- line of state; /ph help, /ph ? and a word it does not know show the same. /ph status has the details.
-local function scanLine()
-  local wait = ns.Scan.nextIn()
-  return wait and ("next full scan in " .. wait .. " min.") or "full scan: ready."
+-- 0.19.3 (owner, 9 Dec 2026): /ph is the state a player checks often, in three lines, what to do first (save, start
+-- the app); a switch away from its default adds one line with the way back. /ph help (also ?, or a word it does not
+-- know) lists every command by what it does, with each switch as it is now. /ph status has the details.
+local APP_OLD = 3600          -- app prices older than this: say to start the app and reload
+
+local function scanText()
+  local S, wait = ns.L.state, ns.Scan.nextIn()
+  return wait and S.scanIn:format(wait) or S.scanReady
 end
 
-local function appLine()
-  local A = FMITrackerAppData
-  if type(A) == "table" and A.items then
-    local n = 0
-    for _ in pairs(A.items) do n = n + 1 end
-    return "app data: " .. tostring(A.house or "?") .. " " .. tostring(A.region or "") .. ", " .. n .. " items, prices " .. agoText(A.at or 0)
-  end
-  return "no app data yet (start the app, then /reload; enable FMITracker_Data)"
+local function appText()
+  local S, A = ns.L.state, FMITrackerAppData
+  if type(A) ~= "table" or not A.items then return S.noApp end
+  local n = 0
+  for _ in pairs(A.items) do n = n + 1 end
+  local house, region = tostring(A.house or "?"), tostring(A.region or ""):upper()
+  if ns.now() - (tonumber(A.at) or 0) > APP_OLD then return S.appOld:format(house, region, agoText(A.at or 0)) end
+  return S.app:format(house, region, n, agoText(A.at or 0))
+end
+
+local function State()
+  local S, o, n = ns.L.state, DB.opt, ns.unsaved()
+  print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. (n > 0 and S.unsaved:format(n) or S.nothing))
+  print("  " .. appText() .. " · " .. scanText() .. ".")
+  local changed = {}
+  if o.tooltip == false then changed[#changed + 1] = S.tooltip end
+  if o.scan == "off" then changed[#changed + 1] = S.scan end
+  if o.scanmsg == false then changed[#changed + 1] = S.scanmsg end
+  if o.autosync == true then changed[#changed + 1] = S.autosync end
+  if o.save == "button" or o.save == "popup" then changed[#changed + 1] = S.reminder:format(o.save) end
+  if #changed > 0 then print("  " .. S.changed:format(table.concat(changed, "; "))) end
+  print("  " .. S.helpHint)
 end
 
 local function Help()
@@ -29,16 +46,18 @@ local function Help()
   local onoff = function(x) return x and H.on or H.off end
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r " .. H.title)
   for _, line in ipairs({
+    H.saving,
     H.save,
+    H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
+    H.autosync:format(onoff(o.autosync == true)),
+    H.tooltips,
     H.tooltip:format(onoff(o.tooltip ~= false)),
+    H.why,
+    H.ah,
     H.scan:format(onoff(o.scan ~= "off")),
     H.scanmsg:format(onoff(o.scanmsg ~= false)),
-    H.autosync:format(onoff(o.autosync == true)),
-    H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
-    H.why,
     H.status,
-  }) do print("  " .. line) end
-  print("  " .. ns.unsaved() .. " new since the last save; " .. appLine() .. "; " .. scanLine())
+  }) do print(line) end
 end
 
 SlashCmdList["FMITRACKER"] = function(msg)
@@ -100,10 +119,11 @@ SlashCmdList["FMITRACKER"] = function(msg)
     print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
+  if msg == "" then State() return end
   if msg ~= "status" then Help() return end
   print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save (/ph save writes them).")
-  print("  " .. appLine() .. ".")
-  print("  " .. scanLine())
+  print("  " .. appText() .. ".")
+  print("  " .. scanText() .. ".")
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end

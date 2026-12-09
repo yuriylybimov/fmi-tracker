@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.3 (9 Dec 2026)
+
+- **`/ph` is the state, `/ph help` the commands** (owner, 9 Dec, after a UX look: `/ph` is typed often to check, the
+  commands are looked up rarely; ten lines each time pushed the chat away and put the state last). `/ph`: three lines,
+  what to do first: what waits to be saved and how to save it, the app's data with its age ("start the app, then
+  /reload" when older than an hour or missing) and the next full scan, then the hint to `/ph help`; a fourth line names
+  every switch away from its default with the way back. `/ph help` (also `/ph ?` and an unknown word): every command
+  grouped by what it does (Saving, Tooltips, Auction house) with each switch as it is now, and `/ph status`.
+
 ## 0.19.2 (9 Dec 2026)
 
 - **`/ph` itself is the list** (owner, 9 Dec: "not /ph help, just /ph"): every command with what it is for and how

@@ -114,9 +114,9 @@ L.tip = {
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 
--- /ph help (0.19.1, owner 9 Dec 2026): every command with what it is for; "%s" is the switch as it is now
+-- /ph (0.19.1, owner 9 Dec 2026; also /ph help): every command with what it is for; "%s" is the switch as it is now
 L.help = {
-  title = "PriceHead commands:",
+  title = "commands:",
   save = "/ph save: write what was recorded to the file and load the app's prices (reloads the interface). The game also writes it at logout.",
   tooltip = "/ph tooltip on|off: the PH lines in item tooltips (now: %s).",
   scan = "/ph scan on|off: the full auction house scan when the auction house opens (now: %s).",
@@ -124,7 +124,7 @@ L.help = {
   autosync = "/ph autosync on|off: reload by itself when a mailbox, merchant or the auction house closes with something to save (now: %s).",
   reminder = "/ph reminder button|popup|off: a reminder to save after the mailbox or a merchant (now: %s).",
   why = "/ph why [itemId]: why the last item hovered (or that item) has no PH lines.",
-  help = "/ph help: this list. /ph alone: what is recorded and the app's data.",
+  status = "/ph status: what is recorded since the last save, the app's data and the last entries.",
   on = "on",
   off = "off",
 }

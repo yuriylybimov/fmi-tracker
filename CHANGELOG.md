@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.2 (9 Dec 2026)
+
+- **`/ph` itself is the list** (owner, 9 Dec: "not /ph help, just /ph"): every command with what it is for and how
+  each switch is set, then one line of state (new entries since the last save, the app's data, the next full scan).
+  `/ph help`, `/ph ?` and an unknown word show the same. The old details (and the last five entries) are `/ph status`.
+
 ## 0.19.1 (9 Dec 2026)
 
 - **`/ph help`** (also `/ph ?`; owner, 9 Dec): every command in the chat, one line each, with what it is for and how

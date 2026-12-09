@@ -815,7 +815,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('SlashCmdList["FMITRACKER"]("help")')
         text = '\n'.join(self.said())
         for cmd in ('/ph save', '/ph autosync on|off', '/ph reminder button|popup|off', '/ph scan on|off',
-                    '/ph scanmsg on|off', '/ph tooltip on|off', '/ph why', '/ph help'):
+                    '/ph scanmsg on|off', '/ph tooltip on|off', '/ph why', '/ph status'):
             self.assertIn(cmd, text)
         line = next(l for l in self.said() if '/ph autosync' in l)
         self.assertIn('now: on', line)
@@ -823,20 +823,30 @@ class Addon(unittest.TestCase):
         self.assertGreater(len(self.said()), 8)                                            # one line a command
 
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("help")')
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("")')
         import re
-        words = {m.group(1) for l in self.said() for m in [re.search(r'/ph (\w+)', l)] if m}
-        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'why', 'help'})
+        words = {m.group(1) for l in self.said() for m in [re.search(r'^\s*/ph (\w+)', l)] if m}
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'why', 'status'})
         for w in words - {'save'}:                                  # save reloads the interface
             self.lua.execute('_said = {}')
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
-                   'tooltip': 'tooltip on', 'why': 'why 2770', 'help': 'help'}[w]
+                   'tooltip': 'tooltip on', 'why': 'why 2770', 'status': 'status'}[w]
             self.lua.execute('SlashCmdList["FMITRACKER"]("%s")' % arg)
-            self.assertFalse(any('new since the last save' in l for l in self.said()), w)   # not the fallback
+            self.assertFalse(any('commands:' in l for l in self.said()), w)              # not the list again
 
-    def test_the_bare_command_points_to_the_help(self):
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("")')
-        self.assertIn('/ph help', self.said()[0])
+    def test_the_bare_command_is_the_list_and_one_status_line(self):
+        # owner, 9 Dec 2026: "/ph" itself, not "/ph help"; help and an unknown word show the same
+        for arg in ('', 'help', 'nonsense'):
+            self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("%s")' % arg)
+            said = self.said()
+            self.assertRegex(said[0], r'PriceHead [\d.]+\|r commands:')
+            self.assertTrue(any('/ph save' in l for l in said))
+            self.assertIn('new since the last save', said[-1])
+            self.assertFalse(any(l.startswith('  ') and '|' in l and l.count('|') >= 5 for l in said[-1:]))  # no log lines
+
+    def test_status_shows_the_entries(self):
+        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("status")')
+        self.assertTrue(any('entries (written to the file' in l for l in self.said()))
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):

@@ -7,25 +7,43 @@ local agoText = ns.Tooltip.agoText
 
 SLASH_FMITRACKER1 = "/ph"                         -- 0.15.0: PriceHead
 SLASH_FMITRACKER2 = "/fmit"                       -- the old name, until the release (7.21)
+-- 0.19.1 (owner, 9 Dec 2026): /ph itself lists every command with what it is for and how each switch is set, then one
+-- line of state; /ph help, /ph ? and a word it does not know show the same. /ph status has the details.
+local function scanLine()
+  local wait = ns.Scan.nextIn()
+  return wait and ("next full scan in " .. wait .. " min.") or "full scan: ready."
+end
+
+local function appLine()
+  local A = FMITrackerAppData
+  if type(A) == "table" and A.items then
+    local n = 0
+    for _ in pairs(A.items) do n = n + 1 end
+    return "app data: " .. tostring(A.house or "?") .. " " .. tostring(A.region or "") .. ", " .. n .. " items, prices " .. agoText(A.at or 0)
+  end
+  return "no app data yet (start the app, then /reload; enable FMITracker_Data)"
+end
+
+local function Help()
+  local H, o = ns.L.help, DB.opt
+  local onoff = function(x) return x and H.on or H.off end
+  print("|cff66ccffPriceHead " .. ns.VERSION .. "|r " .. H.title)
+  for _, line in ipairs({
+    H.save,
+    H.tooltip:format(onoff(o.tooltip ~= false)),
+    H.scan:format(onoff(o.scan ~= "off")),
+    H.scanmsg:format(onoff(o.scanmsg ~= false)),
+    H.autosync:format(onoff(o.autosync == true)),
+    H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
+    H.why,
+    H.status,
+  }) do print("  " .. line) end
+  print("  " .. ns.unsaved() .. " new since the last save; " .. appLine() .. "; " .. scanLine())
+end
+
 SlashCmdList["FMITRACKER"] = function(msg)
   if not DB then return end
   msg = tostring(msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
-  if msg == "help" or msg == "?" then
-    local H, o = ns.L.help, DB.opt
-    local onoff = function(x) return x and H.on or H.off end
-    print("|cff66ccffPriceHead " .. ns.VERSION .. "|r " .. H.title)
-    for _, line in ipairs({
-      H.save,
-      H.tooltip:format(onoff(o.tooltip ~= false)),
-      H.scan:format(onoff(o.scan ~= "off")),
-      H.scanmsg:format(onoff(o.scanmsg ~= false)),
-      H.autosync:format(onoff(o.autosync == true)),
-      H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
-      H.why,
-      H.help,
-    }) do print("  " .. line) end
-    return
-  end
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
     DB.opt.tooltip = (msg == "tooltip on")
@@ -82,17 +100,10 @@ SlashCmdList["FMITRACKER"] = function(msg)
     print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
-  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save. /ph help lists the commands; /ph save writes them and loads the app's prices (reloads the interface).")
-  local A = FMITrackerAppData
-  if type(A) == "table" and A.items then
-    local n = 0
-    for _ in pairs(A.items) do n = n + 1 end
-    print("  App data: " .. tostring(A.house or "?") .. " " .. tostring(A.region or "") .. ", " .. n .. " items, prices " .. agoText(A.at or 0) .. ".")
-  else
-    print("  No app data yet: start the Market Intelligence app, then /reload (the addon FMITracker_Data must be enabled).")
-  end
-  local wait = ns.Scan.nextIn()
-  print("  " .. (wait and ("next full scan in " .. wait .. " min.") or "full scan: ready."))
+  if msg ~= "status" then Help() return end
+  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save (/ph save writes them).")
+  print("  " .. appLine() .. ".")
+  print("  " .. scanLine())
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end

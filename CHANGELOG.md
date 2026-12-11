@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.5 (11 Dec 2026)
+
+- **A returned or won lot of several stacks counts every attachment** (owner's test, 11 Dec: cancelled Stonescale Eel
+  (25), Tin Bar (40) and Oily Blackmouth (40) were logged as 20 each). The game sends such a lot as one mail with a
+  stack per attachment; the expired, cancelled and won lines read only the first. They now add up every attachment of
+  the mail's item, so the app's demand audit no longer takes the rest for sold.
+
 ## 0.19.4 (9 Dec 2026)
 
 - **"PH Craft cost" once in the profession window** (owner, 9 Dec: Mithril Shield Spike and Coarse Sharpening Stone

@@ -34,6 +34,18 @@ local function prefixOf(fmt)
   return p ~= "" and p or nil
 end
 
+-- 0.19.5: a lot bigger than one stack comes back (or is bought) as one mail with a stack per attachment: 25 Stonescale
+-- Eel = 20 + 5. The item of the mail is its first attachment still there; the count is every attachment of that item
+-- (reading only the first logged 20 of 25, and the app took the other 5 for sold).
+local function attached(i)
+  local itemId, total = nil, 0
+  for j = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+    local ok, _, id, _, n = pcall(GetInboxItem, i, j)
+    if ok and id and (itemId == nil or id == itemId) then itemId = id; total = total + (n or 1) end
+  end
+  return itemId, total
+end
+
 local function fromSubject(i, subject, money)
   if type(subject) ~= "string" then return nil end
   local won, sold = prefixOf(AUCTION_WON_MAIL_SUBJECT), prefixOf(AUCTION_SOLD_MAIL_SUBJECT)
@@ -45,15 +57,15 @@ local function fromSubject(i, subject, money)
   for _, back in ipairs({ { expired, "expired" }, { removed, "cancelled" } }) do
     if back[1] and subject:sub(1, #back[1]) == back[1] then
       name = subject:sub(#back[1] + 1):gsub("^%s+", "")
-      local ok, _, itemId, _, n = pcall(GetInboxItem, i, 1)
-      if not (ok and itemId) then return nil end           -- the item is already taken: nothing to tell it by
-      return back[2], name, "", 0, 0, 0, 0, n or 1, itemId
+      local itemId, n = attached(i)
+      if not itemId then return nil end                    -- the item is already taken: nothing to tell it by
+      return back[2], name, "", 0, 0, 0, 0, n, itemId
     end
   end
   if won and subject:sub(1, #won) == won then
     name = subject:sub(#won + 1):gsub("^%s+", "")
-    local ok, _, itemId, _, n = pcall(GetInboxItem, i, 1)
-    return "buyer", name, "", 0, 0, 0, 0, (ok and n) or 0, ok and itemId or nil
+    local itemId, n = attached(i)
+    return "buyer", name, "", 0, 0, 0, 0, n, itemId
   elseif sold and subject:sub(1, #sold) == sold then
     name = subject:sub(#sold + 1):gsub("^%s+", "")
     return "seller", name, "", 0, money or 0, 0, 0, 0, nil

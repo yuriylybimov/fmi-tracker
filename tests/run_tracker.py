@@ -79,7 +79,7 @@ function GetInboxItemLink(i, n) return _mail[i].link end
 Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, AccountBankTab_1 = 12, Keyring = -2 } }
 _bank = {}          -- bagId -> {itemId -> count} while the bank is open
 _links = {}
-function GetInboxItem(i, j) local m = _mail[i]; if m.att and j == 1 then return "n", m.att[1], "t", m.att[2] end end
+function GetInboxItem(i, j) local m = _mail[i]; local a = m.atts and m.atts[j] or (j == 1 and m.att) or nil; if a then return "n", a[1], "t", a[2] end end
 function GetRepairAllCost() return 0 end
 function RepairAllItems() end
 function TakeTaxiNode() end

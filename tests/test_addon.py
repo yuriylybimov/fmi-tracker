@@ -189,6 +189,15 @@ class Addon(unittest.TestCase):
         t = self.lua.eval('_t')
         self.assertEqual(rows, [('ae', '2589', 'Linen Cloth', '5', '0', t - 43200), ('ac', '2770', 'Copper Ore', '20', '0', t)])
 
+    def test_a_returned_lot_of_several_stacks_counts_every_attachment(self):
+        # 25 Stonescale Eel cancelled come back as one mail with 20 + 5 (11 Dec: only the 20 were logged)
+        self.lua.execute('_mail = {{sender="Auction House", subject="Auction cancelled: Stonescale Eel (25)", money=0, daysLeft=30,'
+                         ' atts={{13422, 20}, {13422, 5}}},'
+                         '{sender="Auction House", subject="Auction won: Linen Cloth", money=0, daysLeft=29.5, atts={{2589, 20}, {2589, 3}}}}')
+        for ev in ('MAIL_SHOW', 'MAIL_INBOX_UPDATE'):
+            self.g.fire(ev)
+        self.assertEqual(sorted((r[1], r[2], r[4]) for r in self.rows()), [('ab', '2589', '23'), ('ac', '13422', '25')])
+
     def test_scan_line_says_gear_comes_from_the_app(self):
         self.assertIn('weapons and armour come from the app', R.SRC)
 

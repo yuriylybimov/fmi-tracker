@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.19.4"
+local VERSION = "0.19.5"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first

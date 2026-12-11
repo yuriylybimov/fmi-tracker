@@ -57,8 +57,9 @@ class PostLog(unittest.TestCase):
         self.assertEqual(len(self.ap()), 1)
         # ts|ap|itemId|name|qty|unitPrice|deposit|hours|character ; Forever 3 = 24 h; deposit fake = 10 * duration * qty
         self.assertEqual(parts[1:8], ['ap', '2770', 'Copper Ore', '200', '1500', '6000', '24'])
-        self.assertEqual(len(parts), 10)
+        self.assertEqual(len(parts), 11)
         self.assertEqual(parts[9], 'Horde')                       # 0.18.0: the auctioneer's side
+        self.assertEqual(parts[10], '1')                          # 0.20.0: the auction id the game gave the post
         self.created(2)                                          # a stray second event adds nothing
         self.assertEqual(len(self.ap()), 1)
 
@@ -97,6 +98,24 @@ class PostLog(unittest.TestCase):
                 self.created()
                 hours[name].append(int(self.ap()[-1].split('|')[7]))
         self.assertEqual(hours, {'forever': [2, 8, 24], 'retail': [12, 24, 48]})
+
+    def test_each_post_carries_the_auction_id_of_its_own_confirmation(self):
+        # 0.20.0 (11 Dec 2026): the app finds the owner's own lot in Blizzard's data by this id instead of by its price
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 10, 111)')
+        self.leave(1, 10)
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 20, 222)')
+        self.leave(1, 20)
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', 567890001)
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', 567890002)
+        self.lua.globals().fire('BAG_UPDATE_DELAYED')
+        self.assertEqual([(p.split('|')[5], p.split('|')[10]) for p in self.ap()], [('111', '567890001'), ('222', '567890002')])
+
+    def test_a_confirmation_without_an_id_logs_the_post_without_one(self):
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 100)')
+        self.leave(1, 5)
+        self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED')
+        self.lua.globals().fire('BAG_UPDATE_DELAYED')
+        self.assertEqual(len(self.ap()[0].split('|')), 10)        # the app reads a 10-field line as before
 
     def test_two_posts_are_confirmed_in_order(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 10, 111)')

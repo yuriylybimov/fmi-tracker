@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.19.5"
+local VERSION = "0.20.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -94,12 +94,14 @@ function ns.Noted()
   newN = newN + 1
   if ns.afterLog then ns.afterLog() end        -- set by Save.lua
 end
--- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field
-local function Log(kind, itemId, name, qty, a, b, c, where)
+-- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field;
+-- `auction` (0.20.0, `ap` only): the auction id the game gave the post, an 11th field after `where`
+local function Log(kind, itemId, name, qty, a, b, c, where, auction)
   ns.Noted()
   local log = DB.log
   local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
   if where then f[#f + 1] = clean(where) end
+  if where and type(auction) == "number" and auction > 0 then f[#f + 1] = math.floor(auction) end
   log[#log + 1] = table.concat(f, "|")
   if #log > MAX_LOG + 1000 then trim() end
 end

@@ -2,6 +2,8 @@
 --   ts|ap|itemId|name|qty|unitPrice|deposit|hours|character|house   (unitPrice and deposit in copper, hours 2/8/24 Forever,
 --   12/24/48 Retail; house (0.18.0) = the auctioneer's side: Horde, Alliance or Neutral, so the app knows which auction
 --   house the lot went to: a Forever character can post at its faction's house or at the neutral one)
+-- 0.20.0: the line ends with the auction id of its confirmation (11th field), so the app can find the owner's own lot in
+-- Blizzard's data by id instead of by its price (another seller's identical lot made a third of the posts ambiguous).
 -- The game's AUCTION_HOUSE_AUCTION_CREATED carries only the auction id, so what was posted is read from the arguments of
 -- C_AuctionHouse.PostCommodity / PostItem (hooksecurefunc, after the call: it works for any window that posts, Blizzard's
 -- own included) and kept as a pending post. Each AUCTION_HOUSE_AUCTION_CREATED confirms the oldest pending post
@@ -75,6 +77,7 @@ end
 -- The event can come before the bag update, so it only marks one confirmation as owed. The match runs on the next
 -- BAG_UPDATE_DELAYED, or after 1 s if no bag event came; the timer retries once more after another second and then gives up.
 local owed, tries, timerSet = 0, 0, false
+local ids = {}                -- the auction ids of the owed confirmations, oldest first (false: the event gave none)
 
 local function left(p, counts) return (counts[p.id] or 0) <= p.have - p.qty end
 
@@ -91,7 +94,8 @@ local function match()
     if not hit then return end
     local p = pending[hit]
     for _ = 1, hit do table.remove(pending, 1) end
-    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours, p.house)
+    local auction = table.remove(ids, 1)
+    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours, p.house, auction or nil)
     owed = owed - 1
   end
   tries = 0
@@ -106,13 +110,14 @@ local function onTimer()
     tries, timerSet = 1, true
     C_Timer.After(1, onTimer)
   else
-    owed, tries = 0, 0
+    owed, tries, ids = 0, 0, {}
     ns.Dbg("ap: confirmation without a matching post")
   end
 end
 
-ns.On("AUCTION_HOUSE_AUCTION_CREATED", function()
+ns.On("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
   owed = owed + 1
+  ids[#ids + 1] = type(auctionID) == "number" and auctionID or false
   if not timerSet then
     timerSet = true
     C_Timer.After(1, onTimer)

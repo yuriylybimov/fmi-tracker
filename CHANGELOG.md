@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.0 (11 Dec 2026)
+
+- **A post line carries its auction id** (11th field of `ap`, after the house side). The game's
+  `AUCTION_HOUSE_AUCTION_CREATED` gives the id; each confirmed post takes the id of its own confirmation, in the same
+  order the posts are confirmed. The app (v1132+) uses it to find the owner's own lot in Blizzard's auction data by id
+  instead of by its price: another seller's identical lot at the same price left a third of the posts out of the demand
+  audit. A confirmation without an id writes the 10-field line as before. Needs the app v1132 or later: an older app
+  refuses an 11-field line.
+
 ## 0.19.5 (11 Dec 2026)
 
 - **A returned or won lot of several stacks counts every attachment** (owner's test, 11 Dec: cancelled Stonescale Eel

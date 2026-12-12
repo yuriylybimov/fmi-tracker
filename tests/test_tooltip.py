@@ -310,9 +310,22 @@ class ItemTooltip(unittest.TestCase):
         # Shift pressed over a button: its OnEnter runs again
         self.run_('_entered = 0; _btn.IsMouseOver = function() return true end; '
                   '_btn.GetScript = function(self, w) return function() _entered = _entered + 1 end end; '
-                  'GameTooltip = {IsShown = function() return true end, GetOwner = function() return _btn end}')
+                  '_link = "|Hitem:2770|h[Copper Ore]|h"; '
+                  'GameTooltip = {IsShown = function() return true end, GetOwner = function() return _btn end, '
+                  'GetItem = function() return "Copper Ore", _link end}')
         self.run_('fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1); fire("MODIFIER_STATE_CHANGED", "LCTRL", 1)')
         self.assertEqual(self.ev('_entered'), 1)
+        # 0.21.1: in combat nothing runs (a cooldown there is a secret value and our call is tainted execution)
+        self.run_('_combat = true; fire("MODIFIER_STATE_CHANGED", "LSHIFT", 0); _combat = false')
+        self.assertEqual(self.ev('_entered'), 1)
+        # 0.21.1: a secure button (an action bar slot) never gets its OnEnter run by the addon, even out of combat
+        self.run_('_btn.IsProtected = function() return true end; fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)')
+        self.assertEqual(self.ev('_entered'), 1)
+        self.run_('_btn.IsProtected = function() return false end; fire("MODIFIER_STATE_CHANGED", "LSHIFT", 0)')
+        self.assertEqual(self.ev('_entered'), 2)
+        # 0.21.1 (review): a tooltip that shows no item (an aura, a spell, the cooldown manager) is never rebuilt
+        self.run_('_link = nil; fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)')
+        self.assertEqual(self.ev('_entered'), 2)
 
     # ---------------------------------------------------------------- suffix variants
     def test_a_variant_from_the_scan_comes_first(self):

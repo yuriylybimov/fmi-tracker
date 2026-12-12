@@ -579,13 +579,25 @@ ns.Tooltip = { lines = TooltipLines, agoText = agoText, last = function() return
 ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
 
 -- 0.17.0: Shift pressed or released over an item: build its tooltip again (the button's own OnEnter), so the totals or
--- the disenchant results show without moving the mouse
+-- the disenchant results show without moving the mouse.
+-- 0.21.1 (owner's screenshot, 13 Dec, Retail battleground): only for an item tooltip, never in combat and never over a
+-- secure (protected) button. An action bar slot's OnEnter updates its cooldown; run from addon code that is tainted
+-- execution, and while the game hides values (combat, battlegrounds, instances) the cooldown is a secret value, so
+-- Blizzard's ActionButton.lua stopped with "Secret values are only allowed during untainted execution". Running a secure
+-- button's script from an addon also taints it, which can block its action later. Other frames (auras, the cooldown
+-- manager, the spellbook) show secret values too, so the rebuild is for item tooltips only: the totals and disenchant
+-- results are about items. Bag and bank slots out of combat still rebuild.
 ns.On("MODIFIER_STATE_CHANGED", function(key)
   if type(key) ~= "string" or not key:find("SHIFT") then return end
+  if InCombatLockdown and InCombatLockdown() then return end
   safe(function()
     local tt = GameTooltip
     if not (tt and tt.IsShown and tt:IsShown() and tt.GetOwner) then return end
+    if not tt.GetItem then return end
+    local _, link = tt:GetItem()
+    if not link then return end                                  -- not an item: nothing of ours to rebuild
     local owner = tt:GetOwner()
+    if owner and owner.IsProtected and owner:IsProtected() then return end
     if owner and owner.IsMouseOver and owner:IsMouseOver() and owner.GetScript then
       local enter = owner:GetScript("OnEnter")
       if enter then enter(owner) end

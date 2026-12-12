@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.1 (13 Dec 2026)
+
+- **Shift no longer reruns an action bar button** (owner's screenshot, 13 Dec, Retail battleground: "ActionButton.lua:
+  bad argument #1 to 'SetCooldown' ... Secret values are only allowed during untainted execution"). Since 0.17.0
+  Shift over an item ran the hovered button's own OnEnter to rebuild the tooltip. Over an action bar slot that OnEnter
+  updates the slot's cooldown; run from the addon it is tainted execution, and in combat a cooldown is a secret value,
+  so the game stopped it (values are hidden in combat, battlegrounds and instances). Now Shift rebuilds only an item
+  tooltip, never in combat and never over a secure (protected) button: auras, the cooldown manager and the spellbook
+  show hidden values too, and running a secure button's script from an addon taints it. Over bag and bank slots out of
+  combat the totals still rebuild.
+
 ## 0.21.0 (12 Dec 2026)
 
 - **"PH Sells" says how many are listed** (owner, 12 Dec): `PH Sells   42+/day · 214 listed`. The units on the auction

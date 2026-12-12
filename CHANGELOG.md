@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 (12 Dec 2026)
+
+- **"PH Sells" says how many are listed** (owner, 12 Dec): `PH Sells   42+/day · 214 listed`. The units on the auction
+  house beside the sure buys tell whether a stack will go soon (live Forever data: `572+/day · 200 listed` and
+  `448+/day · 15,588 listed` read alike without it). The count comes from the same data as the price: the addon's own
+  scan, a search newer than the app's data, else the app's. Per unit: Shift does not multiply it. No "days of supply":
+  the buys are a lower bound, so a division would mislead (owner, 11 Dec). No count, or zero: the line stays as it was.
+- **A search whose rows are not all loaded keeps no unit count** (0, unknown) until the game says the results are
+  complete (`HasFullItemSearchResults`, `HasFullCommoditySearchResults`): a partial count would show too few listed. Its
+  lowest lot is kept as before (the rows come cheapest first).
+
 ## 0.20.0 (11 Dec 2026)
 
 - **A post line carries its auction id** (11th field of `ap`, after the house side). The game's

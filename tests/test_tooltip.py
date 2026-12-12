@@ -106,13 +106,57 @@ class ItemTooltip(unittest.TestCase):
 
     def test_sells_shows_only_the_sure_buys(self):
         self.app_data()
-        cases = (('8500', '8,500+/day'), ('41.5', '41+/day'), ('0.5', '3+/week'), ('0.1', None), ('0', None))
+        cases = (('8500', '8,500+/day · 300 listed'), ('41.5', '41+/day · 300 listed'), ('0.5', '3+/week · 300 listed'),
+                 ('0.1', None), ('0', None))
         for low, want in cases:
             self.run_('FMITrackerAppData["items"][2770][7] = %s' % low)
             got = [l for l in self.lines(2770) if l[0] == 'PH Sells']
             self.assertEqual(got, [('PH Sells', want)] if want else [], low)
         self.run_('FMITrackerAppData["items"][2770][7] = nil')                    # an older app file: no line
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Sells'])
+
+    def test_sells_says_how_many_are_listed_from_the_price_source(self):
+        # 0.21.0 (owner, 12.12): "42+/day · 214 listed": the units on the AH beside the sure buys, from the same data as
+        # the price (the scan, a newer search, else the app); never a "days of supply" (owner, 11.12)
+        self.app_data()
+        self.run_('FMITrackerAppData["items"][2770][7] = 30')
+        self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app's units
+        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 30}; FMITrackerAppData["at"] = 2000000 - 60')
+        self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))          # a newer search
+        self.run_('FMITrackerAppData["at"] = 2000000 - 10')
+        self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app is newer again
+        self.run_('FMITrackerDB.live[2770] = nil')
+        self.full_scan(2000000 - 5, {2770: (9000, 10, 13000)})
+        self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))             # the addon's own scan
+        self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770, None, None, 20, True))   # not ×20
+
+    def test_listed_follows_the_newer_of_the_scan_and_a_search(self):
+        self.app_data(at_offset=3600)
+        self.run_('FMITrackerAppData["items"][2770][7] = 30')
+        self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
+        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 60}')          # searched after the scan
+        self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))
+        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 900}')         # searched before the scan
+        self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))
+        self.run_('FMITrackerDB.live[2770] = {11000, 0, 2000000 - 60}')             # a partly loaded search: unknown
+        self.assertIn(('PH Sells', '30+/day'), self.lines(2770))
+
+    def test_listed_of_bag_gear_comes_from_its_scan(self):
+        # gear with no plain scan price: its own name in the scan's gear, newer than the app's data
+        self.app_data(at_offset=3600)
+        krol = '|cffa335ee|Hitem:2244::::::::51:::::|h[Krol Blade]|h|r'
+        self.run_('FMITrackerAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, nil, 12}; '
+                  '_names[%r] = "Krol Blade"' % krol)
+        self.full_scan(2000000 - 600, gear={2244: {'Krol Blade': (1000000, 4, 3)}}, looked=[2244])
+        got = self.lines(2244, krol)
+        self.assertEqual(got[0], ('PH Price (10 min ago)', '100g'))                  # the scan's gear, not the app
+        self.assertIn(('PH Sells', '12+/day · 4 listed'), got)
+
+    def test_sells_without_a_listed_count_stays_as_it_was(self):
+        self.app_data()
+        for units in ('0', 'nil'):
+            self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["items"][2770][3] = %s' % units)
+            self.assertIn(('PH Sells', '30+/day'), self.lines(2770), units)
 
     def test_the_order_price_sells_disenchant_trade(self):
         self.app_data()
@@ -218,7 +262,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(plain_lines, self.lines(2770))                          # without Shift: one unit
         got = self.lines(2770, None, None, 20, True)
         self.assertEqual(got[0], ('PH Price ×20 (1 min ago)', '25g 10s'))
-        self.assertIn(('PH Sells', '30+/day'), got)                              # not multiplied
+        self.assertIn(('PH Sells', '30+/day · 300 listed'), got)                 # not multiplied
         self.assertIn(('PH Craft cost ×20', '60s (+23g 24s 50c)'), got)
         self.assertIn(('PH You sold (2 h ago)', '1g 19s'), got)                  # your trade: per unit as it was
         self.assertIn('|cff66b3ff×20|r', self.raw(2770, None, None, 20, True)[0][0])
@@ -344,7 +388,7 @@ class ItemTooltip(unittest.TestCase):
         krol = '|cffa335ee|Hitem:2244:1900::::::::51:::::|h[Krol Blade]|h|r'                 # enchanted: Crusader
         gemmed = '|cffa335ee|Hitem:2244::3001:::::::51:::::|h[Krol Blade]|h|r'
         got = self.lines(2244, krol)
-        self.assertEqual(got, [('PH Price (1 min ago)', '112g 67c -11%'), ('PH Sells', '12+/day')])
+        self.assertEqual(got, [('PH Price (1 min ago)', '112g 67c -11%'), ('PH Sells', '12+/day · 19 listed')])
         self.assertEqual(self.lines(2244, gemmed), got)
         # the scan's gear by the plain name prices an enchanted piece the app does not have
         self.run_('FMITrackerAppData.items[2244] = nil; _names[%r] = "Krol Blade"' % krol)

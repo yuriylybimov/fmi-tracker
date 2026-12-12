@@ -8,8 +8,8 @@ local auctionVariant = ns.auctionVariant
 
 -- ---------------------------------------------------------------- tooltip lines (0.5.0; 8g: flat lines again)
 -- FMITrackerAppData comes from the addon FMITracker_Data that the Market Intelligence app writes into the AddOns folder
--- (read by the game at login or /reload). items[id] = {market, min, units, tier, perDay, change}; vn[full name] =
--- {market, min, units} for a suffix variant; sold/bought[id] = {unit, ts}; de[id] = {copper, exact}.
+-- (read by the game at login or /reload). items[id] = {market, min, units, tier, perDay, change, sure buys a day};
+-- vn[full name] = {market, min, units} for a suffix variant; sold/bought[id] = {unit, ts}; de[id] = {copper, exact}.
 -- Money with the game's coin icons (GetCoinTextureString does not exist on every client): 2s 9c, 1g 10s; zero units left out.
 -- coins(c, true) pads silver and copper after a higher unit to two digits (1s 05c), so a column of money lines up: the
 -- UI kit's Money element (UI/Kit.lua) and, since 8g, the tooltip lines (right-aligned, "9s 07c") use it.
@@ -234,7 +234,8 @@ end
 -- (at most 24 h old), 2) the app's data; when neither has it, "Similar" with the range of its other suffixes. A
 -- sellable item without any price: "Not seen on the AH"; a bound one (0.15.1): its price, disenchant and your trades.
 -- Sells: only the sure buys a day (the lower bound of the app's demand, owner 7.12: we show what we know was bought),
--- per week when under one a day. bound: the caller read the tooltip (nil: not known, treated as sellable).
+-- per week when under one a day, and (0.21.0) how many are listed. bound: the caller read the tooltip (nil: not
+-- known, treated as sellable).
 local function TooltipLines(itemId, link, bound, stack, shift)
   lastStep = nil
   -- 0.17.0 (Shift, owner 7.12): over a stack the money lines are the stack's total and say "×N" in blue; over one piece
@@ -253,6 +254,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   end
   -- the prices: each with its source {at = when}
   local minP, minSrc, realP, realSrc, others, othersSrc, change, it
+  local listed                                  -- 0.21.0: the units on the AH, from the same data as the price
   -- 0.15.1 (owner, 7.12): a bound piece (worn, soulbound) shows its price too: what it is worth, what a new one costs.
   -- It cannot be sold, so it gets no Sells line and no "not seen", and disenchanting is never green against that price.
   if bound and not variant then lastStep = "bound" end
@@ -296,6 +298,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     if sc then
       minP, minSrc = sc[1], { at = sc[3] }
       realP, realSrc = sc[4], minSrc
+      listed = sc[2]
       -- 24 h against the app's market a day before its snapshot (market / (1 + change))
       local market, ch = it and it[1], it and it[6]
       if market and ch and sc[4] then
@@ -308,6 +311,8 @@ local function TooltipLines(itemId, link, bound, stack, shift)
       -- the app's real price, unless what you searched in game is newer than the app's data (then that lowest lot is
       -- the freshest price there is)
       if it and not (lv and not (tonumber(A.at) and A.at >= lv[3])) then realP, realSrc, change = it[1], appSrc, it[6] end
+      -- the units listed: the search when it is newer than the app's data (its price is the line's), else the app's
+      if lv and not realP then listed = lv[2] elseif it then listed = it[3] end
       -- 0.15.3: the price you searched gets its 24 h change too, against the app's price a day before its data (owner,
       -- 7.12: Elixir of the Mongoose had no percent)
       if lv and not realP and it and it[1] and it[6] then
@@ -341,8 +346,12 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   end
   local low = not bound and it and tonumber(it[7])
   if low and low > 0 then
-    if low >= 1 then row(T.sells, T.perDay:format(count(low)))
-    elseif math.floor(low * 7) >= 1 then row(T.sells, T.perWeek:format(count(low * 7))) end
+    -- 0.21.0 (owner, 12.12): "42+/day · 214 listed", the supply beside the sure buys (never as "days": the buys are a
+    -- lower bound); per unit, Shift does not multiply it
+    local units = tonumber(listed)
+    local function withListed(t) return (units and units >= 1) and T.listed:format(t, count(units)) or t end
+    if low >= 1 then row(T.sells, withListed(T.perDay:format(count(low))))
+    elseif math.floor(low * 7) >= 1 then row(T.sells, withListed(T.perWeek:format(count(low * 7)))) end
   end
   -- 0.16.0: what one costs to craft; beside it in brackets the profit of crafting and selling one after the AH cut (a
   -- bound piece too: a new one can be sold). A recipe item ("Pattern: X", the app's taught[id]) shows the cost of what it teaches,

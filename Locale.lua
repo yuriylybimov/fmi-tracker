@@ -88,6 +88,7 @@ L.tip = {
   sells = "Sells",
   perDay = "%s+/day",          -- "+": at least (the game's font may lack "≥")
   perWeek = "%s+/week",
+  listed = "%s · %s listed",     -- 0.21.0: "42+/day · 214 listed"
   de = "Expected Disenchant Value",   -- owner, 7.12
   dePart = "   %s",              -- Shift over one piece: a result of disenchanting it, indented under the value
   dePartPriced = "%sx %s  %s",  -- like Disenchantry: how many, chance, the price of one ("1–2x 75%  6s 64c"; no "@")

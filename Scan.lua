@@ -43,7 +43,14 @@ local function ReadCommodity(itemId)
   if n < 1 then return end
   local first = AH.GetCommoditySearchResultInfo(itemId, 1)
   local qty = AH.GetCommoditySearchResultsQuantity and AH.GetCommoditySearchResultsQuantity(itemId)
-  if not qty then qty = 0; for i = 1, n do local r = AH.GetCommoditySearchResultInfo(itemId, i); qty = qty + ((r and r.quantity) or 0) end end
+  if not qty then
+    qty = 0
+    -- 0.21.0: rows not all loaded yet would undercount the units the tooltip shows: 0 (unknown) until they are
+    local full = not AH.HasFullCommoditySearchResults or AH.HasFullCommoditySearchResults(itemId)
+    if full then
+      for i = 1, n do local r = AH.GetCommoditySearchResultInfo(itemId, i); qty = qty + ((r and r.quantity) or 0) end
+    end
+  end
   if first and first.unitPrice then Seen(itemId, first.unitPrice, qty) end
 end
 local function ReadItem(itemKey)
@@ -58,6 +65,8 @@ local function ReadItem(itemKey)
       qty = qty + r.quantity
     end
   end
+  -- 0.21.0: a search whose rows are not all loaded keeps its lowest lot (cheapest first) but no units (0: unknown)
+  if AH.HasFullItemSearchResults and not AH.HasFullItemSearchResults(itemKey) then qty = 0 end
   if low then Seen(itemKey.itemID, low, qty) end
 end
 

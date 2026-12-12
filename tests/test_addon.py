@@ -555,6 +555,23 @@ class Addon(unittest.TestCase):
         self.g.fire('ITEM_SEARCH_RESULTS_UPDATED', self.lua.eval('_key'))
         self.assertEqual(self.live(2589), (55, 11, 3000060))                 # the lowest buyout (already per unit); a bid-only lot left out
 
+    def test_a_partly_loaded_search_keeps_its_price_but_no_quantity(self):
+        # 0.21.0 (review): the tooltip shows the units listed; a search whose rows are not all loaded yet would undercount
+        # them, so it keeps 0 (unknown) until the game says the results are complete
+        self.lua.execute(self.AH)
+        self.lua.execute('_t = 3000000; _full = false; C_AuctionHouse.HasFullItemSearchResults = function() return _full end; '
+                         'C_AuctionHouse.HasFullCommoditySearchResults = function() return _full end; '
+                         '_items = {[2589] = {{buyoutAmount = 55, quantity = 10}}}; '
+                         '_key = {itemID = 2589, itemSuffix = 0, battlePetSpeciesID = 0}; '
+                         '_comm = {[2770] = {{unitPrice = 118, quantity = 20}}}')
+        self.g.fire('ITEM_SEARCH_RESULTS_UPDATED', self.lua.eval('_key'))
+        self.g.fire('COMMODITY_SEARCH_RESULTS_UPDATED', 2770)
+        self.assertEqual((self.live(2589), self.live(2770)), ((55, 0, 3000000), (118, 0, 3000000)))
+        self.lua.execute('_full = true')
+        self.g.fire('ITEM_SEARCH_RESULTS_UPDATED', self.lua.eval('_key'))
+        self.g.fire('COMMODITY_SEARCH_RESULTS_UPDATED', 2770)
+        self.assertEqual((self.live(2589), self.live(2770)), ((55, 10, 3000000), (118, 20, 3000000)))
+
     def test_live_item_price_is_the_buyout_per_unit(self):
         # 0.14.3: an item search result's buyoutAmount is already per unit
         self.lua.execute(self.AH)

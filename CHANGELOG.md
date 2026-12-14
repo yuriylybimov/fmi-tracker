@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.0 (15 Dec 2026)
+
+- **A suffix piece's price says how many are listed** (owner, 15 Dec): `PH Price (1 h ago)   1g 64s · 3 listed`. A
+  random-suffix variant has no Sells line, so its units stand beside its price, from the same data (the addon's scan,
+  else the app's `vn`). Per unit: Shift does not multiply it. Why: on the app's Forever data of 15 Dec, 12,694 of the
+  29,727 suffix variants (43 %) have one lot listed, so their price is one seller's ask, not a market.
+- **"Similar" is now "Any suffix"** (owner, 15 Dec: "Similar" did not say what it is; other addons call it "any
+  suffix"). When this suffix is not listed: `PH Any suffix (1 h ago)   1g 64s – 29g · 21 listed`, the range of the
+  item's other suffixes and the pieces listed of all of them.
+- **Shift over a priced suffix piece adds "PH Any suffix"**: the range of every suffix of the item, this one too, with
+  the pieces listed. It shows whether this is a cheap or a dear suffix: on the same data, the suffixes of 1,579 of
+  1,615 items differ 2x or more, and 47 % of the variants cost 1.5x or more than the cheapest suffix of their item. The
+  other suffixes come from the scan when it saw one, else from the app; this suffix joins them as its Price line shows
+  it (price and units), so the range always holds that price. Only when another suffix is known, and not on a bound
+  piece (it cannot be sold). Its age is shown only when it is not the price line's.
+- **Units unknown are not counted as zero**: when one suffix has no units (app data before this version, a scan entry
+  without them), the "listed" part is left out rather than showing too few.
+- `/ph why`: step 3 now reads "any suffix only (this one not listed)".
+
 ## 0.21.1 (13 Dec 2026)
 
 - **Shift no longer reruns an action bar button** (owner's screenshot, 13 Dec, Retail battleground: "ActionButton.lua:

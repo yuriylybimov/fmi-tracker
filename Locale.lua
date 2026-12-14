@@ -82,7 +82,7 @@ L.tip = {
   meta = "%s (%s)",              -- a label and what its brackets say
   ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },   -- owner, 7.12: "48 min ago" reads at once
   price = "Price",
-  similar = "Similar",           -- a suffix item not on the AH: the range of its other suffixes
+  anySuffix = "Any suffix",      -- 0.22.0 (owner, 15.12; was "Similar"): the range of a suffix item's suffixes
   notSeen = "Not seen on the AH",
   range = "%s – %s",
   sells = "Sells",
@@ -110,7 +110,7 @@ L.tip = {
   -- /ph why: which step of the variant order answered
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
           app = "variant price: step 2, the app's data by its name",
-          others = "variant price: step 3, other suffixes only (this one not listed)",
+          others = "variant price: step 3, any suffix only (this one not listed)",
           none = "variant price: none of the three steps has it",
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }

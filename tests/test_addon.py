@@ -395,10 +395,10 @@ class Addon(unittest.TestCase):
         self.lua.execute('FMITrackerAppData["vn"] = {["Aboriginal Vest of the Eagle"] = {9000, 8000, 3}}; '
                          'C_Item.GetItemInfo = function(x) if type(x) == "string" then return x:match("%[(.-)%]") end return "n" end')
         got = self.lines(14121, '|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r')
-        self.assertEqual(got[0], ('PH Price (1 min ago)', '90s'))
+        self.assertEqual(got[0], ('PH Price (1 min ago)', '90s · 3 listed'))     # 0.22.0: its units listed
         # 8e: another suffix the app does not have: the range of the ones it has
         self.assertEqual(self.lines(14121, '|cff1eff00|Hitem:14121::::::1235:::::|h[Aboriginal Vest of the Bear]|h|r'),
-                         [('PH Similar (1 min ago)', '80s')])
+                         [('PH Any suffix (1 min ago)', '80s · 3 listed')])   # 0.22.0: was "Similar"
 
     def test_the_default_bonus_id_is_not_a_variant_a_real_bonus_is(self):
         v = self.lua.eval('FMITracker.isVariant')

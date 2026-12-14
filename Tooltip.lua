@@ -78,20 +78,25 @@ local function sellable(itemId, link)
   end
   return true
 end
--- the other suffixes of a variant: {low, high, n} from the scan's gear of this id (by name), else the app's names of
--- the same base item ("Lodestone Hoop of ..."); nil when none is known
+-- the suffixes of a variant: {low, high, n, units} from the scan's gear of this id (by name), else the app's names of
+-- the same base item ("Lodestone Hoop of ..."); n the suffixes, units the pieces listed (0.22.0); nil when none is known
 local function range(list)
-  local lo, hi, n = nil, nil, 0
-  for _, p in ipairs(list) do
+  local lo, hi, n, units = nil, nil, 0, 0
+  for _, e in ipairs(list) do
+    local p = e[1]
     n = n + 1
+    -- units unknown for one suffix (app data before 0.22.0, a scan entry without them): the total is unknown, never
+    -- shown as a smaller exact count
+    local u = tonumber(e[2])
+    units = (units and u) and units + u or nil
     if not lo or p < lo then lo = p end
     if not hi or p > hi then hi = p end
   end
-  return n > 0 and { lo, hi, n } or nil
+  return n > 0 and { lo, hi, n, units } or nil
 end
 -- The app's variant names by base item, built once per loaded vn table (FMITrackerAppData is replaced on /reload; a
 -- hover must not walk its thousands of names): a name "A of B of C" is listed under "A" and "A of B", so a lookup by
--- the base item's name finds every name that starts with "<base> of ". byBase[base] = {{name, lowest}, ...}
+-- the base item's name finds every name that starts with "<base> of ". byBase[base] = {{name, lowest, units}, ...}
 local vnIndex = { vn = nil, byBase = nil }
 local function namesOf(base)
   local vn = appData().vn
@@ -108,7 +113,7 @@ local function namesOf(base)
           local key = name:sub(1, i - 1)
           local list = by[key] or {}
           by[key] = list
-          list[#list + 1] = { name, p }
+          list[#list + 1] = { name, p, tonumber(v[3]) }
           from = i + 4
         end
       end
@@ -117,21 +122,28 @@ local function namesOf(base)
   end
   return vnIndex.byBase[base]
 end
-local function othersOf(itemId, full, fromScan)
+-- extra (0.22.0, Shift over a priced variant): {price, units} of this suffix as its Price line shows them, added to
+-- the others ("any suffix" = this one too); nil when no other suffix is known, whatever extra is
+local function othersOf(itemId, full, fromScan, extra)
   local list = {}
   if fromScan then
     for name, v in pairs(ns.Scan.gear(itemId) or {}) do
-      if name ~= full and type(v) == "table" and tonumber(v[1]) then list[#list + 1] = v[1] end
+      if name ~= full and type(v) == "table" and tonumber(v[1]) then list[#list + 1] = { v[1], tonumber(v[2]) } end
     end
-    if #list > 0 then return range(list), "scan" end
+    if #list > 0 then
+      if extra then list[#list + 1] = extra end
+      return range(list), "scan"
+    end
   end
   if not full then return nil end
   local base = ns.itemName(itemId)
   if base == "" then base = full:match("^(.*) of ") or "" end
   if base == "" then return nil end
   for _, e in ipairs(namesOf(base) or {}) do
-    if e[1] ~= full then list[#list + 1] = e[2] end
+    if e[1] ~= full then list[#list + 1] = { e[2], e[3] } end
   end
+  if #list == 0 then return nil end
+  if extra then list[#list + 1] = extra end
   return range(list), "app"
 end
 -- the suffix part of a variant's name ("of the Eagle"): the full name after the base item's name, else after its last
@@ -226,16 +238,24 @@ local function vendorPrice(itemId)
   return ok and tonumber(v) or 0
 end
 -- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
---   Price (or Similar, or Not seen on the AH), Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
+--   Price (or Any suffix, or Not seen on the AH), Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
 -- Price: what a unit really sells for (the app's real price, or the scan's; a live search or a variant from the scan
 -- has only its lowest lot), the age of its data in brackets, the 24 h change in colour when it moved by 1s or more.
 -- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
 -- its own full name (no suffix in the label: the item's name shows it): 1) this house's scan of the gear in the bags
--- (at most 24 h old), 2) the app's data; when neither has it, "Similar" with the range of its other suffixes. A
+-- (at most 24 h old), 2) the app's data; when neither has it, "Any suffix" (0.22.0; was "Similar") with the range of
+-- its other suffixes and their units listed. A
 -- sellable item without any price: "Not seen on the AH"; a bound one (0.15.1): its price, disenchant and your trades.
 -- Sells: only the sure buys a day (the lower bound of the app's demand, owner 7.12: we show what we know was bought),
 -- per week when under one a day, and (0.21.0) how many are listed. bound: the caller read the tooltip (nil: not
 -- known, treated as sellable).
+-- "80s – 1g 80s · 4 listed": the range of a variant's suffixes and the pieces listed of all of them (0.22.0)
+local function anyValue(r)
+  local T = ns.L.tip
+  local value = r[1] == r[2] and coins(r[1], true) or T.range:format(coins(r[1], true), coins(r[2], true))
+  local units = tonumber(r[4])
+  return (units and units >= 1) and T.listed:format(value, count(units)) or value
+end
 local function TooltipLines(itemId, link, bound, stack, shift)
   lastStep = nil
   -- 0.17.0 (Shift, owner 7.12): over a stack the money lines are the stack's total and say "×N" in blue; over one piece
@@ -265,11 +285,11 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     local v = (not mine) and full and type(A.vn) == "table" and A.vn[full]
     if type(mine) == "table" then
       lastStep = "scan"
-      minP, minSrc = mine[1], { at = at }
+      minP, minSrc, listed = mine[1], { at = at }, mine[2]
     elseif type(v) == "table" then
       lastStep = "app"
       local src = { at = A.at }
-      minP, minSrc, realP, realSrc = v[2] or v[1], src, v[1], src
+      minP, minSrc, realP, realSrc, listed = v[2] or v[1], src, v[1], src, v[3]
     else
       local looked = at and ns.Scan.gearLooked(itemId)
       local r, from = othersOf(itemId, full, looked)
@@ -327,10 +347,27 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     -- the 24 h change only when it moved the price by 1s or more (a few copper of a cheap item is noise)
     local ch = tonumber(change)
     if ch and ch ~= 0 and math.abs(priceP - priceP / (1 + ch / 100)) >= 100 then value = value .. " " .. pct(ch) end
+    -- 0.22.0 (owner, 15.12): a suffix variant has no Sells line, so its units listed stand beside its price ("1g 64s ·
+    -- 3 listed"): 43 % of the Forever variants have one lot, one seller's ask rather than a market. Per unit, not ×N.
+    local units = variant and tonumber(listed)
+    if units and units >= 1 then value = T.listed:format(value, count(units)) end
     row(aged(times(T.price), priceSrc), value)
+    -- 0.22.0: Shift over a priced variant that can be sold adds every suffix of the item: the others (the scan when it
+    -- saw another one, else the app) and this one as its Price line shows it, so the range always holds that price.
+    -- Whether it is a cheap or a dear suffix: Forever, 15.12, 47 % of the variants cost 1.5x or more over the
+    -- cheapest suffix of their item. Only when another suffix is known; its age only when it is not the price's.
+    if variant and shift and not bound then
+      local full = fullName(link)
+      local at = scanHere(DAY)
+      local r, from = othersOf(itemId, full, at and ns.Scan.gearLooked(itemId), { priceP, tonumber(listed) })
+      if r then
+        local src = (from == "scan") and { at = at } or { at = A.at }
+        local label = (priceSrc and src.at == priceSrc.at) and T.anySuffix or aged(T.anySuffix, src)
+        row(label, anyValue(r))
+      end
+    end
   elseif others then
-    row(aged(T.similar, othersSrc), others[1] == others[2] and coins(others[1], true)
-        or T.range:format(coins(others[1], true), coins(others[2], true)))
+    row(aged(T.anySuffix, othersSrc), anyValue(others))
   elseif not bound and sellable(itemId, link) then
     -- nothing priced: "Not seen on the AH" when something looked (the app's data, or this house's scan of such items),
     -- with the age of the newer look

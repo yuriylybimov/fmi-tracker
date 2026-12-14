@@ -1,7 +1,7 @@
 """0.15.0 (PriceHead, owner 7.12): the item tooltip in flat lines (Tooltip.lua), every line "PH <what>", the whole left
-text light orange, the value white, in this order: Price (or Similar, or Not seen on the AH) with the age of its data,
+text light orange, the value white, in this order: Price (or Any suffix, or Not seen on the AH) with the age of its data,
 Sells (the sure buys only), Disenchant avg, your newest trade. No lowest-lot line. A suffix variant is priced by its
-own name from the addon's own scan, else the app; else "Similar" with its other suffixes. Bound pieces: only
+own name from the addon's own scan, else the app; else "Any suffix" with its other suffixes. Bound pieces: only
 disenchant and trades. Copper; _t is server time."""
 import re
 import sys
@@ -70,9 +70,10 @@ class ItemTooltip(unittest.TestCase):
 
     def full_scan(self, at, items=None, gear=None, looked=None, faction='Horde', char=None):
         """A saved full scan (FMITrackerDB.scan) of a house and a character, read as after a /reload.
-        items: {id: (lowest, units, real)}; gear: {id: {name: (lowest, units, lots)}}."""
+        items: {id: (lowest, units, real)}; gear: {id: {name: (lowest, units, lots)}}, None as nil."""
         rows = ', '.join('[%d] = { %d, %d, %d, %d }' % (i, lo, n, at, real) for i, (lo, n, real) in (items or {}).items())
-        g = ', '.join('[%d] = { %s }' % (i, ', '.join('[%r] = { %d, %d, %d }' % (nm, *v) for nm, v in by.items()))
+        g = ', '.join('[%d] = { %s }' % (i, ', '.join('[%r] = { %s }' % (nm, ', '.join('nil' if x is None else '%d' % x for x in v))
+                                                     for nm, v in by.items()))
                       for i, by in (gear or {}).items())
         ids = ', '.join('[%d] = true' % i for i in (looked or []))
         self.run_('FMITrackerDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s }, faction = %r, '
@@ -333,12 +334,12 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2),
                                                         'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36 min ago)', '1g 80s')])   # no suffix in the label
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36 min ago)', '1g 80s · 2 listed')])   # no suffix in the label
 
     def test_a_variant_from_the_app_when_the_scan_has_none_or_is_old_or_elsewhere(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
-        want = [('PH Price (1 min ago)', '90s')]
+        want = [('PH Price (1 min ago)', '90s · 3 listed')]
         self.assertEqual(self.lines(14121, EAGLE), want)
         gear = {14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}
         self.full_scan(2000000 - 25 * 3600, gear=gear, looked=[14121])            # older than 24 h
@@ -348,38 +349,105 @@ class ItemTooltip(unittest.TestCase):
         self.adb()                                                               # AuctionDB changes nothing
         self.assertEqual(self.lines(14121, EAGLE), want)
 
-    def test_similar_from_the_scan(self):
+    def test_any_suffix_from_the_scan(self):
         self.app_data()
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (8000, 1, 1),
                                                         'Lodestone Hoop of the Owl': (18000, 3, 2)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (36 min ago)', '80s – 1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Any suffix (36 min ago)', '80s – 1g 80s · 4 listed')])
         self.full_scan(2000000 - 36 * 60, looked=[14121])                          # looked for, none listed at all
         self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (36 min ago)',)])
 
-    def test_similar_from_the_app(self):
+    def test_any_suffix_from_the_app(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}, '
                   '["Lodestone Hoop of the Owl"] = {20000, 18000, 2}, ["Silver Ring of the Eagle"] = {100, 100, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1 min ago)', '80s – 1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Any suffix (1 min ago)', '80s – 1g 80s · 3 listed')])
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '80s'))
+        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '80s · 1 listed'))
 
-    def test_similar_from_the_app_carries_the_app_age_even_when_the_scan_looked(self):
+    def test_any_suffix_from_the_app_carries_the_app_age_even_when_the_scan_looked(self):
         self.app_data()
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
         self.full_scan(2000000 - 36 * 60, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE), [('PH Similar (1 min ago)', '80s')])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Any suffix (1 min ago)', '80s · 1 listed')])
 
-    def test_similar_indexes_the_app_names_once_not_on_every_hover(self):
+    def test_any_suffix_indexes_the_app_names_once_not_on_every_hover(self):
         self.app_data()
         self.run_('local vn = {} for i = 1, 2000 do vn["Thing " .. i .. " of the Owl"] = {i, i, 1} end; '
                   'vn["Lodestone Hoop of the Bear"] = {9000, 8000, 1}; FMITrackerAppData["vn"] = vn; '
                   '_walks = 0; local p = pairs; pairs = function(t) if t == vn then _walks = _walks + 1 end return p(t) end')
         for _ in range(50):
-            self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '80s'))
+            self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '80s · 1 listed'))
         self.assertLessEqual(self.ev('_walks'), 1)
         self.run_('FMITrackerAppData = {["at"] = 2000000, ["items"] = {}, ["vn"] = {["Lodestone Hoop of the Owl"] = {20000, 18000, 1}}}')
-        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Similar (1 min ago)', '1g 80s'))
+        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '1g 80s · 1 listed'))
+
+    def test_shift_over_a_priced_variant_shows_any_suffix(self):
+        # 0.22.0 (owner, 15.12): the price of this suffix stays the line; Shift adds the range of every suffix of the
+        # item (this one too) with the units listed, so a seller sees whether the suffix is a cheap or a dear one
+        self.app_data()
+        gear = {14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2), 'Lodestone Hoop of the Bear': (8000, 1, 1),
+                        'Lodestone Hoop of the Owl': (30000, 3, 2)}}
+        self.full_scan(2000000 - 36 * 60, gear=gear, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36 min ago)', '1g 80s · 2 listed')])   # no Shift: one line
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True),
+                         [('PH Price (36 min ago)', '1g 80s · 2 listed'), ('PH Any suffix', '80s – 3g · 6 listed')])
+
+    def test_shift_any_suffix_names_its_age_when_its_source_differs(self):
+        # the price from the app, the other suffixes from the app too: one age, on the price line only
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True),
+                         [('PH Price (1 min ago)', '90s · 3 listed'), ('PH Any suffix', '50s – 90s · 5 listed')])
+        # the price from this house's scan, the other suffixes only in the app: the line says how old the app's are
+        self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True),
+                         [('PH Price (36 min ago)', '1g 80s · 2 listed'), ('PH Any suffix (1 min ago)', '50s – 1g 80s · 4 listed')])
+
+    def test_shift_any_suffix_across_sources(self):
+        # review 0.22.0: the price from the app, the scan saw only another suffix: the line shows, this suffix inside
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (5000, 2, 1)}}, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True),
+                         [('PH Price (1 min ago)', '90s · 3 listed'), ('PH Any suffix (36 min ago)', '50s – 90s · 5 listed')])
+
+    def test_any_suffix_units_unknown_are_not_shown_as_a_count(self):
+        # app data before 0.22.0 has no units in vn, a scan entry may lack them: no "listed" rather than too few
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000}, '
+                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True),
+                         [('PH Price (1 min ago)', '90s'), ('PH Any suffix', '50s – 90s')])
+        self.run_('FMITrackerAppData["vn"] = {}')                                  # this suffix not listed anywhere
+        self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (5000, None, 1)}}, looked=[14121])
+        self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (36 min ago)', '50s'))
+
+    def test_shift_any_suffix_not_on_a_bound_piece(self):
+        # it helps a seller; a bound piece cannot be sold
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
+        self.assertEqual(self.lines(14121, EAGLE, True, None, True), [('PH Price (1 min ago)', '90s · 3 listed')])
+
+    def test_shift_any_suffix_comes_before_the_disenchant_results(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}; FMITrackerAppData["de"] = {[14121] = {50000, 1}}')
+        got = [l[0] for l in self.lines(14121, EAGLE, None, None, True)]
+        self.assertEqual(got[:3], ['PH Price (1 min ago)', 'PH Any suffix', 'PH Expected Disenchant Value'])
+
+    def test_a_plain_item_never_has_listed_on_its_price_line(self):
+        self.app_data()
+        for shift in (False, True):
+            price = [r for l, r in self.lines(2770, None, None, 20, shift) if l.startswith('PH Price')]
+            self.assertTrue(price and 'listed' not in price[0], price)
+
+    def test_shift_any_suffix_needs_another_suffix(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.assertEqual(self.lines(14121, EAGLE, None, None, True), [('PH Price (1 min ago)', '90s · 3 listed')])
 
     def test_a_bonus_id_piece_without_a_suffix_has_its_own_price(self):
         self.app_data()
@@ -387,7 +455,7 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Plain Band"] = {500, 400, 1}}; _names[%r] = "Plain Band"; '
                   'local byId = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) '
                   'if id == 14122 then return "Plain Band" end return byId(id) end' % band)
-        self.assertEqual(self.lines(14122, band), [('PH Price (1 min ago)', '5s')])
+        self.assertEqual(self.lines(14122, band), [('PH Price (1 min ago)', '5s · 1 listed')])
 
     def test_a_variant_without_any_price_gets_no_price_of_the_plain_item(self):
         self.app_data()
@@ -454,12 +522,12 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
                   '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}; FMITrackerAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
-        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1 min ago)', '1g 80s')])
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1 min ago)', '1g 80s · 2 listed')])
         self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
-        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Similar (1 min ago)', '80s')])
+        self.assertEqual(self.lines(14121, EAGLE, True), [('PH Any suffix (1 min ago)', '80s · 1 listed')])
         self.run_('FMITrackerAppData["de"] = {[14121] = {50000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
         got = self.raw(14121, EAGLE, True)
-        self.assertEqual([l for l, _ in got], ['PH Similar (1 min ago)', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
+        self.assertEqual([l for l, _ in got], ['PH Any suffix (1 min ago)', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
         self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
         self.assertEqual(self.lines(2770, None, True), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertEqual(self.lines(999, None, True), [])                         # no price: nothing, not "not seen"
@@ -556,7 +624,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertIn('step 1, the in-game scan', self.ev('table.concat(_said, "\\n")'))
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
         self.run_('FMITrackerAppData["vn"] = {}; _said = {}; SlashCmdList["FMITRACKER"]("why")')
-        self.assertIn('step 3, other suffixes', self.ev('table.concat(_said, "\\n")'))
+        self.assertIn('step 3, any suffix', self.ev('table.concat(_said, "\\n")'))
 
     def test_ph_and_the_old_fmit_are_the_same_command(self):
         self.assertEqual(self.ev('SLASH_FMITRACKER1'), '/ph')

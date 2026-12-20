@@ -227,6 +227,51 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 9999, 1}}}')         # a reagent without a price
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Craft cost'])
 
+    # 0.24.0: craftsr[id] = {{made, {plain id, n, ...}, {rank id, n, rank id, n ...of slot 1}, {slot 2...}}, ...}
+    def craft_line(self, item=2770):
+        return [l[1] for l in self.lines(item) if l[0] == 'PH Craft cost']
+
+    def test_a_slot_takes_the_ranked_alternative_that_has_a_price(self):
+        self.app_data()
+        # slot of two ranks: 9999 has no price, 2589 does (50 * 6 = 300); the plain 2589 x2 adds 100
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 2589, 6}}}}')
+        self.assertEqual(self.craft_line(), ['4s (+1g 15s 23c)'])
+
+    def test_a_slot_takes_the_cheaper_of_two_priced_ranks(self):
+        self.app_data()
+        # rank 1 = 2770 (12550 each), rank 2 = 2589 (50 each): the cheaper wins; no plain reagents
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2770, 1, 2589, 6}}}}')
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
+
+    def test_a_slot_without_any_priced_rank_leaves_the_recipe_unpriced(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 9998, 1}}}}')
+        self.assertEqual(self.craft_line(), [])                                   # not the plain part alone
+
+    def test_two_slots_add_up_and_made_divides(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{2, {}, {9999, 1, 2589, 6}, {2589, 4}}}}')
+        self.assertEqual(self.craft_line(), ['2s 50c (+1g 16s 73c)'])             # (300 + 200) / 2
+
+    def test_without_craftsr_it_is_as_before(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
+
+    def test_crafts_and_craftsr_for_one_item_give_the_lower_cost(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 10}}}; '    # 500
+                  'FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}')   # 300
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 2}}}')       # 100 now the cheaper
+        self.assertEqual(self.craft_line(), ['1s (+1g 18s 23c)'])
+
+    def test_a_craftsr_recipe_of_the_taught_item(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '
+                  'FMITrackerAppData["items"][6068] = {9000, 8000, 4, 1}')
+        self.assertEqual(self.lines(6068), [('PH Price (1 min ago)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
+
     def test_a_loss_is_red_and_a_bound_piece_gets_the_cost_alone(self):
         self.app_data()
         self.run_('FMITrackerAppData["crafts"] = {[2589] = {{1, 2770, 1}}}')

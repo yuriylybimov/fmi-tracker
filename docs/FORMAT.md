@@ -43,6 +43,24 @@ not certain, nothing is written.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
 
+## The app's craft recipes (FMITrackerAppData, 0.24.0 reads `craftsr`)
+
+The app writes the recipes the "PH Craft cost" line prices, per crafted item id, in two keys:
+
+```
+crafts  = { [outputId] = { { made, id, n, id, n, ... }, ... } }                      -- 0.16.0: plain reagents only
+craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... } }, ... } }   -- 0.24.0: with slots
+```
+
+* `made`: items one craft gives (a confirmed number). The item's cost is the recipe's cost divided by `made`.
+* `craftsr` recipe: element 2 is the plain reagents (`id, n` pairs, may be empty); every element after it is one reagent
+  slot: the alternatives (ranks of the same material) as `id, n` pairs. The player puts one alternative into the slot.
+* The addon prices a slot at the cheapest alternative that has a price (`unitPrice(id) * n`, the same price a plain
+  reagent gets: the in-game scan, else the app). A slot with no priced alternative leaves the recipe unpriced.
+* The item's cost is the cheapest recipe over `crafts[id]` and `craftsr[id]`. Slots never sit inside `crafts`: 0.23.0
+  and older read only `crafts` (pairs) and skip `craftsr`, so they never under-price a recipe. A missing `craftsr`
+  (older data) changes nothing.
+
 ## Log lines
 
 | kind | meaning | qty | a | b | c |

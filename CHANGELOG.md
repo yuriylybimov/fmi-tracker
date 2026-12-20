@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 (21 Dec 2026)
+
+- **"PH Craft cost" prices recipes with reagent slots** (Retail: most decor and many other crafts). The app now writes
+  these recipes as `craftsr`: plain reagents plus slots, each slot with the ranks of one material. A slot is priced at
+  its cheapest rank that has a price (your scan first, else the app's); a slot with no priced rank leaves the recipe
+  unpriced, never a price without the slot. The line shows the cheapest recipe over `crafts` and `craftsr`. Old data
+  without `craftsr` works as before; the older addon skips `craftsr`. Format: `docs/FORMAT.md`.
+
 ## 0.23.0 (20 Dec 2026)
 
 - **The character's faction and the file's region are recorded** for the app's "What I have": each character gets

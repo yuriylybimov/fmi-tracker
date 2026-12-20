@@ -180,21 +180,55 @@ local function count(n)
 end
 -- 0.16.0 (PriceHead step 3): what one item costs to craft, the cheapest of its confirmed recipes (the app's crafts[id]
 -- = {{made, reagentId, count, ...}, ...}) with every reagent priced (the in-game scan, else the app); nil when none is
-local function craftCost(itemId)
-  local list = appData().crafts and appData().crafts[itemId]
-  if type(list) ~= "table" then return nil end
-  local best
-  for _, r in ipairs(list) do
-    local made, cost = tonumber(r[1]) or 1, 0
-    for i = 2, #r - 1, 2 do
-      local p = unitPrice(r[i])
-      if not p then cost = nil break end
-      cost = cost + p * (tonumber(r[i + 1]) or 1)
+-- 0.24.0: the cost of the pairs {id, n, id, n, ...} of list from index first; nil when a reagent has no price (a lone
+-- tail is dropped, as before)
+local function plainCost(list, first)
+  local cost = 0
+  for i = first, #list - 1, 2 do
+    local p = unitPrice(list[i])
+    if not p then return nil end
+    cost = cost + p * (tonumber(list[i + 1]) or 1)
+  end
+  return cost
+end
+-- 0.24.0: the app's craftsr[id] = {{made, {plain id, n, ...}, {id, n, id, n, ...ranks of slot 1}, {slot 2...}}, ...};
+-- a slot costs its cheapest priced rank, a slot with no priced rank leaves the recipe unpriced
+local function slotRecipeCost(r)
+  if type(r[2]) ~= "table" then return nil end
+  local cost = plainCost(r[2], 1)
+  if not cost then return nil end
+  for s = 3, #r do
+    local slot, cheapest = r[s], nil
+    if type(slot) ~= "table" then return nil end
+    for i = 1, #slot - 1, 2 do
+      local p = unitPrice(slot[i])
+      if p then
+        local c = p * (tonumber(slot[i + 1]) or 1)
+        if not cheapest or c < cheapest then cheapest = c end
+      end
     end
+    if not cheapest then return nil end
+    cost = cost + cheapest
+  end
+  return cost
+end
+local function craftCost(itemId)
+  local best
+  local function consider(cost, made)
     if cost and cost > 0 then
-      cost = cost / math.max(1, made)
+      cost = cost / math.max(1, tonumber(made) or 1)
       if not best or cost < best then best = cost end
     end
+  end
+  local list = appData().crafts and appData().crafts[itemId]
+  if type(list) == "table" then
+    for _, r in ipairs(list) do
+      consider(plainCost(r, 2), r[1])
+    end
+  end
+  local ranked = appData().craftsr and appData().craftsr[itemId]
+  if type(ranked) == "table" then
+    for _, r in ipairs(ranked) do consider(slotRecipeCost(r), r[1]) end
   end
   return best
 end

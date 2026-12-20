@@ -80,6 +80,16 @@ class Addon(unittest.TestCase):
         self.g.fire('PLAYER_LOGIN')
         self.assertIsNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
 
+    def test_no_faction_when_the_client_has_no_faction_function_or_says_neutral(self):
+        self.lua.execute('UnitFactionGroup = nil; FMITrackerDB.chars["Orakh Gorehowl"].faction = "Horde"')
+        self.g.fire('PLAYER_LOGIN')                                               # nothing errors, the stale value goes
+        self.assertIsNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
+        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].level'), 12)
+        lua, g = R.boot()                                                         # a fresh state: "Neutral" on the first login
+        lua.execute('function UnitFactionGroup(u) return "Neutral" end; FMITrackerDB.chars = {}')
+        g.fire('PLAYER_LOGIN')
+        self.assertIsNone(lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
+
     def test_file_records_its_region(self):
         self.assertEqual(self.lua.eval('FMITrackerDB.region'), 'eu')
         self.lua.execute('_region = 1')

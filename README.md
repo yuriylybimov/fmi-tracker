@@ -17,6 +17,7 @@ Works on Retail (Interface 120105) and WoW Forever (16001): both use the modern 
 - **The vendor price the game knows** for every plain item it sees (bags, bank, mail, a tooltip, auction results): the sell price the client reports, hotfixes included, with when it was first and last seen at that price.
 - **Your disenchants**: every Disenchant you cast, with the item, what came out and whether the Arcane Salvager buff was on, so the app can check its disenchant chances against your own results.
 - **What each character holds**: bags (always), bank and shared bank (read while the bank is open, from the tabs you bought; kept across logins), mailbox attachments (when you open the mailbox). Items with bonus ids, enchants, gems or a suffix are kept as variants.
+- **Each character's faction** (Horde or Alliance) and **the file's region** (us, kr, eu, tw, cn). The companion app uses them to price a character's items on the auction house where that character can sell them.
 
 Not recorded (yet): lost deposits (expired or cancelled auctions), quest and loot money, trades between players, the guild bank.
 

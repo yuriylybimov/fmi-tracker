@@ -13,6 +13,12 @@ FMITrackerDB = {
   -- 0.15.0: chars[...].boundBags / boundBank and accountBound = { [key] = units }: of the units above, those the game
   -- says are bound (C_Container isBound: soulbound, warbound). Written with bags / bank / account; an empty table = none
   -- bound; missing = written by an older addon (binding not known). Mail is not read for binding.
+  -- 0.23.0: chars[...].faction = "Horde" | "Alliance": the character's side, from UnitFactionGroup at login. Missing when
+  -- the game gives none (Neutral, or no UnitFactionGroup); nothing else is stored. The app uses it in WoW Forever, where
+  -- the game gives no realm name, to find the auction house the character sells on.
+  -- 0.23.0: region = "us" | "kr" | "eu" | "tw" | "cn": top level, from GetCurrentRegion at login. Missing when the game
+  -- does not say or the number is unknown. It keeps same-named realms of two regions apart (Ragnaros in EU and US).
+  -- An old file gains both at the next login.
   seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "popup" | "off", tooltip = true },   -- 0.7.0 / 0.5.0: how saving is offered; the tooltip lines

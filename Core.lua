@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.22.0"
+local VERSION = "0.23.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -295,4 +295,10 @@ ns.On("PLAYER_LOGIN", function()
   local me = DB.chars[char] or {}
   DB.chars[char] = me
   me.level, me.class, me.seen, me.forever = level, select(2, UnitClass("player")), now(), (WOW_PROJECT_ID == 18) or nil
+  -- 0.23.0: the character's side (the app finds its auction house from it); anything but the two factions is not kept
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  me.faction = (faction == "Horde" or faction == "Alliance") and faction or nil
+  -- 0.23.0: the file's region; absent when the game does not say or the number is unknown (an old file gains it here)
+  local regions = { [1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn" }
+  DB.region = GetCurrentRegion and regions[GetCurrentRegion()] or nil
 end)

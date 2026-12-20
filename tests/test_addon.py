@@ -71,6 +71,27 @@ class Addon(unittest.TestCase):
                           get('chars["Orakh Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
 
 
+    def test_character_records_its_faction(self):
+        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'), 'Horde')
+        self.lua.execute('function UnitFactionGroup(u) return "Alliance" end')    # a login of another side
+        self.g.fire('PLAYER_LOGIN')
+        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'), 'Alliance')
+        self.lua.execute('function UnitFactionGroup(u) return "Neutral" end')     # a Pandaren before choosing
+        self.g.fire('PLAYER_LOGIN')
+        self.assertIsNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
+
+    def test_file_records_its_region(self):
+        self.assertEqual(self.lua.eval('FMITrackerDB.region'), 'eu')
+        self.lua.execute('_region = 1')
+        self.g.fire('PLAYER_LOGIN')
+        self.assertEqual(self.lua.eval('FMITrackerDB.region'), 'us')
+        self.lua.execute('_region = 99')
+        self.g.fire('PLAYER_LOGIN')
+        self.assertIsNone(self.lua.eval('FMITrackerDB.region'))
+        self.lua.execute('GetCurrentRegion = nil; FMITrackerDB.region = "eu"')
+        self.g.fire('PLAYER_LOGIN')
+        self.assertIsNone(self.lua.eval('FMITrackerDB.region'))
+
     def test_bound_units_are_counted_apart_in_bags_and_bank(self):
         """0.15.0: the app hides what cannot be sold; a piece bound after being worn has an id that is sellable
         elsewhere, so the count of bound units per key is kept beside the holdings (the game's isBound)."""

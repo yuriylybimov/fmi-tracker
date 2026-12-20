@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0 (20 Dec 2026)
+
+- **The character's faction and the file's region are recorded** for the app's "What I have": each character gets
+  `faction` ("Horde" or "Alliance"; nothing else is kept) and the file gets `region` ("us", "kr", "eu", "tw", "cn"; left
+  out when the game does not say). Why: Forever gives no realm name, so the app finds the auction house a character can
+  sell on from its faction, and the region keeps same-named realms of two regions apart. An old file gains both at the
+  next login.
+
 ## 0.22.0 (15 Dec 2026)
 
 - **A suffix piece's price says how many are listed** (owner, 15 Dec): `PH Price (1 h ago)   1g 64s · 3 listed`. A

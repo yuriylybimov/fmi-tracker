@@ -30,6 +30,8 @@ function GetTime() return _t end
 function UnitFullName() return "Orakh", "Gorehowl" end
 _npc = "Horde"      -- the auctioneer's side (UnitFactionGroup("npc")); nil = a neutral auction house
 function UnitFactionGroup(unit) if unit == "npc" then return _npc, _npc end return "Horde", "Horde" end
+_region = 3         -- GetCurrentRegion(): 1 us, 2 kr, 3 eu, 4 tw, 5 cn
+function GetCurrentRegion() return _region end
 function UnitName() return "Orakh" end
 function GetNormalizedRealmName() return "Realm" end
 function UnitLevel() return 12 end

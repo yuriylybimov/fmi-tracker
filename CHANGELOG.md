@@ -1,12 +1,17 @@
 # Changelog
 
-## 0.24.0 (21 Dec 2026)
+## 0.24.0 (20 Dec 2026)
 
 - **"PH Craft cost" prices recipes with reagent slots** (Retail: most decor and many other crafts). The app now writes
   these recipes as `craftsr`: plain reagents plus slots, each slot with the ranks of one material. A slot is priced at
   its cheapest rank that has a price (your scan first, else the app's); a slot with no priced rank leaves the recipe
   unpriced, never a price without the slot. The line shows the cheapest recipe over `crafts` and `craftsr`. Old data
   without `craftsr` works as before; the older addon skips `craftsr`. Format: `docs/FORMAT.md`.
+- **Housing Lumber and Sparks are not in the cost** (owner, 20 Dec): you gather them or they are bound, so they are never
+  bought. The app leaves them out of `crafts` and `craftsr`; recipes that need a "Spark of ..." now get a cost too.
+  Higher quality ranks of a result are not priced yet: only the rank-1 result gets a recipe.
+- A malformed entry in `crafts` or `craftsr` is skipped, and a slot rank without a count is never priced from half a
+  pair.
 
 ## 0.23.0 (20 Dec 2026)
 

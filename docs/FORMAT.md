@@ -62,6 +62,10 @@ craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... 
 * The item's cost is the cheapest recipe over `crafts[id]` and `craftsr[id]`. Slots never sit inside `crafts`: 0.23.0
   and older read only `crafts` (pairs) and skip `craftsr`, so they never under-price a recipe. A missing `craftsr`
   (older data) changes nothing.
+* The lists hold only what is bought: the app leaves housing Lumber and "Spark of ..." out of `crafts` and `craftsr`
+  (gathered or bound, never on the auction house), so a list is not always the full recipe. A slot left with no
+  alternative is dropped, and a recipe with nothing left to buy is not written. Any other reagent that cannot be bought
+  stays in the list: it has no price, so the recipe stays unpriced.
 
 ## Log lines
 

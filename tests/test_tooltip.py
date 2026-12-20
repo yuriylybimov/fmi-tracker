@@ -266,6 +266,35 @@ class ItemTooltip(unittest.TestCase):
         self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 2}}}')       # 100 now the cheaper
         self.assertEqual(self.craft_line(), ['1s (+1g 18s 23c)'])
 
+    def test_malformed_recipes_are_skipped_without_an_error(self):
+        self.app_data()
+        for bad in ('5', '"x"', '{1}', '{1, 7}', '{1, {}, 5}', '{1, {}, "x"}'):
+            self.run_('FMITrackerAppData["craftsr"] = {[2770] = {%s}}; FMITrackerAppData["crafts"] = {[2770] = {%s}}' % (bad, bad))
+            self.assertEqual(self.craft_line(), [], bad)
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = 5}; FMITrackerAppData["crafts"] = {[2770] = "x"}')
+        self.assertEqual(self.craft_line(), [])
+        # a good recipe next to the bad ones still prices
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {5, "x", {1, {}, {2589, 6}}}}; FMITrackerAppData["crafts"] = {[2770] = {7}}')
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
+
+    def test_a_slot_rank_without_a_count_is_never_priced_from_half_a_pair(self):
+        self.app_data()
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589}}}}')              # odd tail only: unpriced
+        self.assertEqual(self.craft_line(), [])
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, "x"}}}}')         # n not a number
+        self.assertEqual(self.craft_line(), [])
+        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6, 2770}}}}')     # the whole pair still counts
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
+
+    def test_the_crafts_pairs_are_read_the_same_with_craftsr_beside_them(self):
+        # the app writes plain recipes to crafts only: pairs, no nested table, so the 0.23.0 loop reads the same numbers
+        self.app_data()
+        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
+                  'FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 60}}}}')
+        self.assertEqual(self.ev('type(FMITrackerAppData.crafts[2770][1][2]) .. type(FMITrackerAppData.crafts[2770][1][3])'),
+                         'numbernumber')
+        self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])                             # crafts' 300, not craftsr's 3000
+
     def test_a_craftsr_recipe_of_the_taught_item(self):
         self.app_data()
         self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '

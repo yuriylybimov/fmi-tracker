@@ -178,8 +178,6 @@ local function count(n)
     if k == 0 then return t end
   end
 end
--- 0.16.0 (PriceHead step 3): what one item costs to craft, the cheapest of its confirmed recipes (the app's crafts[id]
--- = {{made, reagentId, count, ...}, ...}) with every reagent priced (the in-game scan, else the app); nil when none is
 -- 0.24.0: the cost of the pairs {id, n, id, n, ...} of list from index first; nil when a reagent has no price (a lone
 -- tail is dropped, as before)
 local function plainCost(list, first)
@@ -192,7 +190,8 @@ local function plainCost(list, first)
   return cost
 end
 -- 0.24.0: the app's craftsr[id] = {{made, {plain id, n, ...}, {id, n, id, n, ...ranks of slot 1}, {slot 2...}}, ...};
--- a slot costs its cheapest priced rank, a slot with no priced rank leaves the recipe unpriced
+-- a slot costs its cheapest priced rank, a slot with no priced rank leaves the recipe unpriced. A rank without a count
+-- (an odd tail or a non-number n) cannot be priced and is skipped; malformed parts leave the recipe unpriced.
 local function slotRecipeCost(r)
   if type(r[2]) ~= "table" then return nil end
   local cost = plainCost(r[2], 1)
@@ -200,10 +199,11 @@ local function slotRecipeCost(r)
   for s = 3, #r do
     local slot, cheapest = r[s], nil
     if type(slot) ~= "table" then return nil end
-    for i = 1, #slot - 1, 2 do
-      local p = unitPrice(slot[i])
+    for i = 1, #slot, 2 do
+      local n = tonumber(slot[i + 1])
+      local p = n and unitPrice(slot[i])
       if p then
-        local c = p * (tonumber(slot[i + 1]) or 1)
+        local c = p * n
         if not cheapest or c < cheapest then cheapest = c end
       end
     end
@@ -212,6 +212,9 @@ local function slotRecipeCost(r)
   end
   return cost
 end
+-- 0.16.0 (PriceHead step 3): what one item costs to craft, the cheapest of its confirmed recipes (the app's crafts[id]
+-- = {{made, reagentId, count, ...}, ...}) with every reagent priced (the in-game scan, else the app); nil when none is
+-- 0.24.0: also the recipes with slots (craftsr[id]); entries that are not tables are skipped
 local function craftCost(itemId)
   local best
   local function consider(cost, made)
@@ -223,12 +226,14 @@ local function craftCost(itemId)
   local list = appData().crafts and appData().crafts[itemId]
   if type(list) == "table" then
     for _, r in ipairs(list) do
-      consider(plainCost(r, 2), r[1])
+      if type(r) == "table" then consider(plainCost(r, 2), r[1]) end
     end
   end
   local ranked = appData().craftsr and appData().craftsr[itemId]
   if type(ranked) == "table" then
-    for _, r in ipairs(ranked) do consider(slotRecipeCost(r), r[1]) end
+    for _, r in ipairs(ranked) do
+      if type(r) == "table" then consider(slotRecipeCost(r), r[1]) end
+    end
   end
   return best
 end

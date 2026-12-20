@@ -57,6 +57,8 @@ craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... 
   slot: the alternatives (ranks of the same material) as `id, n` pairs. The player puts one alternative into the slot.
 * The addon prices a slot at the cheapest alternative that has a price (`unitPrice(id) * n`, the same price a plain
   reagent gets: the in-game scan, else the app). A slot with no priced alternative leaves the recipe unpriced.
+  An alternative without a count (an odd tail, a non-number `n`) cannot be priced and is skipped, never costed from half
+  a pair; entries that are not tables are skipped.
 * The item's cost is the cheapest recipe over `crafts[id]` and `craftsr[id]`. Slots never sit inside `crafts`: 0.23.0
   and older read only `crafts` (pairs) and skip `craftsr`, so they never under-price a recipe. A missing `craftsr`
   (older data) changes nothing.

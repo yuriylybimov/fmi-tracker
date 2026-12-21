@@ -70,7 +70,7 @@ C_Container = {
     return nil
   end,
 }
-function GetInboxNumItems() return #_mail, #_mail end
+function GetInboxNumItems() return #_mail, _mail_total or #_mail end  -- _mail_total: mails waiting on the server too
 function GetInboxHeaderInfo(i) local m = _mail[i]; return "p", "s", m.sender, m.subject, m.money, 0, m.daysLeft end
 function GetInboxText(i) if _mail[i].hide then return nil end return "", "", false, (_mail[i].invoice ~= nil) and not _mail[i].flagfalse end
 function GetInboxInvoiceInfo(i)

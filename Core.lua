@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.24.2"
+local VERSION = "0.25.0"
 FMITrackerDB = FMITrackerDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -96,8 +96,7 @@ function ns.Noted()
 end
 -- `where` (0.18.0, `ap` only): the auction house the line happened at, "Horde", "Alliance" or "Neutral", as a 10th field;
 -- `auction` (0.20.0, `ap` only): the auction id the game gave the post, an 11th field after `where`
-local function Log(kind, itemId, name, qty, a, b, c, where, auction)
-  ns.Noted()
+local function append(kind, itemId, name, qty, a, b, c, where, auction)
   local log = DB.log
   local f = { now(), kind, itemId or 0, clean(name), qty or 0, math.floor(a or 0), math.floor(b or 0), math.floor(c or 0), char }
   if where then f[#f + 1] = clean(where) end
@@ -105,7 +104,12 @@ local function Log(kind, itemId, name, qty, a, b, c, where, auction)
   log[#log + 1] = table.concat(f, "|")
   if #log > MAX_LOG + 1000 then trim() end
 end
-ns.Log, ns.clean = Log, clean
+local function Log(...)
+  ns.Noted()
+  append(...)
+end
+-- 0.25.0: a line that is no news to save (the mailbox's state when it closed): written, but it offers no reload
+ns.Log, ns.LogQuiet, ns.clean = Log, append, clean
 
 local function Dbg(msg)
   -- a short rolling diagnostic trail, kept in the saved file so a missing entry can be explained afterwards

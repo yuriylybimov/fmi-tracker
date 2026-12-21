@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0 (21 Dec 2026)
+
+- **The log says whether the mailbox was read whole.** Over 50 mails the game shows 50 and keeps the rest on the server
+  until the box has room. The app took a box that was opened for read, so the oldest mails it never saw left their
+  auctions unpaid (21 Dec, Retail: 28 of the owner's posts). Now closing the mailbox writes one `mb` line: the mails
+  shown and the mails on the server. When they differ the app waits for the next look instead of calling the lots
+  unsold. The line is no news to save: it offers no reload.
+
 ## 0.24.2 (21 Dec 2026)
 
 - **Names follow the app** (owner, 21 Dec): the list called "Watch" is "Watchlist", and "Lots" is "Listings", in the

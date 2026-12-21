@@ -220,6 +220,32 @@ class Addon(unittest.TestCase):
         t = self.lua.eval('_t')
         self.assertEqual(rows, [('ae', '2589', 'Linen Cloth', '5', '0', t - 43200), ('ac', '2770', 'Copper Ore', '20', '0', t)])
 
+    def test_closing_the_mailbox_logs_how_many_mails_it_showed_and_how_many_wait_on_the_server(self):
+        # 0.25.0 (21 Dec, Retail): over 50 mails the game shows 50 and keeps the rest on the server; the app took the box
+        # for read and left 28 posts unpaid. The `mb` line says whether the box was shown whole when it was closed.
+        self.lua.execute('_mail = {{sender="Auction House", subject="Auction successful: Copper Ore", money=7600, daysLeft=29.5}}; '
+                         '_mail_total = 64')
+        self.g.fire('MAIL_SHOW')
+        self.g.fire('MAIL_INBOX_UPDATE')
+        self.lua.execute('_mail_total = 1')
+        self.g.fire('MAIL_INBOX_UPDATE')
+        self.g.fire('MAIL_CLOSED')
+        self.g.fire('MAIL_CLOSED')                                       # a second close without a look logs nothing
+        mb = [(r[1], r[2], r[3], r[4], r[5]) for r in self.rows() if r[1] == 'mb']
+        self.assertEqual(mb, [('mb', '0', '', '1', '1')])               # shown 1, on the server 1: the box was whole
+
+    def test_a_box_closed_with_mails_still_on_the_server_says_so(self):
+        self.lua.execute('_mail = {}; _mail_total = 12')
+        self.g.fire('MAIL_SHOW')
+        self.g.fire('MAIL_CLOSED')
+        self.assertEqual([(r[1], r[4], r[5]) for r in self.rows()], [('mb', '0', '12')])
+
+    def test_the_mailbox_line_is_no_news_to_save(self):
+        self.lua.execute('_mail = {}')
+        self.g.fire('MAIL_SHOW')
+        self.g.fire('MAIL_CLOSED')
+        self.assertEqual(self.lua.eval('FMITracker.unsaved()'), 0)
+
     def test_a_returned_lot_of_several_stacks_counts_every_attachment(self):
         # 25 Stonescale Eel cancelled come back as one mail with 20 + 5 (11 Dec: only the 20 were logged)
         self.lua.execute('_mail = {{sender="Auction House", subject="Auction cancelled: Stonescale Eel (25)", money=0, daysLeft=30,'

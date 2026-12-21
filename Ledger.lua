@@ -79,9 +79,16 @@ local looked = {}
 
 local function pack(...) return { n = select("#", ...), ... } end
 
+-- 0.25.0: what the last look at the box saw, shown and waiting on the server (over 50 mails the game shows 50); logged
+-- as one `mb` line when the box closes, so the app knows whether every mail could be read (21 Dec, Retail: 28 posts
+-- stayed unpaid because their mails were past the 50 shown)
+local box = nil
+
 local function ScanMail()
   if not GetInboxNumItems then return end
-  local num = GetInboxNumItems() or 0
+  local num, total = GetInboxNumItems()
+  num = num or 0
+  box = { num = num, total = math.max(total or num, num) }
   local t = now()
   local order, here = {}, {}
   DB.seenN = DB.seenN or {}
@@ -244,7 +251,14 @@ local function mailOpened()
 end
 ns.On("MAIL_SHOW", mailOpened)
 ns.On("MAIL_INBOX_UPDATE", mailOpened)
-ns.On("MAIL_CLOSED", function() ns.host = nil end)
+ns.On("MAIL_CLOSED", function()
+  ns.host = nil
+  if box then
+    -- mb|0||shown|on the server: the box was read whole when the two are equal
+    safe(ns.LogQuiet, "mb", 0, "", box.num, box.total, 0, 0)
+    box = nil
+  end
+end)
 ns.On("MERCHANT_SHOW", function()
   merchant = { bags = bagCounts(), money = GetMoney() }
   ns.host = "merchant"

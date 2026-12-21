@@ -317,17 +317,21 @@ class ItemTooltip(unittest.TestCase):
 
     def test_the_vendor_line_only_when_it_pays_more(self):
         self.app_data()
-        self.assertFalse([l for l in self.lines(2589) if l[0] == 'PH Vendor pays more'])   # 13c < 50c after the cut
+        names = ('PH Vendor beats the AH', 'PH Vendor beats disenchant')
+        self.assertFalse([l for l in self.lines(2589) if l[0] in names])   # 13c < 50c after the cut
         self.run_('local info = C_Item.GetItemInfo; C_Item.GetItemInfo = function(x) if x == 2589 then '
                   'return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, 100 end return info(x) end')
         got = self.lines(2589)
-        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Vendor pays more', 'PH You bought (10 min ago)'])
-        self.assertIn(('PH Vendor pays more', '1s'), got)
-        # bound: against disenchanting it
+        # 0.24.1 (owner, 21 Dec 2026): the line names what the vendor beats, so it never reads as a bare "pays more"
+        self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Vendor beats the AH', 'PH You bought (10 min ago)'])
+        self.assertIn(('PH Vendor beats the AH', '1s'), got)
+        # bound: it cannot go to the AH, so it is weighed against disenchanting it
         self.run_('FMITrackerAppData["de"] = {[2589] = {80, 1}}')
-        self.assertIn(('PH Vendor pays more', '1s'), self.lines(2589, None, True))
+        bound = self.lines(2589, None, True)
+        self.assertIn(('PH Vendor beats disenchant', '1s'), bound)
+        self.assertFalse([l for l in bound if l[0] == 'PH Vendor beats the AH'])
         self.run_('FMITrackerAppData["de"] = {[2589] = {500, 1}}')
-        self.assertFalse([l for l in self.lines(2589, None, True) if l[0] == 'PH Vendor pays more'])
+        self.assertFalse([l for l in self.lines(2589, None, True) if l[0] in names])
 
     # ---------------------------------------------------------------- 0.17.0: Shift
     def test_shift_over_a_stack_shows_the_totals_with_a_blue_times(self):

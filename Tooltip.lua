@@ -474,7 +474,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   local vend = vendorPrice(itemId)
   if vend > 0 then
     local other = bound and (de and de[1]) or (not bound and priceP and priceP * (1 - CUT))
-    if other and vend > other then row(times(T.vendor), coins(vend * n, true)) end
+    if other and vend > other then row(times(bound and T.vendorBound or T.vendor), coins(vend * n, true)) end
   end
   -- your newest trade of it, one line
   local s, b = A.sold and A.sold[itemId], A.bought and A.bought[itemId]

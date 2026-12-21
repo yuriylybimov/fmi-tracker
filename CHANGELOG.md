@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.1 (21 Dec 2026)
+
+- **The vendor line says what it beats.** "PH Vendor pays more" read as a bare claim, and on a bound piece (soulbound,
+  "Binds when picked up") it looked wrong, because such a piece cannot be sold on the auction house at all. Now it is
+  **PH Vendor beats the AH** on a piece that can be sold, and **PH Vendor beats disenchant** on a bound one (the vendor
+  is weighed against disenchanting it). The rule when it shows is unchanged: only when the vendor pays more than the
+  other way after the cut, and the value is still the vendor's price.
+
 ## 0.24.0 (20 Dec 2026)
 
 - **"PH Craft cost" prices recipes with reagent slots** (Retail: most decor and many other crafts). The app now writes

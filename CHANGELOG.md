@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.2 (21 Dec 2026)
+
+- **Names follow the app** (owner, 21 Dec): the list called "Watch" is "Watchlist", and "Lots" is "Listings", in the
+  window preview and its empty state ("None of your Watchlist items are in your bags."). Texts only.
+
 ## 0.24.1 (21 Dec 2026)
 
 - **The vendor line says what it beats.** "PH Vendor pays more" read as a bare claim, and on a bound piece (soulbound,

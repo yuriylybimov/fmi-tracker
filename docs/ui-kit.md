@@ -1,6 +1,6 @@
 # FMI Tracker UI kit
 
-One set of elements for every screen of the addon (the Watch window, what comes later; the auction-house sell tab that used it first is parked on the git tag `parked/sell-tab-2026-11-22`). Built once
+One set of elements for every screen of the addon (the Watchlist window, what comes later; the auction-house sell tab that used it first is parked on the git tag `parked/sell-tab-2026-11-22`). Built once
 in `UI/Kit.lua` on native Blizzard templates and font objects, so skins (EllesmereUI and others) restyle them with the
 rest of the game. Screens compose these elements; a screen never styles a frame by hand. Owner-approved 22 Nov 2026.
 
@@ -58,7 +58,7 @@ Status words have no coloured background; their text colour follows the table ab
   inside that column from the first to the last visible row (never over a row); a taller table shows more rows. A
   column can be hidden when it would be empty on every row (% usual without a usual price); the others close up. A
   row's money can be muted (grey: a price before its live search).
-- **Inline switch**: underlined words ("To sell (7) | Lots"); selected gold + underline. Not buttons, not frame tabs.
+- **Inline switch**: underlined words ("To sell (7) | Listings"); selected gold + underline. Not buttons, not frame tabs.
 - **Item card**: icon 32 px, name in quality colour (a variant's own name), status word right; below a 3-column grid of
   label: value pairs (a value may be muted money and carry a short grey note: "85%"); "You get" larger; Edit
   (secondary) at the right.

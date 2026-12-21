@@ -5,7 +5,7 @@
 -- no posts. Built the first time it opens. Every visible text is in ns.L (L.kit); item names come from the game (an
 -- item it has not loaded yet shows its id until GET_ITEM_INFO_RECEIVED).
 --   left:        the side list (two sections, a selection)
---   middle:      one inset: To sell (N) | Lots (the switch: which table), then the table (icons, sorting, alternate
+--   middle:      one inset: To sell (N) | Listings (the switch: which table), then the table (icons, sorting, alternate
 --                rows, the current row, the done rows last under "Done", enough rows to scroll; a click puts the row on
 --                the card, hover shows a tooltip); the item card; the empty state
 --   right:       buttons in every kind and state, the status words, money variants, the fields in edit mode

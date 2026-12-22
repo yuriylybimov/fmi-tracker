@@ -1,4 +1,4 @@
--- FMI Tracker: the UI kit (docs/ui-kit.md is the requirement). One set of elements for every screen, built on native
+-- PriceHead: the UI kit (docs/ui-kit.md is the requirement). One set of elements for every screen, built on native
 -- Blizzard templates and font objects so skins restyle them with the rest of the game. A screen composes these; it
 -- never styles a frame by hand. Every constructor returns a widget (a frame, font string or status bar) with a few
 -- methods added and .kitKind set to its name. Texts are the caller's (from ns.L); the kit's own words are in L.ui.
@@ -14,7 +14,7 @@
 --   K.Window(key, title[, w, h, opts])    PortraitFrameTemplate (else ButtonFrameTemplate, BasicFrameTemplate): icon,
 --                                         gold title, close button; moves and resizes (the bottom-right grip, .grip;
 --                                         opts.minWidth / minHeight default to w, h; maxWidth / maxHeight), remembers
---                                         where and how big in FMITrackerDB.opt.pos[key]. Anchor insets to its edges.
+--                                         where and how big in PriceHeadDB.opt.pos[key]. Anchor insets to its edges.
 --                                         Made hidden. :Open() :Close() :Toggle(); .titleText .close. Content goes in
 --                                         insets from y = -K.TOP (under the portrait); x >= K.SIDE may use y = -K.STRIP.
 --                                         No Esc: UISpecialFrames needs a global frame name, the kit adds no globals.
@@ -226,7 +226,7 @@ end
 
 -- ---------------------------------------------------------------- window, inset
 
--- where a window is and how big: FMITrackerDB.opt.pos[key] = { point, relativePoint, x, y, width, height }
+-- where a window is and how big: PriceHeadDB.opt.pos[key] = { point, relativePoint, x, y, width, height }
 local function savePos(key, f)
   local DB = ns.DB()
   local p, _, rp, x, y = f:GetPoint(1)

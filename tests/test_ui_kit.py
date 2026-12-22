@@ -1,4 +1,4 @@
-"""The UI kit (UI/Kit.lua) and its preview window (/fmit kit, UI/KitPreview.lua) on the widget fake of run_tracker.py.
+"""The UI kit (UI/Kit.lua) and its preview window (/ph kit, UI/KitPreview.lua) on the widget fake of run_tracker.py.
 docs/ui-kit.md is the requirement: one set of elements on native templates and font objects, few colours, spacing in
 multiples of 4, one row height. These tests read what a player would see; the look itself is judged in the game."""
 import re
@@ -31,11 +31,11 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.lua = R.LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(R.PRELUDE)
-        self.lua.execute('FMITrackerDB = nil')
+        self.lua.execute('PriceHeadDB = nil')
         self.ns = R.load_addon(self.lua)
         g = self.lua.globals()
         g.ns = self.ns                                   # a test-only global of this runtime
-        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_LOGIN')
         names = ', '.join('[%d] = { "%s", %d }' % (k, n, q) for k, (n, q) in NAMES.items())
         self.run_('_known = { %s }; _cached = {}; '
@@ -538,7 +538,7 @@ class Kit(Base):
         self.assertTrue(self.ev('_w._shown'))
         self.run_('_w.GetPoint = function() return "TOPLEFT", UIParent, "BOTTOMLEFT", 120, 640 end; '
                   '_w._h.OnDragStart(_w); _w._h.OnDragStop(_w)')
-        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitTest').values()), ['TOPLEFT', 'BOTTOMLEFT', 120, 640,
+        self.assertEqual(list(self.ev('PriceHeadDB.opt.pos.kitTest').values()), ['TOPLEFT', 'BOTTOMLEFT', 120, 640,
                                                                                 400, 300])
         self.run_('_w2 = ns.Kit.Window("kitTest", "Again")')                         # the next session
         pts = [list(p.values()) for p in self.ev('_w2._points').values()]
@@ -562,11 +562,11 @@ class Kit(Base):
         self.run_('_w.grip._h.OnMouseDown(_w.grip, "LeftButton")')
         self.assertEqual(self.ev('_w._sizing'), 'BOTTOMRIGHT')
         self.run_('_w:SetSize(640, 480); _w.grip._h.OnMouseUp(_w.grip, "LeftButton")')
-        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kitSize').values()), ['TOPLEFT', 'BOTTOMLEFT', 100, 700,
+        self.assertEqual(list(self.ev('PriceHeadDB.opt.pos.kitSize').values()), ['TOPLEFT', 'BOTTOMLEFT', 100, 700,
                                                                                 640, 480])
         self.run_('_w2 = ns.Kit.Window("kitSize", "T", 400, 300, { minWidth = 400, minHeight = 300 })')
         self.assertEqual((self.ev('_w2._width'), self.ev('_w2._height')), (640, 480))  # restored
-        self.run_('FMITrackerDB.opt.pos.kitSize[5] = 100; _w3 = ns.Kit.Window("kitSize", "T", 400, 300, '
+        self.run_('PriceHeadDB.opt.pos.kitSize[5] = 100; _w3 = ns.Kit.Window("kitSize", "T", 400, 300, '
                   '{ minWidth = 400, minHeight = 300 })')
         self.assertEqual(self.ev('_w3._width'), 400)                                     # never below the minimum
 
@@ -713,7 +713,7 @@ class Kit(Base):
 
     def test_a_restored_size_never_exceeds_the_screen(self):
         self.run_('UIParent.GetWidth = function() return 900 end; UIParent.GetHeight = function() return 500 end; '
-                  'FMITrackerDB.opt.pos = { big = { "CENTER", "CENTER", 0, 0, 1500, 1100 } }; '
+                  'PriceHeadDB.opt.pos = { big = { "CENTER", "CENTER", 0, 0, 1500, 1100 } }; '
                   '_w = ns.Kit.Window("big", "T", 400, 300, { maxWidth = 2000, maxHeight = 2000 })')
         self.assertEqual((self.ev('_w._width'), self.ev('_w._height')), (900, 500))
 
@@ -867,27 +867,27 @@ class Kit(Base):
 
 @unittest.skipIf(R is None, 'lupa is not installed')
 class Preview(Base):
-    """/fmit kit: every element in every state, on sample data from real item ids."""
+    """/ph kit: every element in every state, on sample data from real item ids."""
 
     def open(self):
-        self.run_('SlashCmdList.FMITRACKER("kit")')
-        return self.ev('FMITracker.kitPreview()')
+        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        return self.ev('PriceHead.kitPreview()')
 
     def test_slash_kit_opens_and_closes_the_preview(self):
-        self.assertIsNone(self.ev('FMITracker.kitPreview()'))                          # built on first use
+        self.assertIsNone(self.ev('PriceHead.kitPreview()'))                          # built on first use
         w = self.open()
         self.assertTrue(w._shown)
         self.assertEqual(w.kitKind, 'Window')
         self.assertEqual(w.titleText._text, self.L('kit', 'title'))
-        self.run_('SlashCmdList.FMITRACKER("kit")')
-        self.assertFalse(self.ev('FMITracker.kitPreview()._shown'))
-        self.run_('SlashCmdList.FMITRACKER("kit")')
-        self.assertTrue(self.ev('FMITracker.kitPreview()._shown'))
+        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.assertFalse(self.ev('PriceHead.kitPreview()._shown'))
+        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.assertTrue(self.ev('PriceHead.kitPreview()._shown'))
         self.assertEqual(self.ev('#_said'), 0)
 
     def test_the_preview_shows_every_element_kind_and_state(self):
         w = self.open()
-        parts = self.ev('FMITracker.kitPreview().parts')
+        parts = self.ev('PriceHead.kitPreview().parts')
         kinds = {self.ev('function(t) return t.kitKind end')(p) for p in parts.values()}
         for k in ('Window', 'Inset', 'Money', 'Button', 'SideList', 'Table', 'Switch', 'ItemCard', 'Status',
                   'MoneyField', 'QtyField', 'Progress', 'EmptyState', 'Text'):
@@ -910,8 +910,8 @@ class Preview(Base):
         self.assertTrue(any(r.cur._shown for r in rows.values()))                      # the current row
         self.assertTrue(rows[1].icon._tex)                                             # icons
         self.assertTrue(any(r.sel._shown for r in rows.values()))                      # a selection
-        self.run_('FMITracker.kitPreview().queue:Scroll(100)')                         # the done rows: at the end
-        rows = self.ev('FMITracker.kitPreview().queue.rows')
+        self.run_('PriceHead.kitPreview().queue:Scroll(100)')                         # the done rows: at the end
+        rows = self.ev('PriceHead.kitPreview().queue.rows')
         self.assertTrue(any(r.check._shown for r in rows.values()))
         self.assertTrue(any(r.bar._shown for r in w.side.rows.values()))               # the side list's selection
         self.assertTrue(w.moneyField.boxes.gold._shown)                                 # fields in edit mode
@@ -926,41 +926,41 @@ class Preview(Base):
         self.assertIn('Copper Ore', names)
         self.assertIn('4306', names)                                                   # not loaded yet: the id
         self.run_('_cached[4306] = nil; _cached[2041] = nil; fire("GET_ITEM_INFO_RECEIVED", 4306, true)')
-        names = [r.cells.name._text for r in self.ev('FMITracker.kitPreview().queue.rows').values() if r._shown]
+        names = [r.cells.name._text for r in self.ev('PriceHead.kitPreview().queue.rows').values() if r._shown]
         self.assertIn('Silk Cloth', names)
         self.assertNotIn('4306', names)
-        self.assertEqual(self.ev('FMITracker.kitPreview().queue.rows[1].icon._tex'), 1000 + 4306)   # done rows last
+        self.assertEqual(self.ev('PriceHead.kitPreview().queue.rows[1].icon._tex'), 1000 + 4306)   # done rows last
 
     def test_clicking_a_row_puts_its_item_on_the_card_and_hover_shows_a_tooltip(self):
         w = self.open()
-        self.run_('click(FMITracker.kitPreview().queue.rows[4])')
-        row4 = self.ev('FMITracker.kitPreview().queue.rows[4]')
+        self.run_('click(PriceHead.kitPreview().queue.rows[4])')
+        row4 = self.ev('PriceHead.kitPreview().queue.rows[4]')
         self.assertTrue(row4.sel._shown)
-        self.assertEqual(self.ev('FMITracker.kitPreview().card.name._text'), row4.cells.name._text)
-        self.run_('local r = FMITracker.kitPreview().queue.rows[4]; r._h.OnEnter(r)')
+        self.assertEqual(self.ev('PriceHead.kitPreview().card.name._text'), row4.cells.name._text)
+        self.run_('local r = PriceHead.kitPreview().queue.rows[4]; r._h.OnEnter(r)')
         lines = self.tip()
         self.assertEqual(lines[0][0], row4.cells.name._text)
         self.assertTrue(any(re.search(ICON_RE, str(x[-1] or '')) for x in lines[1:]))    # money with coins
-        self.run_('local w = FMITracker.kitPreview(); click(w.switch.words[2])')
-        self.assertTrue(self.ev('FMITracker.kitPreview().lots._shown'))
-        self.assertFalse(self.ev('FMITracker.kitPreview().queue._shown'))
+        self.run_('local w = PriceHead.kitPreview(); click(w.switch.words[2])')
+        self.assertTrue(self.ev('PriceHead.kitPreview().lots._shown'))
+        self.assertFalse(self.ev('PriceHead.kitPreview().queue._shown'))
 
     def test_a_failed_build_leaves_no_half_window_and_the_next_kit_builds_again(self):
         self.run_('_wins = {}; local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
                   'if t == "PortraitFrameTemplate" then _wins[#_wins + 1] = f end return f end; '
                   'local orig = ns.Kit.ItemCard; ns.Kit.ItemCard = function() ns.Kit.ItemCard = orig; error("boom") end')
-        self.run_('SlashCmdList.FMITRACKER("kit")')
-        self.assertIsNone(self.ev('FMITracker.kitPreview()'))
+        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.assertIsNone(self.ev('PriceHead.kitPreview()'))
         self.assertEqual(self.ev('#_wins'), 1)
         self.assertFalse(self.ev('_wins[1]._shown'))                                    # the partial window is gone
         said = list(self.ev('_said').values())
         self.assertEqual(len(said), 1)
         self.assertIn('boom', said[0])                                                  # one chat line
-        self.run_('SlashCmdList.FMITRACKER("kit")')                                     # retry: builds and opens
-        w = self.ev('FMITracker.kitPreview()')
+        self.run_('SlashCmdList.PRICEHEAD("kit")')                                     # retry: builds and opens
+        w = self.ev('PriceHead.kitPreview()')
         self.assertTrue(w._shown)
         self.assertEqual(self.ev('#_wins'), 2)
-        self.assertTrue(self.ev('FMITracker.kitPreview() == _wins[2]'))
+        self.assertTrue(self.ev('PriceHead.kitPreview() == _wins[2]'))
         self.assertFalse(self.ev('_wins[1]._shown'))
         self.assertEqual(len(self.ev('_said')), 1)
 
@@ -1007,46 +1007,46 @@ class Preview(Base):
         self.run_('_cached[2771] = false')                                               # row 5, the selected one
         w = self.open()
         self.assertEqual(w.card.name._text, '2771')
-        self.run_('local f = FMITracker.kitPreview().moneyField; type_in(f.boxes.gold, "9")')
-        price = self.ev('FMITracker.kitPreview().moneyField.snap')
+        self.run_('local f = PriceHead.kitPreview().moneyField; type_in(f.boxes.gold, "9")')
+        price = self.ev('PriceHead.kitPreview().moneyField.snap')
         self.run_('fire("GET_ITEM_INFO_RECEIVED", 2589, true)')                         # nothing new for the card
-        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._text'), '9')
+        self.assertEqual(self.ev('PriceHead.kitPreview().moneyField.boxes.gold._text'), '9')
         self.run_('_cached[2771] = nil; fire("GET_ITEM_INFO_RECEIVED", 2771, true)')    # the card's item loads
-        self.assertEqual(self.ev('FMITracker.kitPreview().card.name._text'), 'Tin Ore')
-        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._text'), '9')
-        self.assertTrue(self.ev('FMITracker.kitPreview().moneyField.boxes.gold._focus'))
-        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField.snap'), price)     # the restore point stays
-        self.run_('local b = FMITracker.kitPreview().moneyField.boxes.gold; b._h.OnEscapePressed(b)')
-        self.assertEqual(self.ev('FMITracker.kitPreview().moneyField:GetValue()'), price)
+        self.assertEqual(self.ev('PriceHead.kitPreview().card.name._text'), 'Tin Ore')
+        self.assertEqual(self.ev('PriceHead.kitPreview().moneyField.boxes.gold._text'), '9')
+        self.assertTrue(self.ev('PriceHead.kitPreview().moneyField.boxes.gold._focus'))
+        self.assertEqual(self.ev('PriceHead.kitPreview().moneyField.snap'), price)     # the restore point stays
+        self.run_('local b = PriceHead.kitPreview().moneyField.boxes.gold; b._h.OnEscapePressed(b)')
+        self.assertEqual(self.ev('PriceHead.kitPreview().moneyField:GetValue()'), price)
 
     def test_waiting_is_a_neutral_word_not_a_warning(self):
         self.open()
-        parts = self.ev('FMITracker.kitPreview().parts')
+        parts = self.ev('PriceHead.kitPreview().parts')
         st = [p for p in parts.values() if p.kitKind == 'Status' and p.label._text == self.L('kit', 'waiting')]
         self.assertEqual(len(st), 1)
         self.assertEqual(self.colour(st[0].label), GREY)
 
     def test_the_preview_resizes_reflows_and_remembers_its_size(self):
         w = self.open()
-        self.run_('relayout(FMITracker.kitPreview()); ns.Kit.flush()')
-        q = self.ev('FMITracker.kitPreview().queue')
+        self.run_('relayout(PriceHead.kitPreview()); ns.Kit.flush()')
+        q = self.ev('PriceHead.kitPreview().queue')
         n0 = sum(1 for r in q.rows.values() if r._shown)
         flex0 = q.columns[1].w
         W, H = w._width, w._height
         self.assertEqual(list(w._bounds.values())[:2], [W, H])                            # the default is the minimum
-        self.run_('local w = FMITracker.kitPreview(); w:SetSize(w._width + 200, w._height + 100); relayout(w); '
+        self.run_('local w = PriceHead.kitPreview(); w:SetSize(w._width + 200, w._height + 100); relayout(w); '
                   'w.GetPoint = function() return "CENTER", UIParent, "CENTER", 0, 0 end; '
                   'w.grip._h.OnMouseUp(w.grip, "LeftButton")')
-        q = self.ev('FMITracker.kitPreview().queue')
+        q = self.ev('PriceHead.kitPreview().queue')
         self.assertEqual(sum(1 for r in q.rows.values() if r._shown), n0 + 5)            # 100 px: five more rows
         self.assertEqual(q.columns[1].w, flex0 + 200)                                   # the item name is wider
         for i in range(1, 6):                                                           # and every column aligned
             c = q.columns[i]
             self.assertEqual(list(list(q.heads[i]._points.values())[-1].values())[1], c.x)
             self.assertEqual(list(list(q.rows[n0 + 5].cells[c.key]._points.values())[-1].values())[1], c.x + c.inner)
-        self.assertEqual(list(self.ev('FMITrackerDB.opt.pos.kit').values())[4:], [W + 200, H + 100])
-        self.assertGreater(self.ev('FMITracker.kitPreview().card._width'), 0)
-        self.assertEqual(self.ev('FMITracker.kitPreview().bottom._width'), W + 200 - 8 - 28)   # the bar spans it
+        self.assertEqual(list(self.ev('PriceHeadDB.opt.pos.kit').values())[4:], [W + 200, H + 100])
+        self.assertGreater(self.ev('PriceHead.kitPreview().card._width'), 0)
+        self.assertEqual(self.ev('PriceHead.kitPreview().bottom._width'), W + 200 - 8 - 28)   # the bar spans it
 
     def test_the_preview_words_and_the_bottom_action_bar(self):
         w = self.open()
@@ -1055,34 +1055,34 @@ class Preview(Base):
         self.assertEqual(w.queue.doneLabel, self.L('kit', 'done'))
         bar = w.bottom
         self.assertEqual(bar.kitKind, 'ActionBar')
-        self.assertTrue(self.ev('FMITracker.kitPreview().bottom._parent == FMITracker.kitPreview()'))
+        self.assertTrue(self.ev('PriceHead.kitPreview().bottom._parent == PriceHead.kitPreview()'))
         self.assertEqual([b._text for b in bar.buttons.values()], [self.L('kit', 'skip'), self.L('kit', 'post')])
         self.assertEqual([b.buttonKind for b in bar.buttons.values()], ['secondary', 'primary'])
         self.assertEqual(bar.progress.text._text, self.L('kit', 'progress') % (2, 16))
-        self.run_('click(FMITracker.kitPreview().bottom.buttons[2])')                    # Post: the current row done
-        self.assertEqual(self.ev('FMITracker.kitPreview().bottom.progress.text._text'), self.L('kit', 'progress') % (3, 16))
-        self.assertEqual(self.ev('FMITracker.kitPreview().switch.words[1].label._text'), self.L('kit', 'toSell') % 13)
-        cur = [r.cells.name._text for r in self.ev('FMITracker.kitPreview().queue.rows').values() if r._shown and r.cur._shown]
+        self.run_('click(PriceHead.kitPreview().bottom.buttons[2])')                    # Post: the current row done
+        self.assertEqual(self.ev('PriceHead.kitPreview().bottom.progress.text._text'), self.L('kit', 'progress') % (3, 16))
+        self.assertEqual(self.ev('PriceHead.kitPreview().switch.words[1].label._text'), self.L('kit', 'toSell') % 13)
+        cur = [r.cells.name._text for r in self.ev('PriceHead.kitPreview().queue.rows').values() if r._shown and r.cur._shown]
         self.assertEqual(cur, ['Copper Ore'])                                             # the next one is current
         # the card's status: plain words with a tooltip
-        st = self.ev('FMITracker.kitPreview().card.status')
+        st = self.ev('PriceHead.kitPreview().card.status')
         self.assertIn(st.label._text, [self.L('kit', k) for k in ('ready', 'posted', 'checking')])
         self.assertTrue(st.tip)
         # "you get": plain white money, no sign
         net = [c for c in w.queue.columns.values() if c.key == 'net'][0]
         self.assertFalse(net.signed)
-        r1 = self.ev('FMITracker.kitPreview().queue.rows[1]')
+        r1 = self.ev('PriceHead.kitPreview().queue.rows[1]')
         self.assertNotIn(plain(r1.cells.net._text)[:1], '+-')
         self.assertEqual(self.colour(r1.cells.net), WHITE)
 
     def test_the_action_bar_sits_inside_the_window_clear_of_the_border_and_grip(self):
         w = self.open()
-        self.run_('relayout(FMITracker.kitPreview())')
-        bar = self.ev('FMITracker.kitPreview().bottom')
+        self.run_('relayout(PriceHead.kitPreview())')
+        bar = self.ev('PriceHead.kitPreview().bottom')
         pts = {p[1]: list(p.values()) for p in bar._points.values()}
         self.assertEqual(pts['BOTTOMLEFT'][-2:], [8, 12])                                # the standard bottom margin
         self.assertEqual(pts['BOTTOMRIGHT'][-2:], [-28, 12])                             # left of the grip (16 + 4 + 8)
-        self.assertTrue(self.ev('FMITracker.kitPreview().bottom._points[1][2] == FMITracker.kitPreview()'))
+        self.assertTrue(self.ev('PriceHead.kitPreview().bottom._points[1][2] == PriceHead.kitPreview()'))
         self.assertEqual(self.ev('ns.Kit.BOTTOM'), 12 + 24 + 8)                          # insets end above the bar
         self.assertEqual(bar._height, 24)
         self.assertTrue(all(b._height <= 24 for b in bar.buttons.values()))              # nothing taller than the bar
@@ -1093,7 +1093,7 @@ class Preview(Base):
         self.assertGreaterEqual(bounds[1], 64 + 516 + 12 + 24 + 8)                       # the minimum height has room
 
     def test_a_saved_height_below_the_minimum_restores_at_the_minimum(self):
-        self.run_('FMITrackerDB.opt.pos = { kit = { "CENTER", "CENTER", 0, 0, 1008, 620 } }')
+        self.run_('PriceHeadDB.opt.pos = { kit = { "CENTER", "CENTER", 0, 0, 1008, 620 } }')
         w = self.open()
         self.assertEqual((w._width, w._height), (1008, 624))
 
@@ -1106,18 +1106,18 @@ class Preview(Base):
             self.assertEqual(fp[0], 'TOPLEFT')
             self.assertGreaterEqual(fp[1], lp[1] + lab._width + 8)                       # boxes start after the label
             self.assertLessEqual(lab.GetStringWidth(lab), lab._width)
-        inset_w = self.ev('FMITracker.kitPreview().moneyField._parent._width')
+        inset_w = self.ev('PriceHead.kitPreview().moneyField._parent._width')
         self.assertLessEqual(list(list(w.moneyField._points.values())[-1].values())[1] + w.moneyField._width,
                              inset_w - 8)                                                 # and fit the inset
 
     def test_the_preview_changes_nothing_outside_and_adds_no_globals(self):
         before = set(self.lua.globals().keys())
-        n = self.ev('#FMITrackerDB.log')
+        n = self.ev('#PriceHeadDB.log')
         self.open()
-        self.run_('local w = FMITracker.kitPreview(); click(w.queue.rows[3]); click(w.queue.heads[2]); '
+        self.run_('local w = PriceHead.kitPreview(); click(w.queue.rows[3]); click(w.queue.heads[2]); '
                   'click(w.side.rows[3]); click(w.switch.words[2]); w:Hide()')
         self.assertEqual(set(self.lua.globals().keys()) - before, set())
-        self.assertEqual(self.ev('#FMITrackerDB.log'), n)
+        self.assertEqual(self.ev('#PriceHeadDB.log'), n)
         self.assertEqual(self.ev('#_ah.sent + #_ah.posts'), 0)
         self.assertEqual(self.ev('ns.unsaved()'), 0)
 
@@ -1126,7 +1126,7 @@ class Preview(Base):
                   'if type(v) == "table" then mark(v) else t[k] = "\\1" .. v .. "\\2" end end end; mark(ns.L)')
         self.run_('_texts = {}')
         self.open()
-        self.run_('local w = FMITracker.kitPreview(); local r = w.queue.rows[4]; r._h.OnEnter(r); '
+        self.run_('local w = PriceHead.kitPreview(); local r = w.queue.rows[4]; r._h.OnEnter(r); '
                   'for _, p in ipairs(w.parts) do if p.kitKind == "Button" and not p._enabled then p._h.OnEnter(p) end end; '
                   'click(w.switch.words[2]); click(w.queue.heads[1])')
         texts = list(self.ev('_texts').values())

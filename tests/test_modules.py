@@ -11,11 +11,11 @@ except ImportError:                                  # lupa is optional (pip ins
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ['Core.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Post.lua', 'Slash.lua']
-ALLOWED_GLOBALS = {'FMITrackerDB', 'FMITracker', 'SLASH_FMITRACKER1', 'SLASH_FMITRACKER2'}   # /ph and the old /fmit
+ALLOWED_GLOBALS = {'PriceHeadDB', 'PriceHead', 'SLASH_PRICEHEAD1'}   # /ph
 
 
 def toc_lua():
-    lines = (ROOT / 'FMITracker.toc').read_text(encoding='utf-8').splitlines()
+    lines = (ROOT / 'PriceHead.toc').read_text(encoding='utf-8').splitlines()
     return [ln.strip() for ln in lines if ln.strip().endswith('.lua')]
 
 
@@ -37,7 +37,7 @@ class ParkedSellTab(unittest.TestCase):
     def test_no_files_of_the_tab_libraries_or_key_bindings(self):
         for name in ('Sell', 'Libs', 'Bindings.xml'):
             self.assertFalse((ROOT / name).exists(), name)
-        toc = (ROOT / 'FMITracker.toc').read_text(encoding='utf-8')
+        toc = (ROOT / 'PriceHead.toc').read_text(encoding='utf-8')
         for word in ('Sell/', 'Libs/', 'LibStub', 'LibAHTab', 'Bindings'):
             self.assertNotIn(word, toc, word)
 
@@ -58,9 +58,9 @@ class NoTab(unittest.TestCase):
         self.assertEqual(lua.eval('AuctionHouseFrame._kids'), None)   # and nothing was built inside the window
         bindings = [k for k in g.keys() if str(k).startswith('BINDING_')]
         self.assertEqual(bindings, [])
-        self.assertEqual(lua.eval('FMITracker.sellUI'), None)
-        self.assertEqual(lua.eval('FMITracker.sellPost'), None)
-        self.assertEqual(lua.eval('FMITracker.sellSkip'), None)
+        self.assertEqual(lua.eval('PriceHead.sellUI'), None)
+        self.assertEqual(lua.eval('PriceHead.sellPost'), None)
+        self.assertEqual(lua.eval('PriceHead.sellSkip'), None)
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')
@@ -75,7 +75,7 @@ class Namespace(unittest.TestCase):
     def test_the_files_share_one_ns_with_the_documented_helpers(self):
         lua = R.LuaRuntime(unpack_returned_tuples=True)
         lua.execute(R.PRELUDE)
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         ns = R.load_addon(lua)
         for name in ('On', 'DB', 'now', 'Log', 'safe', 'isVariant', 'appData'):
             self.assertEqual(lua.eval('type')(ns[name]), 'function', name)
@@ -84,14 +84,14 @@ class Namespace(unittest.TestCase):
     def test_handlers_of_one_event_run_in_the_order_they_subscribed(self):
         lua = R.LuaRuntime(unpack_returned_tuples=True)
         lua.execute(R.PRELUDE)
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         ns = R.load_addon(lua)
         lua.execute('_order = {}')
         add = lua.eval('function(ns) '
                        'ns.On("PLAYER_REGEN_ENABLED", function() _order[#_order + 1] = "first" end) '
                        'ns.On("PLAYER_REGEN_ENABLED", function() _order[#_order + 1] = "second" end) end')
         add(ns)
-        lua.globals().fire('ADDON_LOADED', 'FMITracker')
+        lua.globals().fire('ADDON_LOADED', 'PriceHead')
         lua.globals().fire('PLAYER_LOGIN')
         lua.globals().fire('PLAYER_REGEN_ENABLED')
         self.assertEqual(lua.eval('table.concat(_order, ",")'), 'first,second')
@@ -99,7 +99,7 @@ class Namespace(unittest.TestCase):
     def test_events_before_the_saved_data_is_loaded_and_of_other_addons_are_ignored(self):
         lua = R.LuaRuntime(unpack_returned_tuples=True)
         lua.execute(R.PRELUDE)
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         ns = R.load_addon(lua)
         lua.execute('_n = 0')
         lua.eval('function(ns) ns.On("PLAYER_REGEN_ENABLED", function() _n = _n + 1 end); '
@@ -108,7 +108,7 @@ class Namespace(unittest.TestCase):
         g.fire('PLAYER_REGEN_ENABLED')                    # no DB yet
         g.fire('ADDON_LOADED', 'SomeOtherAddon')
         self.assertEqual(lua.eval('_n'), 0)
-        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_REGEN_ENABLED')
         self.assertEqual(lua.eval('_n'), 101)
 

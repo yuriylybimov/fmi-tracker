@@ -1,12 +1,11 @@
--- PriceHead (FMI Tracker): the /ph command (and its old name /fmit). Part of the 0.14.2 module split.
+-- PriceHead: the /ph command. Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
 local safe, appData = ns.safe, ns.appData
 local agoText = ns.Tooltip.agoText
 
-SLASH_FMITRACKER1 = "/ph"                         -- 0.15.0: PriceHead
-SLASH_FMITRACKER2 = "/fmit"                       -- the old name, until the release (7.21)
+SLASH_PRICEHEAD1 = "/ph"                         -- 0.15.0: PriceHead
 -- 0.19.3 (owner, 9 Dec 2026): /ph is the state a player checks often, in three lines, what to do first (save, start
 -- the app); a switch away from its default adds one line with the way back. /ph help (also ?, or a word it does not
 -- know) lists every command by what it does, with each switch as it is now. /ph status has the details.
@@ -18,7 +17,7 @@ local function scanText()
 end
 
 local function appText()
-  local S, A = ns.L.state, FMITrackerAppData
+  local S, A = ns.L.state, PriceHeadAppData
   if type(A) ~= "table" or not A.items then return S.noApp end
   local n = 0
   for _ in pairs(A.items) do n = n + 1 end
@@ -60,7 +59,7 @@ local function Help()
   }) do print(line) end
 end
 
-SlashCmdList["FMITRACKER"] = function(msg)
+SlashCmdList["PRICEHEAD"] = function(msg)
   if not DB then return end
   msg = tostring(msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if msg == "save" then ns.Save.now(); return end

@@ -29,12 +29,12 @@ class ItemTooltip(unittest.TestCase):
     def setUp(self):
         self.lua = R.LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(R.PRELUDE)
-        self.lua.execute('FMITrackerDB = nil')
+        self.lua.execute('PriceHeadDB = nil')
         self.ns = R.load_addon(self.lua)
         g = self.lua.globals()
         g.ns = self.ns                                   # a test-only global of this runtime
         self.g = g
-        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_LOGIN')
         # the variant's full name comes from GetItemInfo(link); the base item's name from its id
         self.lua.execute('_names[%r] = "Lodestone Hoop of the Eagle"; local byId = C_Item.GetItemNameByID; '
@@ -48,7 +48,7 @@ class ItemTooltip(unittest.TestCase):
         return self.lua.eval(code)
 
     def raw(self, item_id, link=None, bound=None, stack=None, shift=False):
-        t = self.ev('FMITracker.tooltipLines')(item_id, link, bound, stack, shift)
+        t = self.ev('PriceHead.tooltipLines')(item_id, link, bound, stack, shift)
         return [(l[1], l[2]) for l in t.values()]
 
     def lines(self, item_id, link=None, bound=None, stack=None, shift=False):
@@ -63,21 +63,21 @@ class ItemTooltip(unittest.TestCase):
         self.run_('C_AddOns = {IsAddOnLoaded = function(n) return n == "AuctionDB" end}')
 
     def app_data(self, at_offset=0):
-        self.run_('_t = 2000000; FMITrackerAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", '
+        self.run_('_t = 2000000; PriceHeadAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", '
                   '["at"] = %d, ["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}}, '
                   '["sold"] = {[2770] = {11900, 2000000 - 7200}}, ["bought"] = {[2589] = {45, 2000000 - 600}}}'
                   % (2000000 - at_offset))
 
     def full_scan(self, at, items=None, gear=None, looked=None, faction='Horde', char=None):
-        """A saved full scan (FMITrackerDB.scan) of a house and a character, read as after a /reload.
+        """A saved full scan (PriceHeadDB.scan) of a house and a character, read as after a /reload.
         items: {id: (lowest, units, real)}; gear: {id: {name: (lowest, units, lots)}}, None as nil."""
         rows = ', '.join('[%d] = { %d, %d, %d, %d }' % (i, lo, n, at, real) for i, (lo, n, real) in (items or {}).items())
         g = ', '.join('[%d] = { %s }' % (i, ', '.join('[%r] = { %s }' % (nm, ', '.join('nil' if x is None else '%d' % x for x in v))
                                                      for nm, v in by.items()))
                       for i, by in (gear or {}).items())
         ids = ', '.join('[%d] = true' % i for i in (looked or []))
-        self.run_('FMITrackerDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s }, faction = %r, '
-                  'char = %s }; fire("ADDON_LOADED", "FMITracker")'
+        self.run_('PriceHeadDB.scan = { at = %d, items = { %s }, gear = { %s }, gearIds = { %s }, faction = %r, '
+                  'char = %s }; fire("ADDON_LOADED", "PriceHead")'
                   % (at, rows, g, ids, faction, repr(char) if char else 'ns.char()'))
 
     # ---------------------------------------------------------------- the lines and their order
@@ -90,7 +90,7 @@ class ItemTooltip(unittest.TestCase):
 
     def test_the_app_data_with_its_age_and_the_24h_change_from_1s(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][6] = -6; FMITrackerAppData["items"][2589][6] = -10')
+        self.run_('PriceHeadAppData["items"][2770][6] = -6; PriceHeadAppData["items"][2589][6] = -10')
         self.assertEqual(self.lines(2770), [('PH Price (1 min ago)', '1g 25s 50c -6%'), ('PH You sold (2 h ago)', '1g 19s')])
         # 50c that moved 10%: a few copper is noise, no percent
         self.assertEqual(self.lines(2589), [('PH Price (1 min ago)', '50c'), ('PH You bought (10 min ago)', '45c')])
@@ -98,11 +98,11 @@ class ItemTooltip(unittest.TestCase):
 
     def test_the_change_is_coloured_by_its_sign(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][6] = 2')
+        self.run_('PriceHeadAppData["items"][2770][6] = 2')
         self.assertEqual(self.raw(2770)[0][1].split(' ')[-1], '|cff4fd27a+2%|r')
-        self.run_('FMITrackerAppData["items"][2770][6] = -2')
+        self.run_('PriceHeadAppData["items"][2770][6] = -2')
         self.assertEqual(self.raw(2770)[0][1].split(' ')[-1], '|cfff07a6a-2%|r')
-        self.run_('FMITrackerAppData["items"][2770][6] = 0')
+        self.run_('PriceHeadAppData["items"][2770][6] = 0')
         self.assertNotIn('%', self.raw(2770)[0][1])
 
     def test_sells_shows_only_the_sure_buys(self):
@@ -110,43 +110,43 @@ class ItemTooltip(unittest.TestCase):
         cases = (('8500', '8,500+/day · 300 listed'), ('41.5', '41+/day · 300 listed'), ('0.5', '3+/week · 300 listed'),
                  ('0.1', None), ('0', None))
         for low, want in cases:
-            self.run_('FMITrackerAppData["items"][2770][7] = %s' % low)
+            self.run_('PriceHeadAppData["items"][2770][7] = %s' % low)
             got = [l for l in self.lines(2770) if l[0] == 'PH Sells']
             self.assertEqual(got, [('PH Sells', want)] if want else [], low)
-        self.run_('FMITrackerAppData["items"][2770][7] = nil')                    # an older app file: no line
+        self.run_('PriceHeadAppData["items"][2770][7] = nil')                    # an older app file: no line
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Sells'])
 
     def test_sells_says_how_many_are_listed_from_the_price_source(self):
         # 0.21.0 (owner, 12.12): "42+/day · 214 listed": the units on the AH beside the sure buys, from the same data as
         # the price (the scan, a newer search, else the app); never a "days of supply" (owner, 11.12)
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][7] = 30')
+        self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app's units
-        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 30}; FMITrackerAppData["at"] = 2000000 - 60')
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 30}; PriceHeadAppData["at"] = 2000000 - 60')
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))          # a newer search
-        self.run_('FMITrackerAppData["at"] = 2000000 - 10')
+        self.run_('PriceHeadAppData["at"] = 2000000 - 10')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app is newer again
-        self.run_('FMITrackerDB.live[2770] = nil')
+        self.run_('PriceHeadDB.live[2770] = nil')
         self.full_scan(2000000 - 5, {2770: (9000, 10, 13000)})
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))             # the addon's own scan
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770, None, None, 20, True))   # not ×20
 
     def test_listed_follows_the_newer_of_the_scan_and_a_search(self):
         self.app_data(at_offset=3600)
-        self.run_('FMITrackerAppData["items"][2770][7] = 30')
+        self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
-        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 60}')          # searched after the scan
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 60}')          # searched after the scan
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))
-        self.run_('FMITrackerDB.live[2770] = {11000, 1340, 2000000 - 900}')         # searched before the scan
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 900}')         # searched before the scan
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))
-        self.run_('FMITrackerDB.live[2770] = {11000, 0, 2000000 - 60}')             # a partly loaded search: unknown
+        self.run_('PriceHeadDB.live[2770] = {11000, 0, 2000000 - 60}')             # a partly loaded search: unknown
         self.assertIn(('PH Sells', '30+/day'), self.lines(2770))
 
     def test_listed_of_bag_gear_comes_from_its_scan(self):
         # gear with no plain scan price: its own name in the scan's gear, newer than the app's data
         self.app_data(at_offset=3600)
         krol = '|cffa335ee|Hitem:2244::::::::51:::::|h[Krol Blade]|h|r'
-        self.run_('FMITrackerAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, nil, 12}; '
+        self.run_('PriceHeadAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, nil, 12}; '
                   '_names[%r] = "Krol Blade"' % krol)
         self.full_scan(2000000 - 600, gear={2244: {'Krol Blade': (1000000, 4, 3)}}, looked=[2244])
         got = self.lines(2244, krol)
@@ -156,30 +156,30 @@ class ItemTooltip(unittest.TestCase):
     def test_sells_without_a_listed_count_stays_as_it_was(self):
         self.app_data()
         for units in ('0', 'nil'):
-            self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["items"][2770][3] = %s' % units)
+            self.run_('PriceHeadAppData["items"][2770][7] = 30; PriceHeadAppData["items"][2770][3] = %s' % units)
             self.assertIn(('PH Sells', '30+/day'), self.lines(2770), units)
 
     def test_the_order_price_sells_disenchant_trade(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["de"] = {[2770] = {20000, 1}}')
+        self.run_('PriceHeadAppData["items"][2770][7] = 30; PriceHeadAppData["de"] = {[2770] = {20000, 1}}')
         got = self.lines(2770)
         self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
         self.assertFlat(got)
 
     def test_only_the_newest_trade(self):
         self.app_data()
-        self.run_('FMITrackerAppData["bought"][2770] = {11000, 2000000 - 600}')
+        self.run_('PriceHeadAppData["bought"][2770] = {11000, 2000000 - 600}')
         self.assertEqual(self.lines(2770)[-1], ('PH You bought (10 min ago)', '1g 10s'))
-        self.run_('FMITrackerAppData["bought"][2770] = {11000, 2000000 - 3 * 86400}')
+        self.run_('PriceHeadAppData["bought"][2770] = {11000, 2000000 - 3 * 86400}')
         self.assertEqual(self.lines(2770)[-1], ('PH You sold (2 h ago)', '1g 19s'))
         self.assertEqual(len([l for l in self.lines(2770) if 'You ' in l[0]]), 1)
 
     def test_disenchant_is_green_when_it_beats_selling(self):
         self.app_data()                                                          # price 1g 25s 50c, after the cut 1g 19s 22c
-        self.run_('FMITrackerAppData["de"] = {[2770] = {20000, 1}}')
+        self.run_('PriceHeadAppData["de"] = {[2770] = {20000, 1}}')
         de = [r for l, r in self.raw(2770) if l == 'PH Expected Disenchant Value'][0]
         self.assertTrue(de.startswith('|cff4fd27a') and plain(de) == '~2g', de)
-        self.run_('FMITrackerAppData["de"] = {[2770] = {5000, 0}}')
+        self.run_('PriceHeadAppData["de"] = {[2770] = {5000, 0}}')
         self.assertIn(('PH Expected Disenchant Value', '50s+'), self.lines(2770))
         self.assertNotIn('|c', [r for l, r in self.raw(2770) if l == 'PH Expected Disenchant Value'][0])
 
@@ -192,39 +192,39 @@ class ItemTooltip(unittest.TestCase):
 
     def test_the_lines_can_be_switched_off(self):
         self.app_data()
-        self.run_('SlashCmdList["FMITRACKER"]("tooltip off")')
+        self.run_('SlashCmdList["PRICEHEAD"]("tooltip off")')
         self.assertEqual(self.lines(2770), [])
         self.assertEqual(self.lines(999), [])
 
     def test_a_live_search_alone_is_the_price_the_app_real_price_wins(self):
-        self.run_('FMITrackerAppData = nil; _t = 3000000; FMITrackerDB.live[2770] = {120, 5, 3000000 - 120}')
+        self.run_('PriceHeadAppData = nil; _t = 3000000; PriceHeadDB.live[2770] = {120, 5, 3000000 - 120}')
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])       # no app data: the lowest lot it saw
         self.adb()
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])
         self.app_data()
-        self.run_('FMITrackerDB.live[2770] = {11000, 340, 2000000 - 120}')
+        self.run_('PriceHeadDB.live[2770] = {11000, 340, 2000000 - 120}')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_a_searched_price_gets_its_24h_change_too(self):
         # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][6] = 25; FMITrackerDB.live[2770] = {11044, 340, 2000000 - 30}; '
-                  'FMITrackerAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
+        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11044, 340, 2000000 - 30}; '
+                  'PriceHeadAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 
     # ---------------------------------------------------------------- 0.16.0: craft cost and vendor
     def test_craft_cost_with_the_profit_in_brackets_after_sells(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        self.run_('PriceHeadAppData["items"][2770][7] = 30; PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
         got = self.lines(2770)
         self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Sells', 'PH Craft cost', 'PH You sold (2 h ago)'])
         self.assertIn(('PH Craft cost', '3s (+1g 16s 23c)'), got)              # 12550 * .95 - 300
 
     def test_the_cheapest_priced_recipe_per_item_made(self):
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 9999, 1}, {1, 2589, 10}, {2, 2589, 6}}}')
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 9999, 1}, {1, 2589, 10}, {2, 2589, 6}}}')
         self.assertIn(('PH Craft cost', '1s 50c (+1g 17s 73c)'), self.lines(2770))   # 300 for two: 150 each
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 9999, 1}}}')         # a reagent without a price
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 9999, 1}}}')         # a reagent without a price
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Craft cost'])
 
     # 0.24.0: craftsr[id] = {{made, {plain id, n, ...}, {rank id, n, rank id, n ...of slot 1}, {slot 2...}}, ...}
@@ -234,76 +234,76 @@ class ItemTooltip(unittest.TestCase):
     def test_a_slot_takes_the_ranked_alternative_that_has_a_price(self):
         self.app_data()
         # slot of two ranks: 9999 has no price, 2589 does (50 * 6 = 300); the plain 2589 x2 adds 100
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 2589, 6}}}}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 2589, 6}}}}')
         self.assertEqual(self.craft_line(), ['4s (+1g 15s 23c)'])
 
     def test_a_slot_takes_the_cheaper_of_two_priced_ranks(self):
         self.app_data()
         # rank 1 = 2770 (12550 each), rank 2 = 2589 (50 each): the cheaper wins; no plain reagents
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2770, 1, 2589, 6}}}}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2770, 1, 2589, 6}}}}')
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
 
     def test_a_slot_without_any_priced_rank_leaves_the_recipe_unpriced(self):
         self.app_data()
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 9998, 1}}}}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {2589, 2}, {9999, 6, 9998, 1}}}}')
         self.assertEqual(self.craft_line(), [])                                   # not the plain part alone
 
     def test_two_slots_add_up_and_made_divides(self):
         self.app_data()
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{2, {}, {9999, 1, 2589, 6}, {2589, 4}}}}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{2, {}, {9999, 1, 2589, 6}, {2589, 4}}}}')
         self.assertEqual(self.craft_line(), ['2s 50c (+1g 16s 73c)'])             # (300 + 200) / 2
 
     def test_without_craftsr_it_is_as_before(self):
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
 
     def test_crafts_and_craftsr_for_one_item_give_the_lower_cost(self):
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 10}}}; '    # 500
-                  'FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}')   # 300
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 10}}}; '    # 500
+                  'PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}')   # 300
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 2}}}')       # 100 now the cheaper
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 2}}}')       # 100 now the cheaper
         self.assertEqual(self.craft_line(), ['1s (+1g 18s 23c)'])
 
     def test_malformed_recipes_are_skipped_without_an_error(self):
         self.app_data()
         for bad in ('5', '"x"', '{1}', '{1, 7}', '{1, {}, 5}', '{1, {}, "x"}'):
-            self.run_('FMITrackerAppData["craftsr"] = {[2770] = {%s}}; FMITrackerAppData["crafts"] = {[2770] = {%s}}' % (bad, bad))
+            self.run_('PriceHeadAppData["craftsr"] = {[2770] = {%s}}; PriceHeadAppData["crafts"] = {[2770] = {%s}}' % (bad, bad))
             self.assertEqual(self.craft_line(), [], bad)
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = 5}; FMITrackerAppData["crafts"] = {[2770] = "x"}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = 5}; PriceHeadAppData["crafts"] = {[2770] = "x"}')
         self.assertEqual(self.craft_line(), [])
         # a good recipe next to the bad ones still prices
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {5, "x", {1, {}, {2589, 6}}}}; FMITrackerAppData["crafts"] = {[2770] = {7}}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {5, "x", {1, {}, {2589, 6}}}}; PriceHeadAppData["crafts"] = {[2770] = {7}}')
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
 
     def test_a_slot_rank_without_a_count_is_never_priced_from_half_a_pair(self):
         self.app_data()
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589}}}}')              # odd tail only: unpriced
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589}}}}')              # odd tail only: unpriced
         self.assertEqual(self.craft_line(), [])
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, "x"}}}}')         # n not a number
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589, "x"}}}}')         # n not a number
         self.assertEqual(self.craft_line(), [])
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6, 2770}}}}')     # the whole pair still counts
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6, 2770}}}}')     # the whole pair still counts
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])
 
     def test_the_crafts_pairs_are_read_the_same_with_craftsr_beside_them(self):
         # the app writes plain recipes to crafts only: pairs, no nested table, so the 0.23.0 loop reads the same numbers
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
-                  'FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 60}}}}')
-        self.assertEqual(self.ev('type(FMITrackerAppData.crafts[2770][1][2]) .. type(FMITrackerAppData.crafts[2770][1][3])'),
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
+                  'PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589, 60}}}}')
+        self.assertEqual(self.ev('type(PriceHeadAppData.crafts[2770][1][2]) .. type(PriceHeadAppData.crafts[2770][1][3])'),
                          'numbernumber')
         self.assertEqual(self.craft_line(), ['3s (+1g 16s 23c)'])                             # crafts' 300, not craftsr's 3000
 
     def test_a_craftsr_recipe_of_the_taught_item(self):
         self.app_data()
-        self.run_('FMITrackerAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '
-                  'FMITrackerAppData["items"][6068] = {9000, 8000, 4, 1}')
+        self.run_('PriceHeadAppData["craftsr"] = {[2770] = {{1, {}, {2589, 6}}}}; PriceHeadAppData["taught"] = {[6068] = 2770}; '
+                  'PriceHeadAppData["items"][6068] = {9000, 8000, 4, 1}')
         self.assertEqual(self.lines(6068), [('PH Price (1 min ago)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
 
     def test_a_loss_is_red_and_a_bound_piece_gets_the_cost_alone(self):
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2589] = {{1, 2770, 1}}}')
+        self.run_('PriceHeadAppData["crafts"] = {[2589] = {{1, 2770, 1}}}')
         raw = [r for l, r in self.raw(2589) if l == 'PH Craft cost'][0]
         self.assertIn('|cfff07a6a-', raw)
         self.assertEqual(plain(raw), '1g 25s 50c (-1g 25s 03c)')
@@ -311,8 +311,8 @@ class ItemTooltip(unittest.TestCase):
 
     def test_a_recipe_item_shows_the_cost_of_what_it_teaches(self):
         self.app_data()
-        self.run_('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; FMITrackerAppData["taught"] = {[6068] = 2770}; '
-                  'FMITrackerAppData["items"][6068] = {9000, 8000, 4, 1}')
+        self.run_('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; PriceHeadAppData["taught"] = {[6068] = 2770}; '
+                  'PriceHeadAppData["items"][6068] = {9000, 8000, 4, 1}')
         self.assertEqual(self.lines(6068), [('PH Price (1 min ago)', '90s'), ('PH Craft cost', '3s (+1g 16s 23c)')])
 
     def test_the_vendor_line_only_when_it_pays_more(self):
@@ -326,17 +326,17 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual([l[0] for l in got], ['PH Price (1 min ago)', 'PH Vendor beats the AH', 'PH You bought (10 min ago)'])
         self.assertIn(('PH Vendor beats the AH', '1s'), got)
         # bound: it cannot go to the AH, so it is weighed against disenchanting it
-        self.run_('FMITrackerAppData["de"] = {[2589] = {80, 1}}')
+        self.run_('PriceHeadAppData["de"] = {[2589] = {80, 1}}')
         bound = self.lines(2589, None, True)
         self.assertIn(('PH Vendor beats disenchant', '1s'), bound)
         self.assertFalse([l for l in bound if l[0] == 'PH Vendor beats the AH'])
-        self.run_('FMITrackerAppData["de"] = {[2589] = {500, 1}}')
+        self.run_('PriceHeadAppData["de"] = {[2589] = {500, 1}}')
         self.assertFalse([l for l in self.lines(2589, None, True) if l[0] in names])
 
     # ---------------------------------------------------------------- 0.17.0: Shift
     def test_shift_over_a_stack_shows_the_totals_with_a_blue_times(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][7] = 30; FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
+        self.run_('PriceHeadAppData["items"][2770][7] = 30; PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}')
         plain_lines = self.lines(2770, None, None, 20, False)
         self.assertEqual(plain_lines, self.lines(2770))                          # without Shift: one unit
         got = self.lines(2770, None, None, 20, True)
@@ -349,9 +349,9 @@ class ItemTooltip(unittest.TestCase):
 
     def test_shift_over_one_piece_lists_the_disenchant_results(self):
         self.app_data()
-        self.run_('FMITrackerAppData["de"] = {[4243] = {1250, 1, 1}}; '
-                  'FMITrackerAppData["deo"] = {{10940, 0.75, 1, 2, 10938, 0.2, 1, 2, 10978, 0.005, 1, 1}}; '
-                  'FMITrackerAppData["items"][10940] = {1200, 1100, 50}; '
+        self.run_('PriceHeadAppData["de"] = {[4243] = {1250, 1, 1}}; '
+                  'PriceHeadAppData["deo"] = {{10940, 0.75, 1, 2, 10938, 0.2, 1, 2, 10978, 0.005, 1, 1}}; '
+                  'PriceHeadAppData["items"][10940] = {1200, 1100, 50}; '
                   'local byId = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) '
                   'if id == 10940 then return "Strange Dust" end if id == 10938 then return "Lesser Magic Essence" end '
                   'return byId(id) end')
@@ -384,7 +384,7 @@ class ItemTooltip(unittest.TestCase):
         self.run_('_shift = true; IsShiftKeyDown = function() return _shift end; _btn = {count = 5}; '
                   '_tt = {lines = {}, AddDoubleLine = function(self, a) table.insert(self.lines, a) end, '
                   'AddLine = function(self, a) table.insert(self.lines, a) end, GetOwner = function() return _btn end}')
-        self.ev('FMITracker.addLines')(self.ev('_tt'), 2770, None)
+        self.ev('PriceHead.addLines')(self.ev('_tt'), 2770, None)
         self.assertTrue(self.ev('_tt.lines[1]').startswith('PH Price |cff66b3ff×5|r'))
         # Shift pressed over a button: its OnEnter runs again
         self.run_('_entered = 0; _btn.IsMouseOver = function() return true end; '
@@ -409,14 +409,14 @@ class ItemTooltip(unittest.TestCase):
     # ---------------------------------------------------------------- suffix variants
     def test_a_variant_from_the_scan_comes_first(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2),
                                                         'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
         self.assertEqual(self.lines(14121, EAGLE), [('PH Price (36 min ago)', '1g 80s · 2 listed')])   # no suffix in the label
 
     def test_a_variant_from_the_app_when_the_scan_has_none_or_is_old_or_elsewhere(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         want = [('PH Price (1 min ago)', '90s · 3 listed')]
         self.assertEqual(self.lines(14121, EAGLE), want)
         gear = {14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}
@@ -437,27 +437,27 @@ class ItemTooltip(unittest.TestCase):
 
     def test_any_suffix_from_the_app(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}, '
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}, '
                   '["Lodestone Hoop of the Owl"] = {20000, 18000, 2}, ["Silver Ring of the Eagle"] = {100, 100, 1}}')
         self.assertEqual(self.lines(14121, EAGLE), [('PH Any suffix (1 min ago)', '80s – 1g 80s · 3 listed')])
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
         self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '80s · 1 listed'))
 
     def test_any_suffix_from_the_app_carries_the_app_age_even_when_the_scan_looked(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
         self.full_scan(2000000 - 36 * 60, looked=[14121])
         self.assertEqual(self.lines(14121, EAGLE), [('PH Any suffix (1 min ago)', '80s · 1 listed')])
 
     def test_any_suffix_indexes_the_app_names_once_not_on_every_hover(self):
         self.app_data()
         self.run_('local vn = {} for i = 1, 2000 do vn["Thing " .. i .. " of the Owl"] = {i, i, 1} end; '
-                  'vn["Lodestone Hoop of the Bear"] = {9000, 8000, 1}; FMITrackerAppData["vn"] = vn; '
+                  'vn["Lodestone Hoop of the Bear"] = {9000, 8000, 1}; PriceHeadAppData["vn"] = vn; '
                   '_walks = 0; local p = pairs; pairs = function(t) if t == vn then _walks = _walks + 1 end return p(t) end')
         for _ in range(50):
             self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '80s · 1 listed'))
         self.assertLessEqual(self.ev('_walks'), 1)
-        self.run_('FMITrackerAppData = {["at"] = 2000000, ["items"] = {}, ["vn"] = {["Lodestone Hoop of the Owl"] = {20000, 18000, 1}}}')
+        self.run_('PriceHeadAppData = {["at"] = 2000000, ["items"] = {}, ["vn"] = {["Lodestone Hoop of the Owl"] = {20000, 18000, 1}}}')
         self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (1 min ago)', '1g 80s · 1 listed'))
 
     def test_shift_over_a_priced_variant_shows_any_suffix(self):
@@ -474,7 +474,7 @@ class ItemTooltip(unittest.TestCase):
     def test_shift_any_suffix_names_its_age_when_its_source_differs(self):
         # the price from the app, the other suffixes from the app too: one age, on the price line only
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
                   '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
         self.assertEqual(self.lines(14121, EAGLE, None, None, True),
                          [('PH Price (1 min ago)', '90s · 3 listed'), ('PH Any suffix', '50s – 90s · 5 listed')])
@@ -486,7 +486,7 @@ class ItemTooltip(unittest.TestCase):
     def test_shift_any_suffix_across_sources(self):
         # review 0.22.0: the price from the app, the scan saw only another suffix: the line shows, this suffix inside
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (5000, 2, 1)}}, looked=[14121])
         self.assertEqual(self.lines(14121, EAGLE, None, None, True),
                          [('PH Price (1 min ago)', '90s · 3 listed'), ('PH Any suffix (36 min ago)', '50s – 90s · 5 listed')])
@@ -494,25 +494,25 @@ class ItemTooltip(unittest.TestCase):
     def test_any_suffix_units_unknown_are_not_shown_as_a_count(self):
         # app data before 0.22.0 has no units in vn, a scan entry may lack them: no "listed" rather than too few
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000}, '
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000}, '
                   '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
         self.assertEqual(self.lines(14121, EAGLE, None, None, True),
                          [('PH Price (1 min ago)', '90s'), ('PH Any suffix', '50s – 90s')])
-        self.run_('FMITrackerAppData["vn"] = {}')                                  # this suffix not listed anywhere
+        self.run_('PriceHeadAppData["vn"] = {}')                                  # this suffix not listed anywhere
         self.full_scan(2000000 - 36 * 60, gear={14121: {'Lodestone Hoop of the Bear': (5000, None, 1)}}, looked=[14121])
         self.assertEqual(self.lines(14121, EAGLE)[0], ('PH Any suffix (36 min ago)', '50s'))
 
     def test_shift_any_suffix_not_on_a_bound_piece(self):
         # it helps a seller; a bound piece cannot be sold
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
                   '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}')
         self.assertEqual(self.lines(14121, EAGLE, True, None, True), [('PH Price (1 min ago)', '90s · 3 listed')])
 
     def test_shift_any_suffix_comes_before_the_disenchant_results(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
-                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}; FMITrackerAppData["de"] = {[14121] = {50000, 1}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {5000, 5000, 2}}; PriceHeadAppData["de"] = {[14121] = {50000, 1}}')
         got = [l[0] for l in self.lines(14121, EAGLE, None, None, True)]
         self.assertEqual(got[:3], ['PH Price (1 min ago)', 'PH Any suffix', 'PH Expected Disenchant Value'])
 
@@ -524,36 +524,36 @@ class ItemTooltip(unittest.TestCase):
 
     def test_shift_any_suffix_needs_another_suffix(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
         self.assertEqual(self.lines(14121, EAGLE, None, None, True), [('PH Price (1 min ago)', '90s · 3 listed')])
 
     def test_a_bonus_id_piece_without_a_suffix_has_its_own_price(self):
         self.app_data()
         band = '|cff1eff00|Hitem:14122::::::1002:::::|h[Plain Band]|h|r'
-        self.run_('FMITrackerAppData["vn"] = {["Plain Band"] = {500, 400, 1}}; _names[%r] = "Plain Band"; '
+        self.run_('PriceHeadAppData["vn"] = {["Plain Band"] = {500, 400, 1}}; _names[%r] = "Plain Band"; '
                   'local byId = C_Item.GetItemNameByID; C_Item.GetItemNameByID = function(id) '
                   'if id == 14122 then return "Plain Band" end return byId(id) end' % band)
         self.assertEqual(self.lines(14122, band), [('PH Price (1 min ago)', '5s · 1 listed')])
 
     def test_a_variant_without_any_price_gets_no_price_of_the_plain_item(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][14121] = {50000, 50000, 9}; FMITrackerAppData["vn"] = {}')
+        self.run_('PriceHeadAppData["items"][14121] = {50000, 50000, 9}; PriceHeadAppData["vn"] = {}')
         self.assertEqual(self.lines(14121, EAGLE), [('PH Not seen on the AH (1 min ago)',)])
 
     def test_an_enchanted_or_gemmed_piece_is_priced_as_the_plain_item(self):
         # 3 Dec 2026: an enchant or a gem does not change what the auction house lists
         self.app_data()
-        self.run_('FMITrackerAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, -11, 12}')
+        self.run_('PriceHeadAppData.items[2244] = {1120067, 1090099, 19, 2, 18.6, -11, 12}')
         krol = '|cffa335ee|Hitem:2244:1900::::::::51:::::|h[Krol Blade]|h|r'                 # enchanted: Crusader
         gemmed = '|cffa335ee|Hitem:2244::3001:::::::51:::::|h[Krol Blade]|h|r'
         got = self.lines(2244, krol)
         self.assertEqual(got, [('PH Price (1 min ago)', '112g 67c -11%'), ('PH Sells', '12+/day · 19 listed')])
         self.assertEqual(self.lines(2244, gemmed), got)
         # the scan's gear by the plain name prices an enchanted piece the app does not have
-        self.run_('FMITrackerAppData.items[2244] = nil; _names[%r] = "Krol Blade"' % krol)
+        self.run_('PriceHeadAppData.items[2244] = nil; _names[%r] = "Krol Blade"' % krol)
         self.full_scan(2000000 - 600, gear={2244: {'Krol Blade': (1249999, 6, 3)}}, looked=[2244])
         self.assertEqual(self.lines(2244, krol)[0], ('PH Price (10 min ago)', '124g 99s 99c'))
-        v = self.lua.eval('FMITracker.auctionVariant')
+        v = self.lua.eval('PriceHead.auctionVariant')
         self.assertFalse(v(krol))
         self.assertFalse(v(gemmed))
         self.assertTrue(v('|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r'))  # a suffix
@@ -569,18 +569,18 @@ class ItemTooltip(unittest.TestCase):
         self.full_scan(2000000 - 3 * 3600, {2770: (9000, 10, 13000)})            # the app looked later
         self.assertEqual(self.lines(999), [('PH Not seen on the AH (2 h ago)',)])
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
-        self.run_('FMITrackerAppData = {["items"] = {}}')                         # an old file without a time
+        self.run_('PriceHeadAppData = {["items"] = {}}')                         # an old file without a time
         self.assertEqual(self.lines(999), [('PH Not seen on the AH (10 min ago)',)])
-        self.run_('FMITrackerDB.scan = nil; fire("ADDON_LOADED", "FMITracker")')
+        self.run_('PriceHeadDB.scan = nil; fire("ADDON_LOADED", "PriceHead")')
         self.assertEqual(self.lines(999), [('PH Not seen on the AH',)])
         lua = R.LuaRuntime(unpack_returned_tuples=True)                         # no app data and no scan ever
-        lua.execute(R.PRELUDE); lua.execute('FMITrackerDB = nil'); R.load_addon(lua)
-        lua.globals().fire('ADDON_LOADED', 'FMITracker'); lua.globals().fire('PLAYER_LOGIN')
-        self.assertEqual(len(lua.eval('FMITracker.tooltipLines')(999, None)), 0)
+        lua.execute(R.PRELUDE); lua.execute('PriceHeadDB = nil'); R.load_addon(lua)
+        lua.globals().fire('ADDON_LOADED', 'PriceHead'); lua.globals().fire('PLAYER_LOGIN')
+        self.assertEqual(len(lua.eval('PriceHead.tooltipLines')(999, None)), 0)
 
     def test_not_seen_comes_first_before_disenchant(self):
         self.app_data()
-        self.run_('FMITrackerAppData["de"] = {[999] = {5000, 0}}')
+        self.run_('PriceHeadAppData["de"] = {[999] = {5000, 0}}')
         self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',), ('PH Expected Disenchant Value', '50s+')])
 
     def test_bound_grey_and_quest_items_get_nothing(self):
@@ -597,13 +597,13 @@ class ItemTooltip(unittest.TestCase):
         # 0.15.1 (owner, 7.12): a worn crafted piece still shows what it is worth; it cannot be sold, so no Sells line,
         # no "not seen", and disenchanting is not compared with a sale
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
-                  '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}; FMITrackerAppData["items"][2770][7] = 30')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}, '
+                  '["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}; PriceHeadAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
         self.assertEqual(self.lines(14121, EAGLE, True), [('PH Price (1 min ago)', '1g 80s · 2 listed')])
-        self.run_('FMITrackerDB.scan = nil; FMITrackerAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
+        self.run_('PriceHeadDB.scan = nil; PriceHeadAppData["vn"] = {["Lodestone Hoop of the Bear"] = {9000, 8000, 1}}')
         self.assertEqual(self.lines(14121, EAGLE, True), [('PH Any suffix (1 min ago)', '80s · 1 listed')])
-        self.run_('FMITrackerAppData["de"] = {[14121] = {50000, 1}}; FMITrackerAppData["sold"][14121] = {7000, 2000000 - 7200}')
+        self.run_('PriceHeadAppData["de"] = {[14121] = {50000, 1}}; PriceHeadAppData["sold"][14121] = {7000, 2000000 - 7200}')
         got = self.raw(14121, EAGLE, True)
         self.assertEqual([l for l, _ in got], ['PH Any suffix (1 min ago)', 'PH Expected Disenchant Value', 'PH You sold (2 h ago)'])
         self.assertNotIn('|c', got[1][1])                                         # never green for a bound piece
@@ -617,11 +617,11 @@ class ItemTooltip(unittest.TestCase):
                     'TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) _post = fn end}; GameTooltip = {}; '
                     'function tip() local t = {n = 0}; t.AddDoubleLine = function(self) self.n = self.n + 1 end; '
                     '  t.AddLine = t.AddDoubleLine; t.GetItem = function() return "x", nil end; return t end')
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         R.load_addon(lua)
-        lua.globals().fire('ADDON_LOADED', 'FMITracker')
+        lua.globals().fire('ADDON_LOADED', 'PriceHead')
         lua.globals().fire('PLAYER_LOGIN')
-        lua.execute('FMITrackerAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
+        lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
         n = '(function() local t = tip(); _post(t, {id = 999, type = 0, lines = %s}); return t.n end)()'
         self.assertEqual(lua.eval(n % '{{leftText = "Shiny Thing"}}'), 1)                    # not seen on the AH
         self.assertEqual(lua.eval(n % '{{leftText = "Shiny Thing"}, {leftText = "Soulbound"}}'), 0)
@@ -634,11 +634,11 @@ class ItemTooltip(unittest.TestCase):
                     'TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) _post = fn end}; GameTooltip = {}; '
                     'function tip() local t = {n = 0}; t.AddDoubleLine = function(self) self.n = self.n + 1 end; '
                     '  t.AddLine = t.AddDoubleLine; t.GetItem = function() return "x", nil end; return t end')
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         R.load_addon(lua)
-        lua.globals().fire('ADDON_LOADED', 'FMITracker')
+        lua.globals().fire('ADDON_LOADED', 'PriceHead')
         lua.globals().fire('PLAYER_LOGIN')
-        lua.execute('FMITrackerAppData = {["at"] = 1000000, ["items"] = {}}')
+        lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {}}')
         n = '(function() local t = tip(); _post(t, {id = 999, type = 0, lines = {{leftText = %r}}}); return t.n end)()'
         self.assertEqual(lua.eval(n % 'Shiny Thing'), 1)
         self.assertEqual(lua.eval(n % 'Warbound until equipped'), 0)
@@ -673,10 +673,10 @@ class ItemTooltip(unittest.TestCase):
 
     def test_the_drawn_colours_left_light_orange_values_white(self):
         self.app_data()
-        self.run_('FMITrackerAppData["items"][2770][6] = -6; '
+        self.run_('PriceHeadAppData["items"][2770][6] = -6; '
                   '_tt = {calls = {}, AddDoubleLine = function(self, ...) table.insert(self.calls, {"d", ...}) end, '
                   'AddLine = function(self, ...) table.insert(self.calls, {"l", ...}) end}')
-        self.ev('FMITracker.addLines')(self.ev('_tt'), 2770, None)
+        self.ev('PriceHead.addLines')(self.ev('_tt'), 2770, None)
         calls = [list(c.values()) for c in self.ev('_tt.calls').values()]
         self.assertEqual(len(calls), 2)
         for c in calls:
@@ -685,33 +685,33 @@ class ItemTooltip(unittest.TestCase):
             self.assertEqual([round(x, 2) for x in c[3:9]], [*ORANGE, 1, 1, 1])
         self.assertTrue(calls[0][2].endswith('|cfff07a6a-6%|r'))                   # red only for the signed change
         self.run_('_tt.calls = {}')
-        self.ev('FMITracker.addLines')(self.ev('_tt'), 999, None)                 # one-sided: not seen on the AH
+        self.ev('PriceHead.addLines')(self.ev('_tt'), 999, None)                 # one-sided: not seen on the AH
         call = list(self.ev('_tt.calls[1]').values())
         self.assertEqual(call[0], 'l')
         self.assertEqual([round(x, 2) for x in call[2:5]], list(ORANGE))
 
     def test_why_names_the_step_that_answered_a_variant(self):
         self.app_data()
-        self.run_('FMITrackerAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
-        self.ev('FMITracker.addLines')(self.ev('{AddDoubleLine = function() end, AddLine = function() end}'), 14121, EAGLE)
-        self.run_('SlashCmdList["FMITRACKER"]("why")')
+        self.run_('PriceHeadAppData["vn"] = {["Lodestone Hoop of the Eagle"] = {9000, 8000, 3}}')
+        self.ev('PriceHead.addLines')(self.ev('{AddDoubleLine = function() end, AddLine = function() end}'), 14121, EAGLE)
+        self.run_('SlashCmdList["PRICEHEAD"]("why")')
         said = self.ev('table.concat(_said, "\\n")')
         self.assertIn("step 2, the app's data", said)
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Eagle': (18000, 2, 2)}}, looked=[14121])
-        self.run_('_said = {}; SlashCmdList["FMITRACKER"]("why")')
+        self.run_('_said = {}; SlashCmdList["PRICEHEAD"]("why")')
         self.assertIn('step 1, the in-game scan', self.ev('table.concat(_said, "\\n")'))
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
-        self.run_('FMITrackerAppData["vn"] = {}; _said = {}; SlashCmdList["FMITRACKER"]("why")')
+        self.run_('PriceHeadAppData["vn"] = {}; _said = {}; SlashCmdList["PRICEHEAD"]("why")')
         self.assertIn('step 3, any suffix', self.ev('table.concat(_said, "\\n")'))
 
-    def test_ph_and_the_old_fmit_are_the_same_command(self):
-        self.assertEqual(self.ev('SLASH_FMITRACKER1'), '/ph')
-        self.assertEqual(self.ev('SLASH_FMITRACKER2'), '/fmit')
+    def test_the_command_is_ph_only(self):
+        self.assertEqual(self.ev('SLASH_PRICEHEAD1'), '/ph')
+        self.assertIsNone(self.ev('SLASH_PRICEHEAD2'))
 
     # ---------------------------------------------------------------- over a recipe
     def test_one_craft_cost_line_with_the_signed_profit(self):
         self.app_data()
-        cl = self.ev('FMITracker.craftLines')
+        cl = self.ev('PriceHead.craftLines')
         def got(reagents, made, out=2770):
             return [tuple(plain(v) for v in (l[1], l[2]) if v is not None) for l in cl(self.ev(reagents), out, made).values()]
         self.assertEqual(got('{{id = 2589, count = 6, name = "Linen"}}', 1), [('PH Craft cost', '3s (+1g 16s 23c)')])

@@ -1,4 +1,4 @@
--- FMI Tracker: what the character holds (bags, bank, mail items, professions). Part of the 0.14.2 module split.
+-- PriceHead: what the character holds (bags, bank, mail items, professions). Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)

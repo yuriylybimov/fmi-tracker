@@ -1,4 +1,4 @@
--- FMI Tracker: the auction prices you see and the full scan of the auction house. Part of the 0.14.2 module split.
+-- PriceHead: the auction prices you see and the full scan of the auction house. Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
@@ -7,8 +7,8 @@ local NoteSell = ns.NoteSell
 
 -- ---------------------------------------------------------------- live auction prices you see (0.6.0)
 -- While the auction house is open the game hands addons what it shows the player: the browse / search list (lowest
--- price and quantity per item) and the lots of one item. FMI Tracker keeps the newest reading per plain item in
--- FMITrackerDB.live[itemId] = {lowest copper per unit, quantity listed, time}. It never sends a search itself.
+-- price and quantity per item) and the lots of one item. PriceHead keeps the newest reading per plain item in
+-- PriceHeadDB.live[itemId] = {lowest copper per unit, quantity listed, time}. It never sends a search itself.
 -- Variants (suffix, pet species) are not kept. The oldest readings go first past MAX_LIVE.
 local MAX_LIVE = 3000
 local liveN = 0
@@ -75,7 +75,7 @@ end
 -- the game's own limit) unless AuctionDB (AHDB) is loaded: it asks for the same scan itself and both read the one answer.
 -- REPLICATE_ITEM_LIST_UPDATE says the list is there. It is read in chunks so the game does not stall: per plain item the
 -- lowest buyout per unit, the units listed and the real price (the price at 15% of the listed units, cheapest first, so a
--- few bait lots cannot fake it). Kept in FMITrackerDB.scan (the latest scan only), so it also survives a /reload; the
+-- few bait lots cannot fake it). Kept in PriceHeadDB.scan (the latest scan only), so it also survives a /reload; the
 -- app's data wins whenever it is newer. Nothing is ever bought or posted.
 local SCAN, scanAt, scanGen = {}, nil, 0
 -- 8c: gear in the bags, per variant: GEAR[itemId][name] = {lowest per unit, units, lots}; GEAR_IDS[itemId] = true for
@@ -83,14 +83,14 @@ local SCAN, scanAt, scanGen = {}, nil, 0
 -- app's variant name ("Mail Vest of the Bear").
 local GEAR, GEAR_IDS = {}, {}
 local scanState, scanOpenAt, scanHouse = nil, 0, nil                 -- nil, "waiting", "reading"; Save.lua asks ns.Scan.reading()
--- 0.11.2: FMI Tracker scans on its own, whatever else is installed. When the auction house opens it asks for the full
+-- 0.11.2: PriceHead scans on its own, whatever else is installed. When the auction house opens it asks for the full
 -- scan (at most every 15 min, the game's limit) and waits for the answer. The game sends REPLICATE_ITEM_LIST_UPDATE once
 -- with the data and then thousands of times while it loads item info: only the first one after opening is read (0.11.0
 -- started over on every one of them and stalled the game). The list is shared: if another addon asked first, its
 -- answer is read the same way. 1000 lots a frame, flat arrays, weapons and armour left out (their suffix variants would
 -- need an item link each), paused in combat. /ph scan off switches it off.
 -- 8c: except the weapon and armour ids in the bags (a set made when the read starts, a handful of ids): their lots get
--- one GetReplicateItemLink each and are kept per variant name in FMITrackerDB.scan.gear, for the tooltip's prices.
+-- one GetReplicateItemLink each and are kept per variant name in PriceHeadDB.scan.gear, for the tooltip's prices.
 local SCAN_BATCH = 1000
 local REAL_SHARE = 0.15
 local WAIT_TIMEOUT = 60
@@ -267,7 +267,7 @@ local function LoadScan()
     GEAR_IDS = type(DB.scan.gearIds) == "table" and DB.scan.gearIds or {}
   end
 end
--- 8e: which auction house a saved scan speaks for. FMITrackerDB is account-wide: a scan of the Horde house, or on Retail of
+-- 8e: which auction house a saved scan speaks for. PriceHeadDB is account-wide: a scan of the Horde house, or on Retail of
 -- another realm, says nothing of this one, and a scan with no house recorded is not used (the tooltip's rule). The house is a side: Alliance, Horde, or Neutral for the goblin auction houses.
 local function sideOf(f)
   if f == "Alliance" or f == "Horde" then return f end
@@ -290,8 +290,8 @@ local function here()
   if openHouse then return openHouse end
   return sideOf(UnitFactionGroup and UnitFactionGroup("player"))
 end
-FMITracker.live = function(itemId) return DB and DB.live and DB.live[itemId] end
-FMITracker.scan = function(itemId) return SCAN[itemId] end
+PriceHead.live = function(itemId) return DB and DB.live and DB.live[itemId] end
+PriceHead.scan = function(itemId) return SCAN[itemId] end
 -- 0.14.3: minutes until the game allows the next full scan (at least 1), or nil when one may be asked for now
 local function nextIn()
   local left = 900 - (now() - (DB and DB.ownScanAt or 0))

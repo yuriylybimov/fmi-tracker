@@ -1,4 +1,4 @@
-"""Runs the addon (the files of FMITracker.toc) in Lua against a fake of the WoW API: the logic of the addon, not the game."""
+"""Runs the addon (the files of PriceHead.toc) in Lua against a fake of the WoW API: the logic of the addon, not the game."""
 import sys
 import unittest
 from pathlib import Path
@@ -66,41 +66,41 @@ class Addon(unittest.TestCase):
         self.g.fire('BANKFRAME_CLOSED')
         self.lua.execute('_mail = {{sender="AH", subject="x", money=0, daysLeft=20, att={2589, 7}}}')
         self.g.fire('MAIL_SHOW')
-        get = lambda path: self.lua.eval('FMITrackerDB.%s' % path)
+        get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
         self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].bags.v19019'), get('chars["Orakh Gorehowl"].bank[765]'),
                           get('chars["Orakh Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
 
 
     def test_character_records_its_faction(self):
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'), 'Horde')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Horde')
         self.lua.execute('function UnitFactionGroup(u) return "Alliance" end')    # a login of another side
         self.g.fire('PLAYER_LOGIN')
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'), 'Alliance')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Alliance')
         self.lua.execute('function UnitFactionGroup(u) return "Neutral" end')     # a Pandaren before choosing
         self.g.fire('PLAYER_LOGIN')
-        self.assertIsNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
 
     def test_no_faction_when_the_client_has_no_faction_function_or_says_neutral(self):
-        self.lua.execute('UnitFactionGroup = nil; FMITrackerDB.chars["Orakh Gorehowl"].faction = "Horde"')
+        self.lua.execute('UnitFactionGroup = nil; PriceHeadDB.chars["Orakh Gorehowl"].faction = "Horde"')
         self.g.fire('PLAYER_LOGIN')                                               # nothing errors, the stale value goes
-        self.assertIsNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].level'), 12)
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].level'), 12)
         lua, g = R.boot()                                                         # a fresh state: "Neutral" on the first login
-        lua.execute('function UnitFactionGroup(u) return "Neutral" end; FMITrackerDB.chars = {}')
+        lua.execute('function UnitFactionGroup(u) return "Neutral" end; PriceHeadDB.chars = {}')
         g.fire('PLAYER_LOGIN')
-        self.assertIsNone(lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
 
     def test_file_records_its_region(self):
-        self.assertEqual(self.lua.eval('FMITrackerDB.region'), 'eu')
+        self.assertEqual(self.lua.eval('PriceHeadDB.region'), 'eu')
         self.lua.execute('_region = 1')
         self.g.fire('PLAYER_LOGIN')
-        self.assertEqual(self.lua.eval('FMITrackerDB.region'), 'us')
+        self.assertEqual(self.lua.eval('PriceHeadDB.region'), 'us')
         self.lua.execute('_region = 99')
         self.g.fire('PLAYER_LOGIN')
-        self.assertIsNone(self.lua.eval('FMITrackerDB.region'))
-        self.lua.execute('GetCurrentRegion = nil; FMITrackerDB.region = "eu"')
+        self.assertIsNone(self.lua.eval('PriceHeadDB.region'))
+        self.lua.execute('GetCurrentRegion = nil; PriceHeadDB.region = "eu"')
         self.g.fire('PLAYER_LOGIN')
-        self.assertIsNone(self.lua.eval('FMITrackerDB.region'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.region'))
 
     def test_bound_units_are_counted_apart_in_bags_and_bank(self):
         """0.15.0: the app hides what cannot be sold; a piece bound after being worn has an id that is sellable
@@ -109,7 +109,7 @@ class Addon(unittest.TestCase):
                          ' { id = 4306, n = 3, bound = true } }')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        me = 'FMITrackerDB.chars["Orakh Gorehowl"]'
+        me = 'PriceHeadDB.chars["Orakh Gorehowl"]'
         get = lambda path: self.lua.eval(me + path)
         self.assertEqual((get('.bags[15002]'), get('.boundBags[15002]'), get('.boundBags[4306]'), get('.boundBags[2770]')),
                          (2, 1, 3, None))
@@ -123,14 +123,14 @@ class Addon(unittest.TestCase):
         self.lua.execute('_bags = {[2770]=30}')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        self.assertEqual(self.lua.eval('next(FMITrackerDB.chars["Orakh Gorehowl"].boundBags)'), None)
-        self.assertIsNotNone(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"].boundBags'))
+        self.assertEqual(self.lua.eval('next(PriceHeadDB.chars["Orakh Gorehowl"].boundBags)'), None)
+        self.assertIsNotNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].boundBags'))
 
     def test_the_client_vendor_price_of_items_it_sees_is_kept_with_when(self):
         self.lua.execute('_bags = {[2770]=30,[19019]=1}; _links[19019] = "|Hitem:19019::::::::60::::2:6652:1472|h"')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        get = lambda path: self.lua.eval('FMITrackerDB.sell%s' % path)
+        get = lambda path: self.lua.eval('PriceHeadDB.sell%s' % path)
         self.assertEqual((get('[2770][1]'), get('[2770][2]'), get('[2770][3]')), (10, 1000000, 1000000))
         self.assertIsNone(get('[19019]'))                     # a variant is not a plain item
         self.lua.execute('_t = _t + 60')
@@ -147,11 +147,11 @@ class Addon(unittest.TestCase):
     def test_every_kept_vendor_price_is_asked_again_after_a_login(self):
         # 0.19.0 (9 Dec 2026): a hotfix cut Golem Heart's vendor price 2g 50s -> 50s; the price kept on 5 Dec stayed,
         # because a price was only refreshed when the item was seen again. Now each login asks the client again.
-        self.lua.execute('FMITrackerDB.sell = {[2770] = {25000, 1, 2}, [2589] = {13, 1, 2}}; _t = _t + 100')
+        self.lua.execute('PriceHeadDB.sell = {[2770] = {25000, 1, 2}, [2589] = {13, 1, 2}}; _t = _t + 100')
         self.g.fire('PLAYER_LOGIN')
         while self.lua.eval('#_timers') > 0:
             self.g.run_timers()
-        get = lambda path: self.lua.eval('FMITrackerDB.sell%s' % path)
+        get = lambda path: self.lua.eval('PriceHeadDB.sell%s' % path)
         self.assertEqual((get('[2770][1]'), get('[2770][2]'), get('[2770][3]')), (10, 1000100, 1000100))   # new price
         self.assertEqual((get('[2589][1]'), get('[2589][2]'), get('[2589][3]')), (13, 1, 1000100))         # same: checked
 
@@ -160,24 +160,24 @@ class Addon(unittest.TestCase):
                          '_loaded = false; local f = C_Item.GetItemInfo; '
                          'C_Item.GetItemInfo = function(id) if id == 273127 and not _loaded then return nil end '
                          'if id == 273127 then return "n", "l", 1, 1, 1, "c", "s", 20, "", 0, 5000 end return f(id) end; '
-                         'FMITrackerDB.sell = {[273127] = {25000, 1, 2}}; _t = _t + 100')
+                         'PriceHeadDB.sell = {[273127] = {25000, 1, 2}}; _t = _t + 100')
         self.g.fire('PLAYER_LOGIN')
         while self.lua.eval('#_timers') > 0:
             self.g.run_timers()
         self.assertEqual(self.lua.eval('_asked[1]'), 273127)
-        self.assertEqual(self.lua.eval('FMITrackerDB.sell[273127][1]'), 25000)        # not loaded yet: kept as it was
+        self.assertEqual(self.lua.eval('PriceHeadDB.sell[273127][1]'), 25000)        # not loaded yet: kept as it was
         self.lua.execute('_loaded = true')
         self.g.fire('ITEM_DATA_LOAD_RESULT', 2770, True)                              # another item: nothing
-        self.assertEqual(self.lua.eval('FMITrackerDB.sell[273127][1]'), 25000)
+        self.assertEqual(self.lua.eval('PriceHeadDB.sell[273127][1]'), 25000)
         self.g.fire('ITEM_DATA_LOAD_RESULT', 273127, True)
-        self.assertEqual((self.lua.eval('FMITrackerDB.sell[273127][1]'), self.lua.eval('FMITrackerDB.sell[273127][2]')),
+        self.assertEqual((self.lua.eval('PriceHeadDB.sell[273127][1]'), self.lua.eval('PriceHeadDB.sell[273127][2]')),
                          (5000, 1000100))
 
     def test_an_item_the_client_has_not_loaded_gives_no_vendor_price(self):
         self.lua.execute('C_Item.GetItemInfo = function(id) return nil end; _bags = {[2770]=30}')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        self.assertIsNone(self.lua.eval('FMITrackerDB.sell and FMITrackerDB.sell[2770]'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.sell and PriceHeadDB.sell[2770]'))
 
     def test_empty_reading_at_logout_keeps_the_last_real_holdings(self):
         self.lua.execute('_bags = {[2770]=30}')
@@ -185,7 +185,7 @@ class Addon(unittest.TestCase):
         self.g.run_timers()
         self.lua.execute('_bags = {}; _money = 0')                              # what the client answers during logout / reload
         self.g.fire('PLAYER_LOGOUT')
-        get = lambda path: self.lua.eval('FMITrackerDB.%s' % path)
+        get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
         self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].money') > 0), (30, True))
 
     def test_mail_without_invoice_data_yet_is_looked_at_again(self):
@@ -244,7 +244,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('_mail = {}')
         self.g.fire('MAIL_SHOW')
         self.g.fire('MAIL_CLOSED')
-        self.assertEqual(self.lua.eval('FMITracker.unsaved()'), 0)
+        self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 0)
 
     def test_a_returned_lot_of_several_stacks_counts_every_attachment(self):
         # 25 Stonescale Eel cancelled come back as one mail with 20 + 5 (11 Dec: only the 20 were logged)
@@ -262,18 +262,18 @@ class Addon(unittest.TestCase):
         self.lua.execute('function GetProfessions() return 3, nil, nil, 5, 2 end '
                          'function GetProfessionInfo(i) return "n", "i", i * 10, 300, 0, 0, ({[2]=185,[3]=171,[5]=356})[i] end')
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars["Orakh Gorehowl"] and 1 or 0') + self.lua.eval('FMITrackerDB.chars[next(FMITrackerDB.chars)].prof[171]'), 1 + 30)
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"] and 1 or 0') + self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[171]'), 1 + 30)
         self.lua.execute('function GetProfessions() return nil end')
         self.g.fire('PLAYER_LOGOUT')
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars[next(FMITrackerDB.chars)].prof[185]'), 20)
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[185]'), 20)
 
     def test_professions_fall_back_to_skill_names(self):
         self.lua.execute('function GetNumSkillLines() return 2 end '
                          'function GetSkillLineInfo(i) if i == 1 then return "Professions", true end return "Cooking", false, 0, 75 end')
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.lua.eval('FMITrackerDB.chars[next(FMITrackerDB.chars)].profNames.Cooking'), 75)
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].profNames.Cooking'), 75)
 
-    get = lambda self, path: self.lua.eval('FMITrackerDB.%s' % path)
+    get = lambda self, path: self.lua.eval('PriceHeadDB.%s' % path)
 
     def test_bank_tabs_are_asked_from_the_game_like_bagbrother_does(self):
         # Forever / modern client: purchased tabs from C_Bank.FetchPurchasedBankTabData, the tab id is the container id
@@ -301,9 +301,9 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.get('chars["Orakh Gorehowl"].bank[2840]'), 210)
 
     def reload(self):
-        """A /reload: the addon runs again with the saved FMITrackerDB (and a fresh per-session mail cache)."""
+        """A /reload: the addon runs again with the saved PriceHeadDB (and a fresh per-session mail cache)."""
         R.load_addon(self.lua)
-        self.g.fire('ADDON_LOADED', 'FMITracker')
+        self.g.fire('ADDON_LOADED', 'PriceHead')
         self.g.fire('PLAYER_LOGIN')
 
     def test_a_mail_read_without_the_buyer_and_again_with_him_is_one_sale(self):
@@ -319,7 +319,7 @@ class Addon(unittest.TestCase):
     def test_a_mail_logged_by_an_older_version_with_the_buyer_is_not_logged_again(self):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=760, daysLeft=29.5, invoice={type="seller",name="Copper Ore",player="Drath",bid=800,buyout=800,deposit=100,cut=40,count=1}}}')
         minute = int(self.lua.eval('math.floor((_t + 29.5 * 86400) / 60)'))
-        self.lua.execute('FMITrackerDB.seen["seller:Copper Ore:Drath:800:100:40:1:%d"] = _t - 60' % minute)
+        self.lua.execute('PriceHeadDB.seen["seller:Copper Ore:Drath:800:100:40:1:%d"] = _t - 60' % minute)
         self.g.fire('MAIL_SHOW')
         self.assertEqual(self.rows(), [])
 
@@ -346,7 +346,7 @@ class Addon(unittest.TestCase):
     def test_old_dedupe_keys_from_0_1_0_still_count_as_logged(self):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice={type="seller",name="Copper Ore",player="B",bid=8000,buyout=8000,deposit=300,cut=400,count=20}}}')
         minute = '%d' % ((1000000 + 29.5 * 86400) // 60)
-        self.lua.execute('FMITrackerDB.seen["seller:Copper Ore:B:8000:300:400:20:%s"] = _t; FMITrackerDB.seenN = nil' % minute)
+        self.lua.execute('PriceHeadDB.seen["seller:Copper Ore:B:8000:300:400:20:%s"] = _t; PriceHeadDB.seenN = nil' % minute)
         self.g.fire('MAIL_SHOW')
         self.assertEqual(self.rows(), [])
 
@@ -357,10 +357,10 @@ class Addon(unittest.TestCase):
         self.g.fire('MAIL_SHOW')
 
     def shown(self):
-        return bool(self.lua.eval('FMITracker.promptShown()'))
+        return bool(self.lua.eval('PriceHead.promptShown()'))
 
     def popup(self):
-        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder popup")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder popup")')
 
     def test_closing_the_mailbox_with_new_entries_offers_a_save_and_the_button_reloads(self):
         self.popup()
@@ -370,8 +370,8 @@ class Addon(unittest.TestCase):
         self.sale()
         self.g.fire('MAIL_CLOSED')
         self.assertTrue(self.shown())
-        self.assertEqual(self.lua.eval('FMITracker.unsaved()'), 1)
-        self.lua.execute('FMITracker.save()')
+        self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 1)
+        self.lua.execute('PriceHead.save()')
         self.assertEqual(self.lua.eval('_reloads'), 1)
 
     def test_never_in_combat_or_an_instance_it_comes_back_after(self):
@@ -383,7 +383,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('_combat = false')
         self.g.fire('PLAYER_REGEN_ENABLED')
         self.assertTrue(self.shown())
-        self.lua.execute('FMITracker.later(); _instance = true; _t = _t + 1801')
+        self.lua.execute('PriceHead.later(); _instance = true; _t = _t + 1801')
         self.lua.execute('_bags = {[2770]=30}')
         self.g.fire('MERCHANT_SHOW')
         self.lua.execute('_bags = {[2770]=10}')
@@ -398,23 +398,23 @@ class Addon(unittest.TestCase):
         self.popup()
         self.sale()
         self.g.fire('MAIL_CLOSED')
-        self.lua.execute('FMITracker.later()')
+        self.lua.execute('PriceHead.later()')
         self.assertFalse(self.shown())
         self.g.fire('MAIL_CLOSED')
         self.assertFalse(self.shown())                                  # nothing new since "Later"
-        self.lua.execute('SlashCmdList["FMITRACKER"]("prompt off")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("prompt off")')
         self.lua.execute('_mail[2] = {sender="AH", subject="s2", money=500, daysLeft=29.4, invoice={type="seller",name="Copper Ore",player="C",bid=600,buyout=600,deposit=10,cut=30,count=1}}')
         self.g.fire('MAIL_SHOW')
         self.g.fire('MAIL_CLOSED')
         self.assertFalse(self.shown())
-        self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'off')
-        self.lua.execute('SlashCmdList["FMITRACKER"]("save")')
+        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'off')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("save")')
         self.assertEqual(self.lua.eval('_reloads'), 1)
 
     def test_the_time_of_the_write_is_kept(self):
         self.lua.execute('_t = 1234567')
         self.g.fire('PLAYER_LOGOUT')
-        self.assertEqual(self.lua.eval('FMITrackerDB.savedAt'), 1234567)
+        self.assertEqual(self.lua.eval('PriceHeadDB.savedAt'), 1234567)
 
     # ------------------------------------------------------------ tooltip lines from the app (0.5.0)
     def lines(self, item_id, link=None):
@@ -423,11 +423,11 @@ class Addon(unittest.TestCase):
         def plain(v):
             v = re.sub(r'\|TInterface\\MoneyFrame\\UI-(Gold|Silver|Copper)Icon[^|]*\|t', lambda m: m.group(1)[0].lower(), v)
             return re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', v)
-        t = self.lua.eval('FMITracker.tooltipLines')(item_id, link)
+        t = self.lua.eval('PriceHead.tooltipLines')(item_id, link)
         return [tuple(plain(v) for v in (l[1], l[2]) if v is not None) for l in t.values()]
 
     def app_data(self, at_offset=0):
-        self.lua.execute('_t = 2000000; FMITrackerAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", ["at"] = %d, '
+        self.lua.execute('_t = 2000000; PriceHeadAppData = {["v"] = 1, ["house"] = "Horde #113", ["region"] = "EU", ["at"] = %d, '
                          '["items"] = {[2770] = {12550, 11000, 300, 3, 41.5}, [2589] = {50, 49, 12, 0}}, ["watch"] = {[2770] = true}, '
                          '["sold"] = {[2770] = {11900, 2000000 - 7200}}, ["bought"] = {[2589] = {45, 2000000 - 600}}}' % (2000000 - at_offset))
 
@@ -437,7 +437,7 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.lines(2770), [('PH Price (1 min ago)', '1g 25s 50c'), ('PH You sold (2 h ago)', '1g 19s')])
         self.assertEqual(self.lines(2589), [('PH Price (1 min ago)', '50c'), ('PH You bought (10 min ago)', '45c')])
         self.assertEqual(self.lines(999), [('PH Not seen on the AH (1 min ago)',)])
-        self.lua.execute('FMITrackerAppData["items"][2770][6] = -6; FMITrackerAppData["items"][2589][6] = 1')
+        self.lua.execute('PriceHeadAppData["items"][2770][6] = -6; PriceHeadAppData["items"][2589][6] = 1')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c -6%'))
         self.assertEqual(self.lines(2589)[0], ('PH Price (1 min ago)', '50c'))                 # under 1s: no percent
 
@@ -449,7 +449,7 @@ class Addon(unittest.TestCase):
 
     def test_a_suffix_variant_gets_its_own_price_by_name(self):
         self.app_data()
-        self.lua.execute('FMITrackerAppData["vn"] = {["Aboriginal Vest of the Eagle"] = {9000, 8000, 3}}; '
+        self.lua.execute('PriceHeadAppData["vn"] = {["Aboriginal Vest of the Eagle"] = {9000, 8000, 3}}; '
                          'C_Item.GetItemInfo = function(x) if type(x) == "string" then return x:match("%[(.-)%]") end return "n" end')
         got = self.lines(14121, '|cff1eff00|Hitem:14121::::::1234:::::|h[Aboriginal Vest of the Eagle]|h|r')
         self.assertEqual(got[0], ('PH Price (1 min ago)', '90s · 3 listed'))     # 0.22.0: its units listed
@@ -458,7 +458,7 @@ class Addon(unittest.TestCase):
                          [('PH Any suffix (1 min ago)', '80s · 3 listed')])   # 0.22.0: was "Similar"
 
     def test_the_default_bonus_id_is_not_a_variant_a_real_bonus_is(self):
-        v = self.lua.eval('FMITracker.isVariant')
+        v = self.lua.eval('PriceHead.isVariant')
         self.assertFalse(v('|cffffffff|Hitem:3577::::::::42:1491:::1:3524::::::|h[Gold Bar]|h|r'))
         self.assertTrue(v('|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r'))
         self.assertTrue(v('|cffffffff|Hitem:3577:15:::::::42|h[Gold Bar]|h|r'))           # an enchant
@@ -466,15 +466,15 @@ class Addon(unittest.TestCase):
     def test_a_recipe_tooltip_with_the_link_of_the_made_item_gets_the_recipe_price(self):
         self.app_data()
         self.lua.execute('_tt = {lines = {}, AddDoubleLine = function(self, a, b) table.insert(self.lines, a) end, AddLine = function(self, a) table.insert(self.lines, a) end}')
-        self.lua.eval('FMITracker.addLines')(self.lua.eval('_tt'), 2770, '|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r')
+        self.lua.eval('PriceHead.addLines')(self.lua.eval('_tt'), 2770, '|cffffffff|Hitem:3577::::::::42:1491:::1:6652::::::|h[Gold Bar]|h|r')
         got = list(self.lua.eval('_tt.lines').values())
         self.assertIn('PH Price (1 min ago)', got)                                    # the made item's (variant) link is ignored
 
     def test_old_prices_say_so_and_the_lines_can_be_switched_off(self):
         self.app_data(at_offset=8 * 3600)
         self.assertEqual(self.lines(2770)[0], ('PH Price (8 h ago)', '1g 25s 50c'))   # the age without colour
-        self.assertEqual(self.lua.eval('FMITracker.tooltipLines')(2770, None)[1][1], 'PH Price (8 h ago)')
-        self.lua.execute('SlashCmdList["FMITRACKER"]("tooltip off")')
+        self.assertEqual(self.lua.eval('PriceHead.tooltipLines')(2770, None)[1][1], 'PH Price (8 h ago)')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("tooltip off")')
         self.assertEqual(self.lines(2770), [])
 
     # ------------------------------------------------------------ 0.13.0: your disenchants
@@ -513,8 +513,8 @@ class Addon(unittest.TestCase):
         g.fire('LOOT_OPENED')                                     # both fire in the game: one record
 
     def de_rows(self):
-        n = int(self.lua.eval('FMITrackerDB.de and #FMITrackerDB.de or 0'))
-        return [self.lua.eval('FMITrackerDB.de[%d]' % (i + 1)).split('|') for i in range(n)]
+        n = int(self.lua.eval('PriceHeadDB.de and #PriceHeadDB.de or 0'))
+        return [self.lua.eval('PriceHeadDB.de[%d]' % (i + 1)).split('|') for i in range(n)]
 
     def test_a_disenchant_of_the_clicked_item_is_recorded_once_with_what_came_out(self):
         self.de_setup()
@@ -576,13 +576,13 @@ class Addon(unittest.TestCase):
 
     def test_the_tooltip_says_what_disenchanting_gives_and_how_much_over_the_lowest_lot(self):
         self.app_data()
-        self.lua.execute('FMITrackerAppData["items"][4243] = {900, 800, 4, 1}; FMITrackerAppData["de"] = {[4243] = {1250, 1}, [4244] = {300, 0}}')
+        self.lua.execute('PriceHeadAppData["items"][4243] = {900, 800, 4, 1}; PriceHeadAppData["de"] = {[4243] = {1250, 1}, [4244] = {300, 0}}')
         self.assertIn(('PH Expected Disenchant Value', '~12s 50c'), self.lines(4243))      # green: beats 9s after the cut
         self.assertIn(('PH Expected Disenchant Value', '3s+'), self.lines(4244))
         self.assertFalse([l for l in self.lines(2770) if l[0] == 'PH Expected Disenchant Value'])
 
     def test_without_app_data_nothing_is_added(self):
-        self.lua.execute('FMITrackerAppData = nil')
+        self.lua.execute('PriceHeadAppData = nil')
         self.assertEqual(self.lines(2770), [])
 
     # ------------------------------------------------------------ live auction prices you see (0.6.0)
@@ -594,7 +594,7 @@ class Addon(unittest.TestCase):
           ' GetItemSearchResultInfo = function(k, i) return _items[k.itemID][i] end }')
 
     def live(self, item_id):
-        v = self.lua.eval('FMITracker.live')(item_id)
+        v = self.lua.eval('PriceHead.live')(item_id)
         return None if v is None else (v[1], v[2], v[3])
 
     def test_browse_commodity_and_item_results_are_kept_variants_are_not(self):
@@ -638,23 +638,23 @@ class Addon(unittest.TestCase):
 
     def test_the_live_price_leads_the_tooltip_and_needs_no_app_data(self):
         self.lua.execute(self.AH)
-        self.lua.execute('FMITrackerAppData = nil; _t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 12550, totalQuantity = 340}}')
+        self.lua.execute('PriceHeadAppData = nil; _t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 12550, totalQuantity = 340}}')
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.lua.execute('_t = 3000120')
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1g 25s 50c')])
         self.app_data()                                                       # the app's data, older than the search
         self.lua.execute('_t = 3000120; _browse[1].minPrice = 11000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s'))      # what you searched is the freshest
-        self.lua.execute('FMITrackerAppData["at"] = 3000120')                 # the app's data newer: its real price
+        self.lua.execute('PriceHeadAppData["at"] = 3000120')                 # the app's data newer: its real price
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_live_prices_survive_a_reload_and_old_ones_hide(self):
         self.lua.execute(self.AH)
         self.lua.execute('_t = 3000000; _browse = {{itemKey = {itemID = 2770, itemSuffix = 0, battlePetSpeciesID = 0}, minPrice = 120, totalQuantity = 5}}')
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-        self.g.fire('ADDON_LOADED', 'FMITracker')                             # the saved table is read again after a reload
+        self.g.fire('ADDON_LOADED', 'PriceHead')                             # the saved table is read again after a reload
         self.assertEqual(self.live(2770), (120, 5, 3000000))
-        self.lua.execute('FMITrackerAppData = nil; _t = 3000000 + 7 * 3600')
+        self.lua.execute('PriceHeadAppData = nil; _t = 3000000 + 7 * 3600')
         self.assertEqual(self.lines(2770), [('PH Price (7 h ago)', '1s 20c')])
         self.lua.execute('_t = 3000000 + 25 * 3600')
         self.assertEqual(self.lines(2770), [])                                # older than a day: hidden
@@ -680,7 +680,7 @@ class Addon(unittest.TestCase):
         self.drain()
 
     def scan(self, item_id):
-        v = self.lua.eval('FMITracker.scan')(item_id)
+        v = self.lua.eval('PriceHead.scan')(item_id)
         return None if v is None else (v[1], v[2], v[3])
 
     def test_the_full_scan_is_read_once_lowest_per_unit_gear_left_out(self):
@@ -700,8 +700,8 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.scan(2589), (60, 2, 3000000))             # a bid-only lot (buyout 0) left out
         self.assertIsNone(self.scan(15000))                             # weapons and armour are not read at all
         self.assertIsNone(self.scan(15001))
-        self.assertEqual(self.lua.eval('FMITrackerDB.scan.faction'), 'Horde')   # 0.11.3: the side, for the app's price check
-        self.assertTrue(self.lua.eval('FMITrackerDB.scan.char'))
+        self.assertEqual(self.lua.eval('PriceHeadDB.scan.faction'), 'Horde')   # 0.11.3: the side, for the app's price check
+        self.assertTrue(self.lua.eval('PriceHeadDB.scan.char'))
 
     def test_gear_in_the_bags_is_read_by_variant_in_the_full_scan(self):
         # 8c: links only for the lots of weapon / armour ids that are in the bags (not bound), priced per variant name
@@ -720,13 +720,13 @@ class Addon(unittest.TestCase):
         self.assertEqual(sorted(self.lua.eval('_linked').values()), [1, 2, 3])          # only the bag piece's lots
         self.assertEqual(self.scan(2770), (120, 20, 3000000))                          # plain items as before
         self.assertIsNone(self.scan(15000))                                            # gear is not a plain price
-        g = self.lua.eval('FMITrackerDB.scan.gear[15000]')
+        g = self.lua.eval('PriceHeadDB.scan.gear[15000]')
         self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2))     # lowest, units, lots
         self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1))
-        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gear[15001]'))              # not in the bags: skipped
-        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gear[15002]'))              # bound: cannot be sold
-        self.assertTrue(self.lua.eval('FMITrackerDB.scan.gearIds[15000]'))             # looked for, even with no lots
-        self.assertIsNone(self.lua.eval('FMITrackerDB.scan.gearIds[15001]'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15001]'))              # not in the bags: skipped
+        self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15002]'))              # bound: cannot be sold
+        self.assertTrue(self.lua.eval('PriceHeadDB.scan.gearIds[15000]'))             # looked for, even with no lots
+        self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gearIds[15001]'))
         said = self.lua.eval('_said[#_said]')
         self.assertIn('Read 1 lots of 1 items', said)
         self.assertIn('3 lots of gear in your bags by variant', said)
@@ -760,7 +760,7 @@ class Addon(unittest.TestCase):
         said = self.lua.eval('_said[#_said]')
         self.assertIn('scan done, you can close the auction house.|r Read 4500 lots of 1 items', said)
         # 0.11.5: closing the window while the game still holds the list: the read goes on and is saved
-        self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; FMITrackerDB.ownScanAt = 0')
+        self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; PriceHeadDB.ownScanAt = 0')
         self.g.fire('AUCTION_HOUSE_CLOSED')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
@@ -768,7 +768,7 @@ class Addon(unittest.TestCase):
         self.drain()
         self.assertEqual(self.scan(2589), (50, 4500, 3005000))
         # ... but when the list goes away with it, nothing of the cut scan is saved
-        self.lua.execute('_t = 3010000; for i = 1, 4500 do _repl[i] = {2840, 1, 70} end; FMITrackerDB.ownScanAt = 0')
+        self.lua.execute('_t = 3010000; for i = 1, 4500 do _repl[i] = {2840, 1, 70} end; PriceHeadDB.ownScanAt = 0')
         self.g.fire('AUCTION_HOUSE_CLOSED')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
@@ -788,7 +788,7 @@ class Addon(unittest.TestCase):
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')                       # all 4500 in this one frame (8 ms budget)
         self.assertEqual(self.scan(2770), (101, 4500, 3000000))
         self.lua.execute('_ms = 0; debugprofilestop = function() _ms = _ms + 1; return _ms end')
-        self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; FMITrackerDB.ownScanAt = 0')
+        self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; PriceHeadDB.ownScanAt = 0')
         self.g.fire('AUCTION_HOUSE_CLOSED')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')                       # a slow frame: 1 ms a call, stops after 8 ms
@@ -804,7 +804,7 @@ class Addon(unittest.TestCase):
         self.replicate()
         self.assertEqual(self.lua.eval('_asked'), 1)                    # asks itself, AuctionDB or not
         self.assertEqual(self.scan(2770), (100, 4, 3000000))
-        self.lua.execute('SlashCmdList["FMITRACKER"]("scan off"); _t = 3000000 + 1000; _repl = {{2770, 4, 800}}')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("scan off"); _t = 3000000 + 1000; _repl = {{2770, 4, 800}}')
         self.replicate()
         self.assertEqual(self.lua.eval('_asked'), 1)
         self.assertEqual(self.scan(2770), (100, 4, 3000000))            # off: the old scan stays, no new read
@@ -820,12 +820,12 @@ class Addon(unittest.TestCase):
         got = self.lines(2770)
         self.assertEqual(got[0], ('PH Price (5 min ago)', '1g 30s'))                    # the scan's real price, not the bait
         self.assertEqual(len([l for l in got if l[0].startswith('PH Price')]), 1)
-        self.lua.execute('FMITrackerAppData["at"] = 2000200')            # after a reload the app's data is newer again
+        self.lua.execute('PriceHeadAppData["at"] = 2000200')            # after a reload the app's data is newer again
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_24h_from_the_scan_against_the_app_market_a_day_before(self):
         self.app_data(at_offset=3 * 3600)
-        self.lua.execute('FMITrackerAppData["items"][2770][6] = 25')     # app: 12550 now, +25% => 10040 a day before
+        self.lua.execute('PriceHeadAppData["items"][2770][6] = 25')     # app: 12550 now, +25% => 10040 a day before
         self.lua.execute(self.REPL)
         self.lua.execute('_t = 2000000; _repl = {{2770, 10, 110440}}')    # 11044 each = +10% on 10040
         self.replicate()
@@ -856,13 +856,13 @@ class Addon(unittest.TestCase):
         self.lua.execute(self.REPL)
         self.lua.execute('_t = 3000000; _repl = {{2770, 4, 400}}')
         self.replicate()
-        self.lua.execute('FMITrackerAppData = nil')
-        self.g.fire('ADDON_LOADED', 'FMITracker')
+        self.lua.execute('PriceHeadAppData = nil')
+        self.g.fire('ADDON_LOADED', 'PriceHead')
         self.assertEqual(self.scan(2770), (100, 4, 3000000))
 
     def test_craft_lines_cost_sell_and_profit_and_a_missing_price(self):
         self.app_data()                                                   # 2770: 12550 real, 2589: 50
-        cl = self.lua.eval('FMITracker.craftLines')
+        cl = self.lua.eval('PriceHead.craftLines')
         import re
         plain = lambda v: re.sub(r'\|TInterface\\MoneyFrame\\UI-(Gold|Silver|Copper)Icon[^|]*\|t', lambda m: m.group(1)[0].lower(),
                                  re.sub(r'\|c[0-9a-fA-F]{8}|\|r', '', v))
@@ -892,10 +892,10 @@ class Addon(unittest.TestCase):
         # 0.19.4 (owner, 9 Dec 2026): in the profession window "PH Craft cost" showed twice: the item's own lines (the
         # app's crafts) and the window's recipe line. The window's line is added only when the item's lines have none.
         self.app_data()
-        self.lua.execute('FMITrackerAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
+        self.lua.execute('PriceHeadAppData["crafts"] = {[2770] = {{1, 2589, 6}}}; '
                          'GameTooltip = {n = {}, AddDoubleLine = function(self, a) table.insert(self.n, a) end, '
                          ' AddLine = function(self, a) table.insert(self.n, a) end, Show = function() end, '
-                         ' SetTradeSkillItem = function(self) FMITracker.addLines(self, 2770, "|Hitem:2770::|h") end}; '
+                         ' SetTradeSkillItem = function(self) PriceHead.addLines(self, 2770, "|Hitem:2770::|h") end}; '
                          'function GetTradeSkillNumReagents() return 1 end; '
                          'function GetTradeSkillReagentInfo() return "Linen Cloth", nil, 6, 0 end; '
                          'function GetTradeSkillReagentItemLink() return "|Hitem:2589::|h" end; '
@@ -906,7 +906,7 @@ class Addon(unittest.TestCase):
         crafts = [l for l in self.lua.eval('GameTooltip.n').values() if l == 'PH Craft cost']
         self.assertEqual(len(crafts), 1)
         # another recipe whose item has no app craft: the window's line still comes
-        self.lua.execute('FMITrackerAppData["crafts"] = nil; GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(4)')
+        self.lua.execute('PriceHeadAppData["crafts"] = nil; GameTooltip.n = {}; GameTooltip:SetTradeSkillItem(4)')
         self.assertEqual([l for l in self.lua.eval('GameTooltip.n').values() if l == 'PH Craft cost'], ['PH Craft cost'])
 
     # ------------------------------------------------------------ /ph and /ph help (0.19.3, owner 9 Dec 2026)
@@ -914,7 +914,7 @@ class Addon(unittest.TestCase):
         return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]
 
     def ph(self, arg=''):
-        self.lua.execute('_said = {}; SlashCmdList["FMITRACKER"]("%s")' % arg)
+        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("%s")' % arg)
         return self.said()
 
     def test_the_bare_command_is_the_state_in_three_lines(self):
@@ -932,11 +932,11 @@ class Addon(unittest.TestCase):
         self.assertRegex(self.ph()[0], r'1 new since the last save\. /ph save writes')
 
     def test_old_app_prices_say_what_to_do(self):
-        self.lua.execute('FMITrackerAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600, items = {[2770] = {}}}')
+        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600, items = {[2770] = {}}}')
         line = self.ph()[1]
         self.assertIn('Twisting Nether', line)
         self.assertIn('start the app, then /reload', line)
-        self.lua.execute('FMITrackerAppData.at = _t - 600')
+        self.lua.execute('PriceHeadAppData.at = _t - 600')
         self.assertNotIn('start the app', self.ph()[1])
 
     def test_a_switch_away_from_its_default_is_named_with_the_way_back(self):
@@ -975,8 +975,8 @@ class Addon(unittest.TestCase):
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):
-        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync on")')     # 0.14.4: off by default
-        self.lua.execute('_t = 3000000; FMITrackerAppData = nil')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("autosync on")')     # 0.14.4: off by default
+        self.lua.execute('_t = 3000000; PriceHeadAppData = nil')
         self.g.fire('MAIL_SHOW')
         self.sale()
         self.g.fire('MAIL_CLOSED'); self.g.run_timers()
@@ -984,15 +984,15 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 3000000 + 600')
         self.g.fire('MAIL_SHOW'); self.g.fire('MAIL_CLOSED'); self.g.run_timers()
         self.assertEqual(self.lua.eval('_reloads'), 1)
-        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync off"); _t = 3000000 + 5000')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("autosync off"); _t = 3000000 + 5000')
         self.g.fire('MAIL_SHOW'); self.g.fire('MAIL_CLOSED'); self.g.run_timers()
         self.assertEqual(self.lua.eval('_reloads'), 1)
 
     def test_the_autosync_waits_for_a_scan_that_is_being_read(self):
         # 0.11.7: closing the auction house right after the list came started a reload 1 s later and cut the Forever read at 45%
         self.lua.execute(self.REPL)
-        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync on")')
-        self.lua.execute('_t = 3000000; FMITrackerAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}; '
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("autosync on")')
+        self.lua.execute('_t = 3000000; PriceHeadAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}; '
                          'for i = 1, 4500 do _repl[i] = {2770, 1, 100 + i} end')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')                       # the read starts and goes on over several frames
@@ -1010,19 +1010,19 @@ class Addon(unittest.TestCase):
         # 0.11.9
         self.app_data()
         self.g.fire('PLAYER_LOGIN')
-        self.lua.execute('SlashCmdList["FMITRACKER"]("why 99999")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("why 99999")')
         said = self.lua.eval('table.concat(_said, " ")')
         self.assertIn('item 99999', said)
         self.assertIn('is NOT in it', said)
-        self.lua.execute('SlashCmdList["FMITRACKER"]("why 2770")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("why 2770")')
         self.assertIn('this item is in it', self.lua.eval('_said[#_said - 1]'))
 
     def test_stale_app_prices_show_the_button_at_the_auction_house_once_per_sync(self):
-        self.lua.execute('SlashCmdList["FMITRACKER"]("autosync off"); SlashCmdList["FMITRACKER"]("reminder button")')
-        self.lua.execute('_t = 3000000; FMITrackerAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("autosync off"); SlashCmdList["PRICEHEAD"]("reminder button")')
+        self.lua.execute('_t = 3000000; PriceHeadAppData = {["at"] = 3000000 - 7200, ["written"] = 3000000 - 7200, ["items"] = {}}')
         self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertTrue(self.btn())
-        self.lua.execute('FMITracker.save()')                            # reloads: the game would read the file again
+        self.lua.execute('PriceHead.save()')                            # reloads: the game would read the file again
         self.g.fire('AUCTION_HOUSE_CLOSED'); self.g.fire('AUCTION_HOUSE_SHOW')
         self.assertFalse(self.btn())                                     # same file after the reload: the app is not running
 
@@ -1034,22 +1034,22 @@ class Addon(unittest.TestCase):
                     'GameTooltip = {}; ShoppingTooltip1 = {}; '
                     'function tip() local t = {n = 0}; t.AddDoubleLine = function(self) self.n = self.n + 1 end; '
                     '  t.AddLine = t.AddDoubleLine; t.GetItem = function() return "x", nil end; return t end')
-        lua.execute('FMITrackerDB = nil')
+        lua.execute('PriceHeadDB = nil')
         R.load_addon(lua)
         g = lua.globals()
-        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_LOGIN')
-        lua.execute('FMITrackerAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
+        lua.execute('PriceHeadAppData = {["at"] = 1000000, ["items"] = {[3840] = {2788, 2788, 85, 1, 12.8, -7}}}')
         self.assertEqual(lua.eval('(function() local t = tip(); _post(t, {id = 3840, type = 0}); return t.n end)()'), 1)   # 0.15.0: Price (the 24 h change in it; no Sells without units_low)
         self.assertEqual(lua.eval('(function() local t = tip(); ShoppingTooltip1 = t; _post(t, {id = 3840, type = 0}); return t.n end)()'), 0)
 
     # ------------------------------------------------------------ quiet saving (0.7.0)
     def btn(self):
-        return bool(self.lua.eval('FMITracker.buttonShown()'))
+        return bool(self.lua.eval('PriceHead.buttonShown()'))
 
     def test_the_reminder_button_under_the_open_window_and_no_plate(self):
-        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder button")')
-        self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'button')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder button")')
+        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'button')
         self.g.fire('MAIL_SHOW')
         self.assertFalse(self.btn())                                    # nothing unsaved yet
         self.sale()
@@ -1068,7 +1068,7 @@ class Addon(unittest.TestCase):
         self.sale()
         self.g.fire('MAIL_CLOSED')
         self.assertTrue(self.shown())
-        self.lua.execute('FMITracker.later()')
+        self.lua.execute('PriceHead.later()')
         self.lua.execute('_mail[2] = {sender="AH", subject="s2", money=500, daysLeft=29.4, invoice={type="seller",name="Copper Ore",player="C",bid=600,buyout=600,deposit=10,cut=30,count=1}}')
         self.g.fire('MAIL_SHOW')
         self.g.fire('MAIL_CLOSED')
@@ -1077,14 +1077,14 @@ class Addon(unittest.TestCase):
         self.g.fire('MAIL_SHOW')
         self.g.fire('MAIL_CLOSED')
         self.assertTrue(self.shown())
-        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder off")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder off")')
         self.assertFalse(self.shown())
         self.g.fire('MAIL_SHOW')
         self.assertFalse(self.btn())
 
     # ------------------------------------------------------------ no automatic reloads by default (0.14.4)
     def test_no_autosync_by_default(self):
-        self.lua.execute('_t = 3000000; FMITrackerAppData = nil')
+        self.lua.execute('_t = 3000000; PriceHeadAppData = nil')
         self.g.fire('MAIL_SHOW')
         self.sale()
         self.assertFalse(self.btn())                                    # no button under the window either
@@ -1092,42 +1092,42 @@ class Addon(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_SHOW'); self.g.fire('AUCTION_HOUSE_CLOSED'); self.g.run_timers()
         self.assertEqual(self.lua.eval('_reloads'), 0)
         self.assertFalse(self.shown())
-        self.assertEqual(self.lua.eval('FMITracker.unsaved()'), 1)
+        self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 1)
 
     def test_an_old_default_button_turns_off_once_and_a_new_choice_stays(self):
-        self.lua.execute('FMITrackerDB.opt = {save = "button"}')        # written by 0.7.0-0.14.3 as the default
-        self.g.fire('ADDON_LOADED', 'FMITracker')
+        self.lua.execute('PriceHeadDB.opt = {save = "button"}')        # written by 0.7.0-0.14.3 as the default
+        self.g.fire('ADDON_LOADED', 'PriceHead')
         self.g.fire('MAIL_SHOW')
         self.sale()
         self.assertFalse(self.btn())
-        self.lua.execute('SlashCmdList["FMITRACKER"]("reminder button")')
-        self.g.fire('ADDON_LOADED', 'FMITracker')                       # the next session
-        self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'button')
-        self.lua.execute('FMITrackerDB.opt = {autosync = true}')        # an explicit autosync on stays
-        self.g.fire('ADDON_LOADED', 'FMITracker')
-        self.assertEqual(self.lua.eval('FMITrackerDB.opt.autosync'), True)
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder button")')
+        self.g.fire('ADDON_LOADED', 'PriceHead')                       # the next session
+        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'button')
+        self.lua.execute('PriceHeadDB.opt = {autosync = true}')        # an explicit autosync on stays
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.assertEqual(self.lua.eval('PriceHeadDB.opt.autosync'), True)
 
     def test_reminder_button_is_a_child_of_its_window_and_covers_no_tabs(self):
-        self.lua.execute('MailFrame = CreateFrame("Frame"); SlashCmdList["FMITRACKER"]("reminder button")')
+        self.lua.execute('MailFrame = CreateFrame("Frame"); SlashCmdList["PRICEHEAD"]("reminder button")')
         self.g.fire('MAIL_SHOW')
         self.sale()
         self.assertTrue(self.btn())
-        b = self.lua.eval('FMITracker.saveButton()')
-        self.assertEqual(self.lua.eval('FMITracker.saveButton():GetParent() == MailFrame'), True)
-        pts = self.lua.eval('FMITracker.saveButton()._points')
+        b = self.lua.eval('PriceHead.saveButton()')
+        self.assertEqual(self.lua.eval('PriceHead.saveButton():GetParent() == MailFrame'), True)
+        pts = self.lua.eval('PriceHead.saveButton()._points')
         self.assertEqual(len(pts), 1)
         p = pts[1]
         self.assertEqual((p[1], p[3], p[4], p[5]), ('BOTTOMRIGHT', 'BOTTOMRIGHT', -8, 8))   # inside, above the corner
-        self.assertEqual(self.lua.eval('FMITracker.saveButton()._points[1][2] == MailFrame'), True)
+        self.assertEqual(self.lua.eval('PriceHead.saveButton()._points[1][2] == MailFrame'), True)
         self.assertTrue(b._shown)
         self.lua.execute('MailFrame:Hide()')
         self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 17)
         self.assertFalse(self.btn())
 
     def test_an_old_switch_off_stays_off(self):
-        self.lua.execute('FMITrackerDB.opt = {prompt = false}; FMITrackerDB.opt.save = nil')
-        self.g.fire('ADDON_LOADED', 'FMITracker')
-        self.assertEqual(self.lua.eval('FMITrackerDB.opt.save'), 'off')
+        self.lua.execute('PriceHeadDB.opt = {prompt = false}; PriceHeadDB.opt.save = nil')
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'off')
 
 
 if __name__ == '__main__':

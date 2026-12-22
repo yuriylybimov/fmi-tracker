@@ -1,4 +1,4 @@
--- PriceHead (FMI Tracker): the PH lines in item tooltips and over a recipe (the profession window). Part of the 0.14.2 module split.
+-- PriceHead: the PH lines in item tooltips and over a recipe (the profession window). Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
@@ -7,7 +7,7 @@ local NoteSell, itemIdOf, isVariant, appData = ns.NoteSell, ns.itemIdOf, ns.isVa
 local auctionVariant = ns.auctionVariant
 
 -- ---------------------------------------------------------------- tooltip lines (0.5.0; 8g: flat lines again)
--- FMITrackerAppData comes from the addon FMITracker_Data that the Market Intelligence app writes into the AddOns folder
+-- PriceHeadAppData comes from the addon PriceHead_App that the Market Intelligence app writes into the AddOns folder
 -- (read by the game at login or /reload). items[id] = {market, min, units, tier, perDay, change, sure buys a day};
 -- vn[full name] = {market, min, units} for a suffix variant; sold/bought[id] = {unit, ts}; de[id] = {copper, exact}.
 -- Money with the game's coin icons (GetCoinTextureString does not exist on every client): 2s 9c, 1g 10s; zero units left out.
@@ -94,7 +94,7 @@ local function range(list)
   end
   return n > 0 and { lo, hi, n, units } or nil
 end
--- The app's variant names by base item, built once per loaded vn table (FMITrackerAppData is replaced on /reload; a
+-- The app's variant names by base item, built once per loaded vn table (PriceHeadAppData is replaced on /reload; a
 -- hover must not walk its thousands of names): a name "A of B of C" is listed under "A" and "A of B", so a lookup by
 -- the base item's name finds every name that starts with "<base> of ". byBase[base] = {{name, lowest, units}, ...}
 local vnIndex = { vn = nil, byBase = nil }
@@ -645,11 +645,11 @@ local function HookTooltips()
     end
   end
 end
-FMITracker.tooltipLines = TooltipLines
-FMITracker.addLines = AddLines
-FMITracker.isVariant = isVariant
-FMITracker.auctionVariant = auctionVariant
-FMITracker.craftLines = craftLines
+PriceHead.tooltipLines = TooltipLines
+PriceHead.addLines = AddLines
+PriceHead.isVariant = isVariant
+PriceHead.auctionVariant = auctionVariant
+PriceHead.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
 ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)

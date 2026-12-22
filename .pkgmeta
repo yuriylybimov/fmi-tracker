@@ -1,4 +1,4 @@
-package-as: FMITracker
+package-as: PriceHead
 
 ignore:
   - tests

@@ -1,9 +1,9 @@
-# The FMITrackerDB format
+# The PriceHeadDB format
 
-WoW writes it to `WTF/Account/<account>/SavedVariables/FMITracker.lua` on `/reload`, logout or exit. A reader needs a Lua *table literal* parser; the file is data, never run it as code.
+WoW writes it to `WTF/Account/<account>/SavedVariables/PriceHead.lua` on `/reload`, logout or exit. A reader needs a Lua *table literal* parser; the file is data, never run it as code.
 
 ```
-FMITrackerDB = {
+PriceHeadDB = {
   version = "0.1.0",
   log   = { "ts|kind|itemId|name|qty|a|b|c|character", ... },        -- oldest first, at most 20,000 lines
   chars = { ["<character>"] = { bags = {[itemId] = count}, bank = {...}, mail = {...},
@@ -43,7 +43,7 @@ not certain, nothing is written.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
 
-## The app's craft recipes (FMITrackerAppData, 0.24.0 reads `craftsr`)
+## The app's craft recipes (PriceHeadAppData, 0.24.0 reads `craftsr`)
 
 The app writes the recipes the "PH Craft cost" line prices, per crafted item id, in two keys:
 

@@ -1,16 +1,16 @@
--- PriceHead (FMI Tracker) 0.15.0
+-- PriceHead 0.15.0
 -- Records, per character, what only the game knows and no scan can show:
 --   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
 --   ab  auction purchase  (mail invoice "buyer"): price paid
 --   vs  vendor sale, vb vendor purchase (bag change while a merchant is open)
 --   rp  repair, tx flight, tr class trainer, tp profession trainer (money spent right after the action)
--- and, per character, what it holds: FMITrackerDB.chars[name] = {bags, bank, mail = {[itemId] = count}, money, ...};
--- the account (warband) bank is FMITrackerDB.account. A key "v<itemId>" is a VARIANT (bonus ids, enchant, gems, suffix):
+-- and, per character, what it holds: PriceHeadDB.chars[name] = {bags, bank, mail = {[itemId] = count}, money, ...};
+-- the account (warband) bank is PriceHeadDB.account. A key "v<itemId>" is a VARIANT (bonus ids, enchant, gems, suffix):
 -- never priced like the plain item.
 -- It never buys, sells, posts, cancels, opens or takes mail. It does read the auction house while it is open: one full
 -- scan when it opens (C_AuctionHouse.ReplicateItems, at most every 15 min, the game's limit; /ph scan off), kept as
--- FMITrackerDB.scan (the latest scan only), see "full scan of the auction house" below.
--- Output: FMITrackerDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character" (`ap`: "|house" after it)
+-- PriceHeadDB.scan (the latest scan only), see "full scan of the auction house" below.
+-- Output: PriceHeadDB.log, one string per entry: "ts|kind|itemId|name|qty|a|b|c|character" (`ap`: "|house" after it)
 --   as: a = price (copper, all units), b = AH cut, c = deposit returned
 --   ab: a = price paid (all units)
 --   vs: a = copper received (all units)   vb: a = copper paid (all units)
@@ -18,7 +18,7 @@
 -- The file is written by the game on /reload or logout. Money is in copper, time is server time (UTC epoch).
 -- 0.4.0: after a mailbox or a merchant closes with new entries, a small plate offers to save them for the app; its button
 -- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /ph save, /ph prompt.
--- 0.5.0: reads FMITrackerAppData (the addon FMITracker_Data, written by the Market Intelligence app into the AddOns folder)
+-- 0.5.0: reads PriceHeadAppData (the addon PriceHead_App, written by the Market Intelligence app into the AddOns folder)
 -- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /ph tooltip off|on.
 -- 0.6.0: remembers the auction prices the game shows you while the auction house is open (search results and an item's
 -- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
@@ -26,14 +26,14 @@
 -- merchant window while something is unsaved. /ph reminder button|popup|off (popup at most every 30 min).
 -- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/ph save
 -- still saves now).
--- 0.12.0: FMITrackerDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
+-- 0.12.0: PriceHeadDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
 -- sellPrice, hotfixes included) for every plain item it sees in bags, bank, mail, tooltips and auction results; 0 means
 -- vendors do not buy it. "since" is when that price was first seen, "checked" the last time. The app uses it instead of
 -- its client tables, which are older than the hotfixes (Iron Grenade 5s -> 1s 25c on 10 Nov 2026). Since 0.19.0
 -- every kept price is asked again after each login, so "checked" moves even for items not seen since.
--- 0.13.0: FMITrackerDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
+-- 0.13.0: PriceHeadDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
 -- app checks its chances against your results); "FMI disenchant" in tooltips from the app's data.
--- 0.14.2: the addon is split into modules, one file per job, listed in FMITracker.toc in the order they load:
+-- 0.14.2: the addon is split into modules, one file per job, listed in PriceHead.toc in the order they load:
 --   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Ledger (auction
 --   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
 --   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/ph).
@@ -43,8 +43,8 @@
 
 local _, ns = ...
 
-local VERSION = "0.25.0"
-FMITrackerDB = FMITrackerDB or {}
+local VERSION = "0.26.0"
+PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
 local char = "?"
@@ -238,7 +238,7 @@ end
 
 ns.safe = safe
 
-local function appData() return type(FMITrackerAppData) == "table" and FMITrackerAppData or {} end
+local function appData() return type(PriceHeadAppData) == "table" and PriceHeadAppData or {} end
 ns.appData = appData
 
 -- The addon's one frame gets every event; the modules subscribe with ns.On(event, fn). The handlers of one event run in
@@ -258,7 +258,7 @@ end
 
 f:SetScript("OnEvent", function(_, event, ...)
   if event == "ADDON_LOADED" then
-    if (...) ~= "FMITracker" then return end
+    if (...) ~= "PriceHead" then return end
   elseif not DB then
     return
   end
@@ -266,11 +266,11 @@ f:SetScript("OnEvent", function(_, event, ...)
   if list then for i = 1, #list do list[i](...) end end
 end)
 
-FMITracker = { version = VERSION }          -- the test hooks are added by the modules that own them
+PriceHead = { version = VERSION }          -- the test hooks are added by the modules that own them
 
 ns.On("ADDON_LOADED", function()
-  FMITrackerDB = FMITrackerDB or {}
-  DB = FMITrackerDB
+  PriceHeadDB = PriceHeadDB or {}
+  DB = PriceHeadDB
   for _, fn in ipairs(dbUsers) do fn(DB) end
   DB.version, DB.log, DB.seen, DB.chars = VERSION, DB.log or {}, DB.seen or {}, DB.chars or {}
   DB.opt = DB.opt or {}

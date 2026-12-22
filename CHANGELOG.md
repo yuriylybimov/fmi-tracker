@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0 (22 Dec 2026)
+
+- **The folder and the saved data are called PriceHead** (they were FMITracker): the folder and its .toc, the saved table
+  `PriceHeadDB` (file `PriceHead.lua`), and the app's data addon, now `PriceHead_App` with `PriceHeadAppData`. For the game
+  a renamed folder is a new addon, so this comes before the first release. The addon does not move old data: the one
+  existing file is copied by the app's `scripts/rename_addon.py`. `PriceHead_Data` stays free for the public price addon.
+- `/fmit` is gone; the command is `/ph`.
+
 ## 0.25.0 (21 Dec 2026)
 
 - **The log says whether the mailbox was read whole.** Over 50 mails the game shows 50 and keeps the rest on the server

@@ -1,4 +1,4 @@
--- FMI Tracker: the UI kit's preview window, /ph kit (docs/ui-kit.md, "Preview"). Every element of UI/Kit.lua in
+-- PriceHead: the UI kit's preview window, /ph kit (docs/ui-kit.md, "Preview"). Every element of UI/Kit.lua in
 -- every state, on sample data built from real item ids, so the kit is judged in the game with the player's skin before
 -- screens are built from it (through K.BuildOnce: a build that fails part-way keeps nothing, /ph kit tries again).
 -- It changes nothing outside this window: no saved data (but its position), no searches,
@@ -286,4 +286,4 @@ ns.On("GET_ITEM_INFO_RECEIVED", function()
   if win and win:IsShown() then ns.safe(refresh) end
 end)
 
-FMITracker.kitPreview = function() return win end
+PriceHead.kitPreview = function() return win end

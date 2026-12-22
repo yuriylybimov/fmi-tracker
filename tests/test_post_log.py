@@ -17,14 +17,14 @@ class PostLog(unittest.TestCase):
     def setUp(self):
         self.lua = R.LuaRuntime(unpack_returned_tuples=True)
         self.lua.execute(R.PRELUDE)
-        self.lua.execute('FMITrackerDB = nil')
+        self.lua.execute('PriceHeadDB = nil')
         R.load_addon(self.lua)
         g = self.lua.globals()
-        g.fire('ADDON_LOADED', 'FMITracker')
+        g.fire('ADDON_LOADED', 'PriceHead')
         g.fire('PLAYER_LOGIN')
         # the item calls the hook reads at post time (the fake client has no GetItemID / GetItemName)
         self.lua.execute('''
-            FMITrackerDB.log = {}
+            PriceHeadDB.log = {}
             C_Item.GetItemID = function(loc) local s = slot_of(loc); return s and s.id end
             C_Item.GetItemName = function(loc) local s = slot_of(loc); return s and s.name end
             _slots[1] = { [1] = { id = 2770, n = 200, name = "Copper Ore" },
@@ -35,7 +35,7 @@ class PostLog(unittest.TestCase):
         return self.lua.eval('ItemLocation:CreateFromBagAndSlot(1, %d)' % slot)
 
     def lines(self):
-        return [self.lua.eval('FMITrackerDB.log[%d]' % i) for i in range(1, int(self.lua.eval('#FMITrackerDB.log')) + 1)]
+        return [self.lua.eval('PriceHeadDB.log[%d]' % i) for i in range(1, int(self.lua.eval('#PriceHeadDB.log')) + 1)]
 
     def ap(self):
         return [ln for ln in self.lines() if ln.split('|')[1] == 'ap']
@@ -167,7 +167,7 @@ class PostLog(unittest.TestCase):
         self.lua.execute('run_timers()')                                # first try, then the retry
         self.lua.execute('run_timers()')
         self.assertEqual(self.ap(), [])
-        self.assertIn('ap: confirmation without a matching post', self.lua.eval('table.concat(FMITrackerDB.dbg, "\\n")'))
+        self.assertIn('ap: confirmation without a matching post', self.lua.eval('table.concat(PriceHeadDB.dbg, "\\n")'))
 
 
 if __name__ == '__main__':

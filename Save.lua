@@ -1,11 +1,11 @@
--- FMI Tracker: saving for the app: the save button, the plate and the sync. Part of the 0.14.2 module split.
+-- PriceHead: saving for the app: the save button, the plate and the sync. Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
 local now, safe = ns.now, ns.safe
 
 -- ---------------------------------------------------------------- saving for the app
--- The game writes FMITracker.lua only on /reload, logout or exit; an addon cannot write it in any other way. So after a
+-- The game writes PriceHead.lua only on /reload, logout or exit; an addon cannot write it in any other way. So after a
 -- mailbox or a merchant closes with new entries, a small plate offers a one-click save: its button calls ReloadUI() (a
 -- click is the player's own action). Never in combat or in an instance (it waits and comes back after); "Later" waits
 -- until there is something new again; the plate hides by itself after 45 s. /ph prompt off switches it off.
@@ -22,7 +22,7 @@ end
 -- 0.11.0: the app's prices in the game are older than an hour (the game reads them only on a reload). Not when the last
 -- sync reload brought nothing newer (the app is not running): then not again for 2 h.
 local function appStale()
-  local A = type(FMITrackerAppData) == "table" and FMITrackerAppData or nil
+  local A = type(PriceHeadAppData) == "table" and PriceHeadAppData or nil
   if not (A and DB) then return false end
   local w = A.written or A.at
   if not w or now() - w < 3600 then return false end
@@ -30,12 +30,12 @@ local function appStale()
   return true
 end
 local function SaveNow()
-  local A = type(FMITrackerAppData) == "table" and FMITrackerAppData or nil
+  local A = type(PriceHeadAppData) == "table" and PriceHeadAppData or nil
   if DB then DB.syncFrom, DB.syncAt = A and (A.written or A.at) or nil, now() end
   ReloadUI()
 end
 local function agoTextShort()
-  local A = type(FMITrackerAppData) == "table" and FMITrackerAppData or {}
+  local A = type(PriceHeadAppData) == "table" and PriceHeadAppData or {}
   local d = now() - (A.written or A.at or now())
   return d < 7200 and (math.floor(d / 60) .. " min") or (math.floor(d / 3600) .. " h")
 end
@@ -58,7 +58,7 @@ local function AutoSync()
 end
 local function SavePrompt()
   if prompt then return prompt end
-  local p = CreateFrame("Frame", "FMITrackerSavePrompt", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+  local p = CreateFrame("Frame", "PriceHeadSavePrompt", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
   p:SetSize(320, 78)
   p:SetPoint("TOP", UIParent, "TOP", 0, -110)
   p:SetFrameStrata("DIALOG")
@@ -81,7 +81,7 @@ local function SavePrompt()
   later:SetSize(80, 22)
   later:SetPoint("LEFT", save, "RIGHT", 8, 0)
   later:SetText("Later")
-  later:SetScript("OnClick", function() FMITracker.later() end)
+  later:SetScript("OnClick", function() PriceHead.later() end)
   p:Hide()
   prompt = p
   return p
@@ -120,7 +120,7 @@ local function UpdateSaveButton()
     return
   end
   if not saveBtn then
-    saveBtn = CreateFrame("Button", "FMITrackerSaveButton", host or UIParent, "UIPanelButtonTemplate")
+    saveBtn = CreateFrame("Button", "PriceHeadSaveButton", host or UIParent, "UIPanelButtonTemplate")
     saveBtn:SetSize(176, 22)
     saveBtn:SetScript("OnClick", SaveNow)
     saveBtn:SetScript("OnEnter", function(self)
@@ -151,11 +151,11 @@ local function UpdateSaveButton()
 end
 ns.afterLog = function() if ns.host then UpdateSaveButton() end end
 local function later() snoozedAt = ns.unsaved(); snoozeUntil = now() + 1800; HidePrompt() end
-FMITracker.unsaved = ns.unsaved
-FMITracker.promptShown = function() return promptShown end
-FMITracker.buttonShown = function() return btnShown end
-FMITracker.saveButton = function() return saveBtn end
-FMITracker.offer, FMITracker.save, FMITracker.later = OfferSave, SaveNow, later
+PriceHead.unsaved = ns.unsaved
+PriceHead.promptShown = function() return promptShown end
+PriceHead.buttonShown = function() return btnShown end
+PriceHead.saveButton = function() return saveBtn end
+PriceHead.offer, PriceHead.save, PriceHead.later = OfferSave, SaveNow, later
 ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton }
 
 -- Ledger.lua has already set ns.host for the mailbox and the merchant and runs the merchant's own steps; the steps here

@@ -1,4 +1,4 @@
--- FMI Tracker: every auction the character posts becomes one `ap` line in the log
+-- PriceHead: every auction the character posts becomes one `ap` line in the log
 --   ts|ap|itemId|name|qty|unitPrice|deposit|hours|character|house   (unitPrice and deposit in copper, hours 2/8/24 Forever,
 --   12/24/48 Retail; house (0.18.0) = the auctioneer's side: Horde, Alliance or Neutral, so the app knows which auction
 --   house the lot went to: a Forever character can post at its faction's house or at the neutral one)

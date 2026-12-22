@@ -1,4 +1,4 @@
--- FMI Tracker: your disenchants. Part of the 0.14.2 module split.
+-- PriceHead: your disenchants. Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
@@ -6,7 +6,7 @@ local now, Dbg, safe, clean = ns.now, ns.Dbg, ns.safe, ns.clean
 local bagCounts = ns.Holdings.bagCounts
 
 -- ---------------------------------------------------------------- your disenchants (0.13.0)
--- Every Disenchant you cast (spell 13262) with what came out: FMITrackerDB.de, one string per disenchant,
+-- Every Disenchant you cast (spell 13262) with what came out: PriceHeadDB.de, one string per disenchant,
 --   "ts|itemId|quality|itemLevel|classID|salvager|materials|character"
 -- materials "id:qty,id:qty"; salvager 1 with the Arcane Salvager buff (aura 1283701), 0 without, ? when it changed during
 -- the cast (that cast teaches neither). The disenchanted item is the one you clicked while the spell asked for a target
@@ -41,7 +41,7 @@ local function DeTargetClicked(bag, slot)
   if info and info.itemID then deTarget = { id = info.itemID, at = GetTime() } end
 end
 -- 0.14.1: Disenchant by its id or, on a client that gives it another id (Forever), by the spell's name; the first casts
--- leave a short trail in FMITrackerDB.dbg ("de ...") so a missing record can be explained
+-- leave a short trail in PriceHeadDB.dbg ("de ...") so a missing record can be explained
 local deName
 local function isDe(spell)
   if spell == DE_SPELL then return true end
@@ -129,7 +129,7 @@ function DeRecord(p, mats, tries)
   if #DB.de > MAX_DE then table.remove(DB.de, 1) end
   ns.Noted()
 end
-FMITracker.deTargetClicked = DeTargetClicked
+PriceHead.deTargetClicked = DeTargetClicked
 
 ns.On("PLAYER_LOGIN", function()
   -- 0.13.0: the bag item clicked while Disenchant asks for a target is the item disenchanted

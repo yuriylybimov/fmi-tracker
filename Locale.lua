@@ -1,4 +1,4 @@
--- PriceHead (FMI Tracker): the texts the screens show (English), ns.L. Another language later overrides these keys.
+-- PriceHead: the texts the screens show (English), ns.L. Another language later overrides these keys.
 -- A text with %d / %s is a format string; the screen fills it in.
 local _, ns = ...
 local L = {}
@@ -123,7 +123,7 @@ L.state = {
   nothing = "Nothing new to save.",
   app = "App data: %s %s, %d items, prices %s",
   appOld = "App data: %s %s, prices %s: start the app, then /reload",
-  noApp = "No app data yet: start the app, then /reload (enable FMITracker_Data)",
+  noApp = "No app data yet: start the app, then /reload (enable PriceHead_App)",
   scanReady = "full scan: ready",
   scanIn = "next full scan in %d min",
   helpHint = "/ph help: all commands and settings.",

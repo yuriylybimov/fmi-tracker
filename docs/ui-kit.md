@@ -1,4 +1,4 @@
-# FMI Tracker UI kit
+# PriceHead UI kit
 
 One set of elements for every screen of the addon (the Watchlist window, what comes later; the auction-house sell tab that used it first is parked on the git tag `parked/sell-tab-2026-11-22`). Built once
 in `UI/Kit.lua` on native Blizzard templates and font objects, so skins (EllesmereUI and others) restyle them with the
@@ -80,7 +80,7 @@ Status words have no coloured background; their text colour follows the table ab
   "+… vs lowest", craft profit). Over a recipe the same style: "FMI craft: reagents / sells / profit after 5% cut".
 
 ## Preview
-`/fmit kit` opens a standalone preview window with every element in every state (buttons in all states, side list
+`/ph kit` opens a standalone preview window with every element in every state (buttons in all states, side list
 with a selection, a table with icons, sorting, alternate rows, current/done rows and enough rows to scroll, an item
 card, all status words, fields in edit mode, money variants, the action bar, an empty state, a tooltip on hover). It
 is resizable, as every standalone window. It is

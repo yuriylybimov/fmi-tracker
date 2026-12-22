@@ -633,7 +633,8 @@ local function resultPrice(outId, link)
      and not (it and it[1] and tonumber(A.at) and A.at >= lv[3]) then return lv[1] end
   return unitPrice(outId)
 end
--- "3g 01s (+1g)", or nil and the text that names the reagents without a price; nothing for a recipe without reagents
+-- The cost "3g 01s" and, when the result has a price, the profit "+1g" in green or "-1g" in red; or nil, nil and the text
+-- that names the reagents without a price; nothing for a recipe without reagents
 local function craftValue(reagents, outId, made, link)
   if DB and DB.opt and DB.opt.tooltip == false then return nil end
   local T = ns.L.tip
@@ -648,21 +649,18 @@ local function craftValue(reagents, outId, made, link)
   if #missing > 0 and not (#priced > 0 and outId and leftOut(outId, priced, missing)) then
     local names = {}
     for i, r in ipairs(missing) do names[i] = r.name or "#" .. tostring(r.id) end
-    return nil, T.noPrice:format(table.concat(names, T.list))
+    return nil, nil, T.noPrice:format(table.concat(names, T.list))
   end
   if #reagents == 0 then return nil end
-  local value = coins(cost, true)
   local sell = outId and resultPrice(outId, link)
-  if sell then
-    local profit = sell * math.max(1, made or 1) * (1 - CUT) - cost
-    -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
-    value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
-  end
-  return value
+  local profit = sell and sell * math.max(1, made or 1) * (1 - CUT) - cost
+  return coins(cost, true), profit and (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r"
 end
 local function craftLines(reagents, outId, made, link)
   local T = ns.L.tip
-  local value, missing = craftValue(reagents, outId, made, link)
+  local value, profit, missing = craftValue(reagents, outId, made, link)
+  -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
+  if value and profit then value = T.withProfit:format(value, profit) end
   if value then return { { T.mark:format(T.craftCost), value } } end
   return missing and { { T.mark:format(missing) } } or {}
 end
@@ -723,8 +721,8 @@ local function HookCrafts()
   end
 end
 
--- 0.30.0 (owner, 23 Dec 2026): the same sum in the window itself, under the reagents: "Craft cost: 11g 83s 03c (-4g 70s
--- 54c)", without "PH" (it is alone there, not among other addons' lines). ProfessionsFrame is the window of Forever and
+-- 0.30.0 (owner, 23 Dec 2026): the same sum in the window itself, under the reagents: "Craft cost: 11g 83s 03c" and on
+-- the second line "AH profit: -4g 70s 54c", without "PH" (it is alone there, not among other addons' lines). ProfessionsFrame is the window of Forever and
 -- Retail both, loaded when it first opens; Retail's crafting orders are left alone.
 local CraftLine = {}
 local craftFrame, craftForm
@@ -747,10 +745,10 @@ function CraftLine.update()
   craftFrame:Hide()                                                       -- first: no sum of the last recipe after an error
   local info = craftForm:GetRecipeInfo()
   local deal = craftForm.GetTransaction and craftForm:GetTransaction()
-  local value, missing
+  local value, profit, missing
   if info and not (deal and deal.IsRecraft and deal:IsRecraft()) then
     local reagents, outId, made, link = schematicReagents(info.recipeID, craftForm.GetCurrentRecipeLevel and craftForm:GetCurrentRecipeLevel())
-    value, missing = craftValue(reagents, outId, made, link)
+    value, profit, missing = craftValue(reagents, outId, made, link)
     -- the client may not know a reagent's name yet: say it once it does
     for _, r in ipairs(missing and Item and Item.CreateFromItemID and reagents or {}) do
       if not r.name then
@@ -763,7 +761,9 @@ function CraftLine.update()
   end
   if not (value or missing) then return end
   local T = ns.L.tip
-  craftFrame.text:SetText(value and T.craftWindow:format(T.craftCost, "|cffffffff" .. value:gsub("|r", "|r|cffffffff") .. "|r") or missing)
+  local text = value and T.craftWindow:format(T.craftCost, "|cffffffff" .. value .. "|r") or missing
+  if profit then text = text .. "\n" .. T.craftWindow:format(T.craftProfit, profit) end
+  craftFrame.text:SetText(text)
   placeCraft()
   craftFrame:Show()
 end
@@ -776,13 +776,14 @@ ns.On("TRADE_SKILL_SHOW", function()
     if craftFrame or not (form and form.Reagents and form.Init and form.GetRecipeInfo) then return end
     craftForm = form
     local frame = CreateFrame("Frame", nil, form)
-    frame:SetSize(300, 16)
+    frame:SetSize(300, 32)
     frame:SetFrameLevel(520)                                              -- over the form's art, as Auctionator's
     -- the size of the reagents' names (owner, 23 Dec: the small letters of "Reagents:" were too small to read)
     frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.text:SetPoint("TOPLEFT")
     frame.text:SetWidth(300)
     frame.text:SetJustifyH("LEFT")
+    frame.text:SetSpacing(3)
     craftFrame = frame
     hooksecurefunc(form, "Init", function() safe(CraftLine.update) end)
     CraftLine.update()                                                    -- the first recipe may be drawn already

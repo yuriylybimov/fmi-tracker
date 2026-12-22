@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.2 (23 Dec 2026)
+- The profession window has two lines: **Craft cost**, and under it **AH profit**, what selling the result on the auction
+  house leaves after the cut and the reagents: green for a gain, red for a loss. No second line while the result has no price.
+
 ## 0.30.1 (23 Dec 2026)
 - The craft cost in the profession window is as large as the names of the reagents.
 

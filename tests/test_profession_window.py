@@ -1,5 +1,5 @@
-"""0.30.0 (owner, 23 Dec 2026): the line "Craft cost: 11g 83s 03c (-4g 70s 54c)" under the reagents of the profession
-window, without the "PH" of the tooltips. The window (ProfessionsFrame) is the same on Forever and Retail."""
+"""0.30.0 (owner, 23 Dec 2026): the line "Craft cost: 11g 83s 03c" and under it "AH profit: -4g 70s 54c" (0.30.2) below the reagents of
+the profession window, without the "PH" of the tooltips. The window (ProfessionsFrame) is the same on Forever and Retail."""
 import unittest
 
 from test_tooltip import R, plain
@@ -59,7 +59,7 @@ class ProfessionWindow(unittest.TestCase):
 
     def test_the_line_follows_the_recipe_picked(self):
         self.run_('_recipe = 1; open_window()')                       # the recipe was already there when the window opened
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+1g 16s 23c)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')
         self.run_('pick(2)')
         self.assertEqual(self.shown(), 'Craft cost: 1s')              # the result has no price: no profit
         self.run_('pick(3)')
@@ -68,6 +68,12 @@ class ProfessionWindow(unittest.TestCase):
         self.assertIsNone(self.shown())                               # no reagents
         self.run_('pick(1); pick(nil)')
         self.assertIsNone(self.shown())
+
+    def test_the_profit_is_green_and_a_loss_red(self):
+        self.run_('_recipe = 1; open_window()')
+        self.assertIn('AH profit: |cff4fd27a+', self.ev('line().text:GetText()'))
+        self.run_('PriceHeadAppData.items[2589] = {5000, 5000, 5}; pick(1)')
+        self.assertIn('AH profit: |cfff07a6a-', self.ev('line().text:GetText()'))
 
     def test_opening_the_window_again_does_not_add_a_second_line(self):
         self.run_('_recipe = 1; open_window(); first = line(); fire("TRADE_SKILL_SHOW")')
@@ -82,11 +88,11 @@ class ProfessionWindow(unittest.TestCase):
         self.run_('_recipe = 1; open_window(); SlashCmdList.PRICEHEAD("tooltip off")')
         self.assertIsNone(self.shown())
         self.run_('SlashCmdList.PRICEHEAD("tooltip on")')
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+1g 16s 23c)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')
 
     def test_new_prices_show_without_another_click(self):
         self.run_('_recipe = 1; open_window(); PriceHeadAppData.items[2589] = {100, 100, 5}; ns.CraftLine.update()')
-        self.assertEqual(self.shown(), 'Craft cost: 6s (+1g 13s 23c)')
+        self.assertEqual(self.shown(), 'Craft cost: 6s\nAH profit: +1g 13s 23c')
 
     def test_a_recraft_has_no_line(self):                             # Retail: it takes other reagents than the craft
         self.run_('_recipe = 1; open_window(); form.GetTransaction = function() return {IsRecraft = function() return true end} end; pick(1)')
@@ -106,7 +112,7 @@ class ProfessionWindow(unittest.TestCase):
         # Lumber and Sparks are gathered, never bought (owner, 20 Dec): the app's recipe has no such row, and the window
         # must give the tooltip's sum
         self.run_('PriceHeadAppData.crafts = {[2770] = {{1, 2589, 6}}}; _recipe = 3; open_window()')
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+1g 16s 23c)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')
         self.run_('PriceHeadAppData.crafts = {[2770] = {{1, 2589, 6, 9999, 5}}}; pick(3)')
         self.assertEqual(self.shown(), 'No AH price for #9999')       # the app counts it: a price is missing
         self.run_('PriceHeadAppData.crafts = {[2770] = {{1, 2770, 6}}}; pick(3)')
@@ -123,13 +129,13 @@ class ProfessionWindow(unittest.TestCase):
         self.run_('_recipe = 1; open_window(); ns.Scan.isHere = function() return true end; '
                   'PriceHeadAppData.crafts = {[2770] = {{1, 2589, 6}}}; _t = 2000100; '
                   'PriceHeadDB.live = {[2770] = {5000, 3, 2000050, "here"}}; pick(1)')
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+44s 50c)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +44s 50c')
         tip = [plain(l[2]) for l in self.ev('PriceHead.tooltipLines(2770)').values() if plain(l[1]) == 'PH Craft cost']
         self.assertEqual(tip, ['3s (+44s 50c)'])
 
     def test_one_craft_of_several_is_the_whole_craft(self):           # the window lists the reagents of one craft
         self.run_('_recipes[1].quantityMin = 5; _recipe = 1; open_window()')
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+5g 93s 13c)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +5g 93s 13c')
 
     def test_an_error_leaves_no_sum_of_the_recipe_before(self):
         self.run_('_recipe = 1; open_window(); C_TradeSkillUI.GetRecipeSchematic = function() error("x") end; pick(2)')
@@ -141,7 +147,7 @@ class ProfessionWindow(unittest.TestCase):
                   'return nil, {{90000, 90000, 1}} end; _recipe = 1; open_window()')
         self.assertEqual(self.shown(), 'Craft cost: 3s')
         self.run_('C_TradeSkillUI.GetRecipeOutputItemData = function() return {hyperlink = "mine"} end; pick(1)')
-        self.assertEqual(self.shown(), 'Craft cost: 3s (+1g 87s)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 87s')
         self.run_('ns.Prices.variants = function() return nil, {} end; C_TradeSkillUI.GetRecipeOutputItemData = function() '
                   'return {hyperlink = "|Hitem:2770::::::::70::::1:99999|h[X]|h"} end; pick(1)')
         self.assertEqual(self.shown(), 'Craft cost: 3s')              # its own version is not on sale: no plain item's price

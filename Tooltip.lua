@@ -778,10 +778,8 @@ ns.On("TRADE_SKILL_SHOW", function()
     local frame = CreateFrame("Frame", nil, form)
     frame:SetSize(300, 16)
     frame:SetFrameLevel(520)                                              -- over the form's art, as Auctionator's
+    -- the size of the reagents' names (owner, 23 Dec: the small letters of "Reagents:" were too small to read)
     frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    local label = form.Reagents.Label                                     -- "Reagents:": the same letters
-    local font = label and label.GetFontObject and label:GetFontObject()
-    if font then frame.text:SetFontObject(font) end
     frame.text:SetPoint("TOPLEFT")
     frame.text:SetWidth(300)
     frame.text:SetJustifyH("LEFT")

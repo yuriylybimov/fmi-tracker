@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.1 (23 Dec 2026)
+- The craft cost in the profession window is as large as the names of the reagents.
+
 ## 0.30.0 (23 Dec 2026)
 - **The profession window shows the craft cost under the reagents:** "Craft cost: 11g 83s 03c (-4g 70s 54c)", what all
   the reagents cost on your auction house and, in brackets, the profit of selling the result after the cut. It is the sum of one craft, as the reagents above it; the tooltip of an

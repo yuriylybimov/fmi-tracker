@@ -18,7 +18,7 @@ _recipes = {
 }
 C_TradeSkillUI = { GetRecipeSchematic = function(id) return _recipes[id] end }
 function box(left, bottom)
-  local b = CreateFrame("Frame"); b.Label = false; b.GetLeft = function() return left end; b.GetBottom = function() return bottom end
+  local b = CreateFrame("Frame"); b.GetLeft = function() return left end; b.GetBottom = function() return bottom end
   return b
 end
 function open_window()

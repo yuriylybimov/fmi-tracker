@@ -182,6 +182,13 @@ local function get()
   return house.data
 end
 
+-- The recipes of PriceHead Data alone: the same on every auction house, so a house without prices keeps them and the
+-- craft cost comes from this player's own scan
+local function recipes()
+  if not shared or shared.edition ~= edition() then return nil end
+  return { crafts = shared.crafts, craftsr = shared.craftsr, taught = shared.taught }
+end
+
 -- The app's data (PriceHeadAppData.home, app v1300): is it surely of another auction house than this character's? What is
 -- not known (an older app, a house whose server type nobody proved, a client that does not say) is no reason to hide a price.
 local function elsewhere(A)
@@ -200,4 +207,4 @@ local function elsewhere(A)
   return (home.faction and (faction == "Horde" or faction == "Alliance") and faction ~= home.faction) or false
 end
 
-ns.Prices = { rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, pet = pet }
+ns.Prices = { recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, pet = pet }

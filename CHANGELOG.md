@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.1 (22 Dec 2026)
+- A character whose auction house is not in PriceHead Data (another region, a server type without prices yet) now gets
+  "PH Craft cost" too: the recipes of the download, priced from the addon's own scan. `/ph` says to open the auction
+  house.
+
 ## 0.29.0 (22 Dec 2026)
 
 Restart the game for this version (`/reload` does not see that files left the addon).

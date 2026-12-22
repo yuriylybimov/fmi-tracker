@@ -61,6 +61,7 @@ L.state = {
   appAway = "App data is of %s %s, not of this character's auction house",
   appGoods = ": only the goods sold region-wide have prices",
   dataNoHouse = "PriceHead Data has no prices for your auction house yet",
+  dataScan = ": open the auction house, PriceHead scans it",
   scanReady = "full scan: ready",
   scanIn = "next full scan in %d min",
   lastError = "Last error (%s, %d times, %s): %s",

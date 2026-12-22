@@ -25,7 +25,7 @@ local function appText()
     local state, p = ns.Prices.state()
     if state == "none" then return S.noApp end
     if state == "game" then return S.dataOtherGame end
-    if state == "house" then return S.dataNoHouse end
+    if state == "house" then return S.dataNoHouse .. (DB.opt.scan == "off" and "" or S.dataScan) end
     local text = S.data:format(p.house, p.region, agoText(p.at))
     return (state == "old" or ns.now() - p.at > DATA_OLD) and text .. S.dataOld or text
   end

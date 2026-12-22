@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.29.0"
+local VERSION = "0.29.1"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -287,7 +287,7 @@ local function appData()
   local at = A and tonumber(A.at) or 0
   if A and now() - at <= APP_LEFT then return A end
   local P = ns.Prices.get()
-  if not P or (A and at >= P.at) then return A or {} end
+  if not P or (A and at >= P.at) then return A or ns.Prices.recipes() or {} end
   if A then P.sold, P.bought = A.sold, A.bought end
   return P
 end

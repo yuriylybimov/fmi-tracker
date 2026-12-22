@@ -97,6 +97,19 @@ class Prices(unittest.TestCase):
         self.assertIsNone(self.price(2770))
         self.assertIn('no prices for your auction house', self.ph())
 
+    def test_a_realm_without_prices_still_has_the_recipes(self):
+        """A player whose auction house is not in the download (here another region) prices a craft from what his own
+        game saw of the reagents."""
+        self.boot(SHARED % NOW, HORDE, before='_region = 1')
+        self.assertEqual(self.lines(3928), [])                                   # nothing seen yet: no line, no zero
+        self.lua.execute('PriceHeadDB.scan = { at = _t - 60, items = { [2770] = { 100, 5, _t - 60, 100 } }, gear = {}, '
+                         'gearIds = {}, faction = "Horde", char = ns.char() }; fire("ADDON_LOADED", "PriceHead")')
+        self.assertIn(('PH Craft cost', '2s'), self.lines(3928))
+        self.assertEqual(self.lines(2770)[0][1], '1s')
+        self.assertIn('open the auction house', self.ph())
+        self.lua.execute('PriceHeadDB.opt.scan = "off"')                         # no promise of a scan that will not come
+        self.assertNotIn('open the auction house', self.ph())
+
     RETAIL = 'WOW_PROJECT_ID = 1; GetRealmID = function() return %s end'
 
     def test_retail_by_the_realms_number_with_the_regions_goods(self):

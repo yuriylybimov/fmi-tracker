@@ -88,6 +88,7 @@ function TakeInboxMoney(i) end
 function DeleteInboxItem(i) end
 function GetRepairAllCost() return _repair or 0, true end      -- tests set _repair
 function RepairAllItems() end
+function BuyMerchantItem() end
 function TakeTaxiNode() end
 function BuyTrainerService() end
 -- any widget: unknown methods do nothing (CreateFontString gives another widget); OnEvent of the addon frame is kept

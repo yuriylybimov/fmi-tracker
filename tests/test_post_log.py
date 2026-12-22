@@ -166,6 +166,23 @@ class PostLog(unittest.TestCase):
                     self.lua.execute(end)
                     self.assertEqual([p.split('|')[4] for p in self.ap()], want)
 
+    def test_a_series_stopped_to_change_the_price(self):
+        for flying in (0, 1):                                    # pieces that left the bags and are not confirmed yet
+            with self.subTest(flying):
+                self.setUp()
+                self.lua.execute(self.THREE % 3)
+                self.leave(2, 1)
+                self.created(1)
+                self.leave(2, flying)
+                self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 2, 3000, 4000)')
+                if flying:
+                    self.created(2)
+                for auction in (3, 4):
+                    self.leave(2, 1)
+                    self.created(auction)
+                got = [(p.split('|')[5], p.split('|')[10]) for p in self.ap()]
+                self.assertEqual(got, [('5000', '1')] + [('5000', '2')] * flying + [('4000', '3'), ('4000', '4')])
+
     def test_a_long_series_keeps_its_ids_from_the_next_post(self):
         self.lua.execute(self.THREE % 80)
         for i in range(80):                                      # one a second: longer than a post waits

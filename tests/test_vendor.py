@@ -5,6 +5,7 @@ import unittest
 import run_tracker as R
 
 BAG = 'fire("BAG_UPDATE_DELAYED")'
+PAY = '_money = _money - %d; fire("PLAYER_MONEY"); _t = _t + 0.6; run_timers()'        # the look 0.6 s after the gold moved
 SELL = '_bags[2589] = nil; setmoney(_money + 500)'
 
 
@@ -53,8 +54,8 @@ class Vendor(unittest.TestCase):
         self.assertEqual(got, [('rp', '0', '3000'), ('vs', '2589', '500')])
 
     def test_a_repair_that_cost_other_than_the_game_said(self):
-        got = self.visit('_repair = 3000', 'RepairAllItems()', '_money = _money - 2000; fire("PLAYER_MONEY")',
-                         'run_timers()', '_t = _t + 3; run_timers()', SELL, BAG)
+        got = self.visit('_repair = 3000', 'RepairAllItems()', PAY % 2000,
+                         '_t = _t + 3; run_timers()', SELL, BAG)
         self.assertEqual(got, [('rp', '0', '2000'), ('vs', '2589', '500')])
 
     def test_one_piece_repaired_with_the_hammer(self):
@@ -62,6 +63,18 @@ class Vendor(unittest.TestCase):
             with self.subTest(cost):
                 got = self.visit('InRepairMode = function() return true end; setmoney(_money - %d); InRepairMode = nil' % cost, SELL, BAG)
                 self.assertEqual(got, [('rp', '0', str(cost)), ('vs', '2589', '500')])
+
+    def test_a_purchase_with_the_hammer_on_is_a_purchase(self):
+        got = self.visit('InRepairMode = function() return true end; BuyMerchantItem(1); setmoney(_money - 700)', '_t = _t + 0.1; _bags[4306] = 5', BAG)
+        self.assertEqual(got, [('vb', '4306', '700')])
+
+    def test_a_repair_after_a_purchase_whose_window_closed(self):
+        got = self.visit('_repair = 3000; _bags[4306] = 5', BAG, 'RepairAllItems()', 'fire("MERCHANT_CLOSED")', 'setmoney(_money - 3000)', close=False)
+        self.assertEqual(got, [('rp', '0', '3000')])
+
+    def test_a_repair_clicked_before_the_addon_knew_of_the_merchant(self):
+        got = self.visit('fire("MERCHANT_CLOSED"); RepairAllItems(); fire("MERCHANT_SHOW")', PAY % 3000, '_t = _t + 3; run_timers(); ' + BAG, SELL, BAG)
+        self.assertEqual(got, [('rp', '0', '3000'), ('vs', '2589', '500')])
 
     def test_an_item_used_or_put_on_is_no_part_of_the_next_trade(self):
         buy = '_bags[4306] = 5; setmoney(_money - 700)'

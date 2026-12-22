@@ -574,10 +574,11 @@ local function repairCost()
   return type(cost) == "number" and cost or nil
 end
 -- "Repair all" was clicked, by the player or by an addon. Nothing to repair or too little gold: the game takes nothing.
+local early = 0               -- when an addon clicked it before this file was told of the merchant
 local function repairAll(guild)
   if guild then return end
   local cost, before = repairCost(), merchant and merchant.repair
-  if merchant then merchant.repairing = true end             -- gold that goes now without an item was the repair's, whatever its sum
+  if merchant then merchant.repairing = true else early = GetTime() end      -- gold that goes now without an item was the repair's, whatever its sum
   if cost == 0 then                                          -- nothing is broken, or the client counts it as repaired already
     if before and before > 0 then Expect("rp", nil, before) end
     return
@@ -595,11 +596,13 @@ local function OnMoney()
       pendingMoney = nil
     elseif spent > 0 and pays(pendingMoney, spent) then
       Log(pendingMoney.kind, 0, "", 1, spent, 0, 0)
-      if merchant and merchant.money then merchant.money = merchant.money - spent end      -- no part of a sale or a purchase
+      local at = merchant or leaving
+      if at and at.money then at.money = at.money - spent end                                -- no part of a sale or a purchase
       if merchant then merchant.repair, merchant.repairing = nil, nil end
       pendingMoney = nil
     end
-  elseif spent > 0 and merchant and merchant.money and InRepairMode and InRepairMode() then      -- one piece, with the hammer
+  elseif spent > 0 and merchant and merchant.money and InRepairMode and InRepairMode()
+      and GetTime() - (merchant.buying or 0) > GOLD_WAIT then                           -- one piece with the hammer, no purchase
     Log("rp", 0, "", 1, spent, 0, 0)
     merchant.money = merchant.money - spent
   end
@@ -644,6 +647,9 @@ end)
 
 ns.On("PLAYER_LOGIN", function()
   if type(RepairAllItems) == "function" then hooksecurefunc("RepairAllItems", function(guild) safe(repairAll, guild) end) end   -- true: the guild pays
+  for _, name in ipairs({ "BuyMerchantItem", "PickupMerchantItem", "BuybackItem" }) do     -- the player can buy with the hammer on
+    if type(_G[name]) == "function" then hooksecurefunc(name, function() if merchant then merchant.buying = GetTime() end end) end
+  end
   hook("TakeTaxiNode", "tx")
   if type(BuyTrainerService) == "function" then hooksecurefunc("BuyTrainerService", function() Expect(trainerKind()) end) end
   if C_Trainer and C_Trainer.BuyProvidedService then hooksecurefunc(C_Trainer, "BuyProvidedService", function() Expect(trainerKind()) end) end
@@ -668,7 +674,7 @@ ns.On("MAIL_CLOSED", function()
   end
 end)
 ns.On("MERCHANT_SHOW", function()
-  merchant, leaving = { bags = bagCounts(), money = GetMoney(), repair = repairCost() }, nil
+  merchant, leaving = { bags = bagCounts(), money = GetMoney(), repair = repairCost(), repairing = GetTime() - early < 3 or nil }, nil
   lastMoney = GetMoney()
   ns.host = "merchant"
   safe(ns.Save.update)

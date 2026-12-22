@@ -47,7 +47,7 @@ local function write(p, qty, deposit, auction)
   ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction or nil)
 end
 local function deposit(p, from, to)      -- of the lots from + 1 .. to; all the parts together are the whole deposit
-  return math.floor(p.deposit * to / p.lots) - math.floor(p.deposit * from / p.lots)
+  return math.floor(p.deposit * to / p.of) - math.floor(p.deposit * from / p.of)
 end
 
 -- How many units of a post have left the bags. Kept while the game answers: at the logout the bags may not be told any more.
@@ -60,7 +60,7 @@ local function drop()
   if p.done > 0 and rest > 0 then write(p, rest, deposit(p, p.done, p.done + rest)) end
 end
 local function look(counts)
-  for _, p in ipairs(pending) do if p.lots > 1 then p.gone = gone(p, counts) end end
+  for _, p in ipairs(pending) do if p.of > 1 then p.gone = gone(p, counts) end end
 end
 local function prune()
   local cutoff = ns.now() - PENDING
@@ -79,9 +79,19 @@ local function note(kind, loc, duration, qty, price)
   if ok and type(d) == "number" then deposit = d end
   local hours = DURATIONS[edition()][duration] or 0
   local have = ns.Holdings.bagCounts()[id] or 0
+  -- The same item posted again while pieces of an earlier post are still in the bags: that series was stopped (often to
+  -- change the price). It waits only for the pieces that left.
+  look(ns.Holdings.bagCounts())
+  for i = #pending, 1, -1 do
+    local p = pending[i]
+    if p.id == id and p.done > 0 and p.gone < p.lots then
+      p.lots = math.max(p.gone, p.done)
+      if p.done >= p.lots then table.remove(pending, i) end
+    end
+  end
   local side = UnitFactionGroup and UnitFactionGroup("npc")
   pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
-    deposit = deposit, hours = hours, house = side or "Neutral", lots = kind == "i" and qty or 1, done = 0 }
+    deposit = deposit, hours = hours, house = side or "Neutral", of = kind == "i" and qty or 1, lots = kind == "i" and qty or 1, done = 0 }
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -100,7 +110,7 @@ local ids = {}                -- the auction ids of the owed confirmations, olde
 
 -- Gear, decor and the like (PostItem) are sold one by one: a post of 3 makes 3 lots with an id and a confirmation each
 -- (22 Dec 2026: the second id of a pair went to the next post, whose own confirmation then matched nothing).
-local function left(p, counts) return gone(p, counts) >= (p.lots > 1 and p.done + 1 or p.qty) end
+local function left(p, counts) return gone(p, counts) >= (p.of > 1 and p.done + 1 or p.qty) end
 
 -- Pays owed confirmations with the oldest pending post whose items left the bags. Older posts whose items did not leave
 -- are dropped (the game refused them) only when a later post qualifies; otherwise they stay pending.
@@ -117,7 +127,7 @@ local function match()
     local p = pending[hit]
     for _ = 1, hit - 1 do drop() end
     local auction = table.remove(ids, 1)
-    if p.lots > 1 then
+    if p.of > 1 then
       write(p, 1, deposit(p, p.done, p.done + 1), auction)
       p.done, p.at = p.done + 1, ns.now()                    -- a long series takes minutes: it waits from its last lot
     else
@@ -159,6 +169,6 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
 end)
 ns.On("BAG_UPDATE_DELAYED", function()
   if owed > 0 then ns.safe(match) end
-  if pending[1] and pending[1].lots > 1 then ns.safe(function() look(ns.Holdings.bagCounts()) end) end
+  if pending[1] and pending[1].of > 1 then ns.safe(function() look(ns.Holdings.bagCounts()) end) end
 end)
 ns.On("PLAYER_LOGOUT", function() ns.safe(function() while pending[1] do drop() end end) end)

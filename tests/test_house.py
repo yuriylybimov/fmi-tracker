@@ -69,6 +69,8 @@ class House(Prices):
         self.lua.execute('UnitFullName = function() return "Alt", "Draenor" end; GetNormalizedRealmName = function() return "Draenor" end; '
                          'fire("PLAYER_LOGIN")')
         self.assertEqual((self.seen(2770), self.seen(6948)), (True, False))
+        self.lua.execute('GetAutoCompleteRealms = function() return { "Draenor", (PriceHeadDB.live[6948][4]) } end')
+        self.assertTrue(self.seen(6948))                            # connected realms share the auction house
         self.lua.execute('_info = nil')                             # not loaded yet: goods stay goods
         self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
         self.assertEqual(self.lua.eval('PriceHeadDB.live[2770][4]'), 'region')

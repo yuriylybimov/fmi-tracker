@@ -487,7 +487,10 @@ function ScanMail(answered)
 end
 
 -- ---------------------------------------------------------------- vendors
-local merchant = nil          -- {bags = {itemId = count}, at = time}
+-- {bags = {itemId = count}, money, late = the last change of the bags no gold came for, since = when gold moved without an
+-- item, repair = what "repair all" cost at the opening, repairing = its gold is awaited}
+local merchant = nil
+local leaving = nil           -- the merchant just closed, while the gold of its last trade may still come
 
 local function sellPriceOf(id)
   local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -501,52 +504,86 @@ local pendingMoney = nil      -- {kind, money, until}
 local lastMoney = nil
 
 local GOLD_WAIT = 2           -- seconds between an item leaving or coming at a merchant and its gold
+
+-- one batch: only sales with gold that came, or only purchases with gold that went; anything else is not guessed
+local function logTrade(t, dm)
+  if t.nSold > 0 and t.nBought == 0 and dm > 0 then
+    local weight, total = {}, 0
+    for id, q in pairs(t.sold) do weight[id] = math.max(sellPriceOf(id), 1) * q; total = total + weight[id] end
+    for id, q in pairs(t.sold) do Log("vs", id, itemName(id), q, dm * weight[id] / total, 0, 0) end
+    return true
+  elseif t.nBought > 0 and t.nSold == 0 and dm < 0 then
+    local total = 0
+    for _, q in pairs(t.bought) do total = total + q end
+    for id, q in pairs(t.bought) do Log("vb", id, itemName(id), q, (-dm) * q / total, 0, 0) end
+    return true
+  end
+  return false
+end
+
 local CheckMerchant
 function CheckMerchant()
   if not merchant then return end
   local counts = bagCounts()
-  local sold, bought, nSold, nBought = {}, {}, 0, 0
+  local t = { sold = {}, bought = {}, nSold = 0, nBought = 0, at = GetTime() }
   for id, c in pairs(merchant.bags) do
     local n = counts[id] or 0
-    if n < c then sold[id] = c - n; nSold = nSold + 1 end
+    if n < c then t.sold[id] = c - n; t.nSold = t.nSold + 1 end
   end
   for id, n in pairs(counts) do
     local c = merchant.bags[id] or 0
-    if n > c then bought[id] = n - c; nBought = nBought + 1 end
+    if n > c then t.bought[id] = n - c; t.nBought = t.nBought + 1 end
   end
   local money = GetMoney()
   local dm = money - (merchant.money or money)
-  -- The bags changed and the gold did not yet: it comes a moment later. What left without gold (used up, thrown away) is let go.
-  if (nSold > 0 or nBought > 0) and dm == 0 then
-    merchant.since = merchant.since or GetTime()
-    if GetTime() - merchant.since < GOLD_WAIT then
-      if C_Timer and C_Timer.After then C_Timer.After(GOLD_WAIT, CheckMerchant) end
+  if t.nSold > 0 or t.nBought > 0 then
+    Dbg("merchant sold=" .. t.nSold .. " bought=" .. t.nBought .. " money change=" .. dm)
+    if dm ~= 0 then logTrade(t, dm) end
+    -- No gold yet: it may come a moment later, alone. Kept apart from what changes next, so an item used up or put on is
+    -- never part of the trade after it.
+    merchant.late = dm == 0 and t or nil
+    merchant.bags, merchant.money, merchant.since = counts, money, nil
+  elseif dm ~= 0 then
+    local late = merchant.late
+    if late and GetTime() - late.at <= GOLD_WAIT and logTrade(late, dm) then
+      merchant.late, merchant.money, merchant.since = nil, money, nil
       return
     end
-  end
-  merchant.since = nil
-  if nSold > 0 or nBought > 0 then Dbg("merchant sold=" .. nSold .. " bought=" .. nBought .. " money change=" .. dm) end
-  if nSold > 0 and nBought == 0 and dm > 0 then
-    local weight, total = {}, 0
-    for id, q in pairs(sold) do weight[id] = math.max(sellPriceOf(id), 1) * q; total = total + weight[id] end
-    for id, q in pairs(sold) do
-      Log("vs", id, itemName(id), q, dm * weight[id] / total, 0, 0)
+    -- Gold without an item: the item comes in a moment, or it was a repair. Then it is no part of the next trade.
+    merchant.since = merchant.since or GetTime()
+    if GetTime() - merchant.since < GOLD_WAIT then
+      if C_Timer and C_Timer.After then C_Timer.After(GOLD_WAIT, function() safe(CheckMerchant) end) end
+      return
     end
-  elseif nBought > 0 and nSold == 0 and dm < 0 then
-    local total = 0
-    for id, q in pairs(bought) do total = total + q end
-    for id, q in pairs(bought) do
-      Log("vb", id, itemName(id), q, (-dm) * q / total, 0, 0)
-    end
-  end
-  if nSold > 0 or nBought > 0 then
-    merchant.bags, merchant.money = counts, money
+    if dm < 0 and merchant.repairing then Log("rp", 0, "", 1, -dm, 0, 0) end          -- it cost other than the game had said
+    merchant.money, merchant.since, merchant.repairing = money, nil, nil
   end
 end
 
 -- ---------------------------------------------------------------- repairs, flights, trainers: the money spent right after
-local function Expect(kind)
-  pendingMoney, lastMoney = { kind = kind, expires = GetTime() + 3 }, GetMoney()
+-- cost: what it takes when the game says so; most: the most it can take. Another sum is of something else.
+local function Expect(kind, cost, most)
+  pendingMoney, lastMoney = { kind = kind, expires = GetTime() + 3, cost = cost, most = most }, GetMoney()
+end
+local function pays(p, spent)
+  if p.cost then return math.abs(spent - p.cost) <= p.cost * 0.01 end
+  return not p.most or spent <= p.most
+end
+local function repairCost()
+  local cost = type(GetRepairAllCost) == "function" and GetRepairAllCost()
+  return type(cost) == "number" and cost or nil
+end
+-- "Repair all" was clicked, by the player or by an addon. Nothing to repair or too little gold: the game takes nothing.
+local function repairAll(guild)
+  if guild then return end
+  local cost, before = repairCost(), merchant and merchant.repair
+  if merchant then merchant.repairing = true end             -- gold that goes now without an item was the repair's, whatever its sum
+  if cost == 0 then                                          -- nothing is broken, or the client counts it as repaired already
+    if before and before > 0 then Expect("rp", nil, before) end
+    return
+  end
+  if cost and cost > GetMoney() then return end
+  Expect("rp", cost)
 end
 
 local function OnMoney()
@@ -556,15 +593,24 @@ local function OnMoney()
   if pendingMoney then
     if GetTime() > pendingMoney.expires then
       pendingMoney = nil
-    elseif spent > 0 then
+    elseif spent > 0 and pays(pendingMoney, spent) then
       Log(pendingMoney.kind, 0, "", 1, spent, 0, 0)
       if merchant and merchant.money then merchant.money = merchant.money - spent end      -- no part of a sale or a purchase
+      if merchant then merchant.repair, merchant.repairing = nil, nil end
       pendingMoney = nil
     end
+  elseif spent > 0 and merchant and merchant.money and InRepairMode and InRepairMode() then      -- one piece, with the hammer
+    Log("rp", 0, "", 1, spent, 0, 0)
+    merchant.money = merchant.money - spent
+  end
+  if not merchant and leaving then                           -- the window closed before the gold of the last trade came
+    merchant, leaving = leaving, nil
+    safe(CheckMerchant)
+    merchant = nil
   end
   if merchant then
     merchant.money = merchant.money or m
-    if C_Timer and C_Timer.After then C_Timer.After(0.6, CheckMerchant) end
+    if C_Timer and C_Timer.After then C_Timer.After(0.6, function() safe(CheckMerchant) end) end
   end
   lastMoney = m
 end
@@ -597,9 +643,7 @@ ns.On("ADDON_LOADED", function()
 end)
 
 ns.On("PLAYER_LOGIN", function()
-  if type(RepairAllItems) == "function" then
-    hooksecurefunc("RepairAllItems", function(guild) if not guild then Expect("rp") end end)      -- true: the guild pays
-  end
+  if type(RepairAllItems) == "function" then hooksecurefunc("RepairAllItems", function(guild) safe(repairAll, guild) end) end   -- true: the guild pays
   hook("TakeTaxiNode", "tx")
   if type(BuyTrainerService) == "function" then hooksecurefunc("BuyTrainerService", function() Expect(trainerKind()) end) end
   if C_Trainer and C_Trainer.BuyProvidedService then hooksecurefunc(C_Trainer, "BuyProvidedService", function() Expect(trainerKind()) end) end
@@ -624,7 +668,8 @@ ns.On("MAIL_CLOSED", function()
   end
 end)
 ns.On("MERCHANT_SHOW", function()
-  merchant = { bags = bagCounts(), money = GetMoney() }
+  merchant, leaving = { bags = bagCounts(), money = GetMoney(), repair = repairCost() }, nil
+  lastMoney = GetMoney()
   ns.host = "merchant"
   safe(ns.Save.update)
   Dbg("merchant opened")
@@ -632,6 +677,7 @@ end)
 ns.On("MERCHANT_CLOSED", function()
   safe(CheckMerchant)
   Dbg("merchant closed")
+  leaving = merchant and merchant.late and GetTime() - merchant.late.at <= GOLD_WAIT and merchant or nil
   merchant = nil
   ns.host = nil
 end)

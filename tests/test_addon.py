@@ -40,7 +40,7 @@ class Addon(unittest.TestCase):
         self.g.run_timers()
         self.g.fire('MERCHANT_CLOSED')
         self.g.fire('MERCHANT_SHOW')
-        self.lua.execute('RepairAllItems()')
+        self.lua.execute('_repair = 250; RepairAllItems()')
         self.g.setmoney(self.lua.eval('_money - 250'))
         self.g.fire('MERCHANT_CLOSED')
         self.lua.execute('TakeTaxiNode(3)')

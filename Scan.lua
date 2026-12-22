@@ -30,12 +30,19 @@ local function houseKey(side)
   local rules = ns.Prices.rules()
   return sideOf(side or here()) .. (rules and "-" .. rules or "")
 end
-local function isHere(house) return house ~= nil and ((WOW_PROJECT_ID ~= 18 and house == GOODS) or house == houseKey(here())) end
+-- is `house` the one at `side`: on Retail also a realm connected to this one, they share the auction house
+local function same(house, side)
+  if house == houseKey(side) then return true end
+  if WOW_PROJECT_ID == 18 or not house then return false end
+  for _, realm in ipairs(GetAutoCompleteRealms and GetAutoCompleteRealms() or {}) do if realm == house then return true end end
+  return false
+end
+local function isHere(house) return house ~= nil and ((WOW_PROJECT_ID ~= 18 and house == GOODS) or same(house, here())) end
 local function fromHouse(side)
   local sc = DB and type(DB.scan) == "table" and DB.scan
   if not sc then return false end
-  if sc.house then return sc.house == houseKey(side) end
-  if WOW_PROJECT_ID ~= 18 then return realmOf(sc.char) == realmOf(ns.char()) end       -- a scan of before 0.29.0
+  if sc.house then return same(sc.house, side) end
+  if WOW_PROJECT_ID ~= 18 then return same(realmOf(sc.char), side) end       -- a scan of before 0.29.0
   return sc.faction ~= nil and sideOf(sc.faction) == sideOf(side)
 end
 
@@ -69,7 +76,8 @@ local function ReadBrowse(results)
   results = results or (AH and AH.GetBrowseResults and AH.GetBrowseResults())
   for _, r in ipairs(results or {}) do
     if plainKey(r.itemKey) and r.minPrice then
-      local id, info = r.itemKey.itemID, AH and AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.itemKey)
+      local id = r.itemKey.itemID
+      local info = WOW_PROJECT_ID ~= 18 and AH and AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.itemKey)
       local was = DB and DB.live[id]                                 -- the game has not loaded the item yet: as it was known before
       local goods = info and info.isCommodity
       if not info then goods = was and was[4] == GOODS end

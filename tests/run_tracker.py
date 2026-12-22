@@ -86,7 +86,7 @@ function TakeInboxItem(i, j) end   -- the server answers later: setmoney / MAIL_
 function AutoLootMailItem(i) end
 function TakeInboxMoney(i) end
 function DeleteInboxItem(i) end
-function GetRepairAllCost() return 0 end
+function GetRepairAllCost() return _repair or 0, true end      -- tests set _repair
 function RepairAllItems() end
 function TakeTaxiNode() end
 function BuyTrainerService() end

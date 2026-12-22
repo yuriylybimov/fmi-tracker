@@ -153,13 +153,31 @@ class PostLog(unittest.TestCase):
         whole = self.lua.eval('_ah.deposit(3, 2)')
         self.assertEqual(int(got[0][6]) + int(got[1][6]), whole)           # the parts are the whole deposit
 
-    def test_pieces_whose_confirmation_never_came_are_logged_with_the_next_post(self):
-        self.lua.execute('_slots[1][2].n = 3')
-        self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 3, 4000, 5000)')
-        self.leave(2, 3)
-        self.created(1)
-        self.lua.execute('_t = _t + 61; C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 90)')
-        self.assertEqual([p.split('|')[4] for p in self.ap()], ['1', '2'])
+    THREE = '_slots[1][2].n = 80; C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, %d, 4000, 5000)'
+
+    def test_pieces_whose_confirmation_never_came_are_logged_when_they_left_the_bags(self):
+        for left_bags, want in ((3, ['1', '2']), (1, ['1'])):      # all three went; the series was stopped after one
+            for end in ('_t = _t + 61; C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 90)', 'fire("PLAYER_LOGOUT")'):
+                with self.subTest((left_bags, end[:8])):
+                    self.setUp()
+                    self.lua.execute(self.THREE % 3)
+                    self.leave(2, left_bags)
+                    self.created(1)
+                    self.lua.execute(end)
+                    self.assertEqual([p.split('|')[4] for p in self.ap()], want)
+
+    def test_a_long_series_keeps_its_ids_from_the_next_post(self):
+        self.lua.execute(self.THREE % 80)
+        for i in range(80):                                      # one a second: longer than a post waits
+            self.lua.execute('_t = _t + 1')
+            self.leave(2, 1)
+            self.created(1000 + i)
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 90)')
+        self.leave(1, 5)
+        self.created(5000)
+        got = [p.split('|') for p in self.ap()]
+        self.assertEqual([p[10] for p in got], [str(1000 + i) for i in range(80)] + ['5000'])
+        self.assertEqual({p[4] for p in got[:80]}, {'1'})
 
     def test_a_refused_post_is_not_logged_in_place_of_the_next(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')      # A: refused

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.30.3 (23 Dec 2026)
+- Craft cost and AH profit in the profession window take the font and size of the reagents' names from the window itself.
+
 ## 0.30.2 (23 Dec 2026)
 - The profession window has two lines: **Craft cost**, and under it **AH profit**, what selling the result on the auction
   house leaves after the cut and the reagents: green for a gain, red for a loss. No second line while the result has no price.

@@ -75,6 +75,13 @@ class ProfessionWindow(unittest.TestCase):
         self.run_('PriceHeadAppData.items[2589] = {5000, 5000, 5}; pick(1)')
         self.assertIn('AH profit: |cfff07a6a-', self.ev('line().text:GetText()'))
 
+    def test_the_letters_are_those_of_the_reagents_names(self):       # also when another addon changes the game's fonts
+        self.run_('name = {GetFont = function() return "Friz.ttf", 17, "" end}; _recipe = 1; open_window(); '
+                  'line().text.SetFont = function(_, ...) font = {...} end; pick(1)')
+        self.assertIsNone(self.ev('font'))                            # no reagent row found: the game's usual size stays
+        self.run_('form.reagentSlotPool = {EnumerateActive = function() return pairs({[{Name = name}] = true}) end}; pick(1)')
+        self.assertEqual(list(self.ev('font').values()), ['Friz.ttf', 17, ''])
+
     def test_opening_the_window_again_does_not_add_a_second_line(self):
         self.run_('_recipe = 1; open_window(); first = line(); fire("TRADE_SKILL_SHOW")')
         self.assertTrue(self.ev('first == line()'))

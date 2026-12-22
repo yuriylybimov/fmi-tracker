@@ -740,6 +740,20 @@ local function placeCraft()
   craftFrame:ClearAllPoints()
   craftFrame:SetPoint("TOPLEFT", under, "BOTTOMLEFT", (reagents:GetLeft() or 0) - (under:GetLeft() or 0), -8)
 end
+-- the letters of the reagents' names (owner, 23 Dec: the same size), read from a row of the form: another addon may have
+-- changed them. No row: the font the line was made with stays
+local function likeReagents()
+  local pool = craftForm.reagentSlotPool
+  if type(pool) ~= "table" or not pool.EnumerateActive then return end
+  for slot in pool:EnumerateActive() do
+    local name = slot.Name
+    if type(name) == "table" and name.GetFont then
+      local file, size, flags = name:GetFont()
+      if file and size and size > 0 then craftFrame.text:SetFont(file, size, flags or "") end
+      return
+    end
+  end
+end
 function CraftLine.update()
   if not craftFrame then return end
   craftFrame:Hide()                                                       -- first: no sum of the last recipe after an error
@@ -763,6 +777,7 @@ function CraftLine.update()
   local T = ns.L.tip
   local text = value and T.craftWindow:format(T.craftCost, "|cffffffff" .. value .. "|r") or missing
   if profit then text = text .. "\n" .. T.craftWindow:format(T.craftProfit, profit) end
+  likeReagents()
   craftFrame.text:SetText(text)
   placeCraft()
   craftFrame:Show()
@@ -778,7 +793,6 @@ ns.On("TRADE_SKILL_SHOW", function()
     local frame = CreateFrame("Frame", nil, form)
     frame:SetSize(300, 32)
     frame:SetFrameLevel(520)                                              -- over the form's art, as Auctionator's
-    -- the size of the reagents' names (owner, 23 Dec: the small letters of "Reagents:" were too small to read)
     frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     frame.text:SetPoint("TOPLEFT")
     frame.text:SetWidth(300)

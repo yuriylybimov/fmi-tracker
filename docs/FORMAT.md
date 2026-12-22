@@ -78,7 +78,7 @@ PriceHead.addShared{ v = 1, edition = "forever" | "retail", written = <ts>, bonu
 
 -- eu_pvp_Horde.lua, eu_realm-3674.lua, eu_commodities.lua
 if not (PriceHead.wants and PriceHead.wants("retail", "eu", {625})) then return end
-PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU", at = <ts>, items = [=[...]=], levels = [=[...]=] }
+PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU", at = <ts>, items = [=[...]=], versions = [=[...]=], pets = [=[...]=] }
 ```
 
 * `wants(edition, region, key)`: key is a server type of WoW Forever (`"pvp"`, `"rp"`, `"rp-pvp"`, `"hardcore"`, `"pve"`), the
@@ -87,8 +87,12 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 * `items`: a line per plain item, `<id>,<market>,<lowest>,<units>,<demand 0-3>,<24 h change %>,<sure buys a day>`. An empty field is
   unknown, never 0.
 * `suffixes` (Forever): a line per item, `<id>,<suffix no>:<market>:<lowest>:<units>;...`.
-* `levels` (Retail): the same with the item level for the suffix number, 0 where the auction does not tell the level. Only
-  items with a variant on sale, their plain lots too. `PriceHeadAppData.levels` is the same text for the app's own house.
+* `versions` (Retail, 0.28.1): the same, the number is 1000 * suffix no (0 without a suffix) + item level, or 0 where the
+  auction does not tell the level. Only items with a variant on sale, their plain lots too. The suffix no is the game's
+  ItemNameDescription id. App v1297 wrote `levels`, without the suffixes: 0.28.1 does not read it.
+* `pets` (Retail, 0.28.1): a line per species, `<species id>,<100 * quality + level>:<market>:<lowest>:<units>;...`; quality
+  0 poor .. 5, as in a `battlepet` link.
+* `PriceHeadAppData` has the same `versions`, `pets` and `bonus` for the app's own house.
 * The texts start with an empty line: Lua drops the line break right after `[=[`, and an item is found by the break
   before its id.
 

@@ -82,7 +82,8 @@ L.tip = {
   meta = "%s (%s)",              -- a label and what its brackets say
   ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },   -- owner, 7.12: "48 min ago" reads at once
   price = "Price",
-  anyLevel = "Any item level",    -- 0.28.0: the same for a Retail piece whose own level is not on the AH or not known
+  anyVersion = "Any version",     -- 0.28.1: the same on Retail: a piece whose own item level and suffix are not on the AH or
+                                  -- not known, or a battle pet of another level or quality
   anySuffix = "Any suffix",      -- 0.22.0 (owner, 15.12; was "Similar"): the range of a suffix item's suffixes
   notSeen = "Not seen on the AH",
   range = "%s – %s",

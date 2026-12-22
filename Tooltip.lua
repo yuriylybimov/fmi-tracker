@@ -136,9 +136,9 @@ local function othersOf(itemId, full, fromScan, extra, link)
     end
   end
   local A = appData()
-  if A.levels or A.suffixes then                                     -- by the item's id, no name needed (Prices.lua)
+  if A.versions or A.suffixes then                                     -- by the item's id, no name needed (Prices.lua)
     local _, rest = ns.Prices.variants(A, itemId, link)
-    local plain = A.levels and A.items and A.items[itemId]
+    local plain = A.versions and A.items and A.items[itemId]
     if #rest == 0 and plain and not extra then rest[1] = { plain[2] or plain[1], plain[3] } end     -- on sale only without bonus ids
     if #rest == 0 then return nil end
     if extra then rest[#rest + 1] = extra end
@@ -313,15 +313,15 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T, A = ns.L.tip, appData()
   local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
-  -- Retail (0.28.0): gear is one AH product per item level, whether this piece carries bonus ids or not. The addon's own
-  -- scan knows a piece only by its name, which every level shares, so there it gives "Any item level", never "Price"
-  local retail, levels = WOW_PROJECT_ID ~= 18, A.levels
+  -- Retail (0.28.0): gear is one AH product per item level and suffix, whether this piece carries bonus ids or not. The addon's own
+  -- scan knows a piece only by its name, which every level shares, so there it gives "Any version", never "Price"
+  local retail, levels = WOW_PROJECT_ID ~= 18, A.versions
   if retail and not variant then
     local own, rest = nil, {}
     if levels then own, rest = ns.Prices.variants(A, itemId, link) end
     variant = own ~= nil or #rest > 0 or (not (A.items and A.items[itemId]) and scanHere(DAY) and next(ns.Scan.gear(itemId) or {}) ~= nil)
   end
-  local anyLabel = retail and T.anyLevel or T.anySuffix
+  local anyLabel = retail and T.anyVersion or T.anySuffix
   local out = {}
   local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
   local function times(label) return n > 1 and T.times:format(label, BLUE .. T.count:format(n) .. "|r") or label end
@@ -647,6 +647,67 @@ local function HookCrafts()
   end
 end
 
+-- 0.28.1 (owner, 22 Dec 2026): battle pets. The game shows them in a window of its own, not an item tooltip: a caged pet
+-- in the bags, a lot, a pet link in the chat.
+local function PetLines(species, level, quality)
+  if DB and DB.opt and DB.opt.tooltip == false then return {} end
+  local T, A = ns.L.tip, appData()
+  if type(A.pets) ~= "string" or type(species) ~= "number" then return {} end
+  local journal = C_PetJournal and C_PetJournal.GetPetInfoBySpeciesID
+  if journal and select(9, journal(species)) == false then return {} end      -- cannot be sold: nothing to say
+  local own, others = ns.Prices.pet(A, species, tonumber(level) or 0, tonumber(quality) or -1)
+  local function row(label, value) return { T.mark:format(tonumber(A.at) and T.meta:format(label, agoText(A.at)) or label), value } end
+  if own then
+    local value, units = coins(own[1] or own[2], true), tonumber(own[3])
+    return { row(T.price, units and units >= 1 and T.listed:format(value, count(units)) or value) }
+  end
+  if #others > 0 then return { row(T.anyVersion, anyValue(range(others))) } end
+  return { row(T.notSeen) }
+end
+-- The window has no two-column line: the value is a text of our own at the right edge of the line.
+local petValues = {}                                           -- window -> its texts, used again at every look
+local function HidePet(tt)
+  for _, text in ipairs(petValues[tt] or {}) do text:Hide() end
+end
+local function DrawPet(tt, lines)
+  local texts = petValues[tt] or {}
+  petValues[tt] = texts
+  local r, g, b = 0.86, 0.62, 0.36
+  if ns.Kit and ns.Kit.color then r, g, b = ns.Kit.color("tip") end
+  for i, l in ipairs(lines) do
+    tt:AddLine(l[1], r, g, b)
+    local left = tt.textLineAnchor
+    if l[2] and left then
+      local text = texts[i] or tt:CreateFontString(nil, "ARTWORK", "GameTooltipText")
+      texts[i] = text
+      text:ClearAllPoints()
+      text:SetPoint("TOP", left)
+      text:SetPoint("RIGHT", tt, -10, 0)
+      text:SetText(l[2])
+      text:Show()
+      local width = left:GetStringWidth() + text:GetStringWidth() + 45
+      if width > tt:GetWidth() then                              -- the game sets its own width at every show
+        tt:SetWidth(width)
+        if tt.Name then tt.Name:SetPoint("LEFT", tt, 11, 0) end   -- else its column stays centred, under our value
+      end
+    end
+  end
+end
+local function HookPets()
+  local function hook(name, window)
+    if type(_G[name]) ~= "function" or not _G[window] then return end
+    hooksecurefunc(name, function(species, level, quality)
+      safe(function()
+        local tt = _G[window]
+        HidePet(tt)                                              -- first: no value of the last pet stays after an error
+        if tt.AddLine and tt:IsShown() then DrawPet(tt, PetLines(species, level, quality)) end
+      end)
+    end)
+  end
+  hook("BattlePetToolTip_Show", "BattlePetTooltip")
+  hook("FloatingBattlePet_Show", "FloatingBattlePetTooltip")
+end
+
 local hooked = false
 local function HookTooltips()
   if hooked then return end
@@ -672,7 +733,7 @@ PriceHead.addLines = AddLines
 PriceHead.isVariant = isVariant
 PriceHead.auctionVariant = auctionVariant
 PriceHead.craftLines = craftLines
-ns.Tooltip = { lines = TooltipLines, agoText = agoText, last = function() return lastTip end,
+ns.Tooltip = { lines = TooltipLines, petLines = PetLines, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
 ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
 
@@ -705,5 +766,6 @@ end)
 
 ns.On("PLAYER_LOGIN", function()
   safe(HookTooltips)
+  safe(HookPets)
   safe(HookCrafts)
 end)

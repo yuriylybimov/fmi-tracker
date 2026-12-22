@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.28.1 (22 Dec 2026)
+
+- **Battle pets have a price** (Retail). The game shows a caged pet in a window of its own, so PriceHead added nothing
+  there. Now the window shows "PH Price" for this species, level and quality. When no such pet is on sale, "PH Any
+  version" shows the range of the others of its species. It works in the bags, on the auction house and for a pet link in the
+  chat. PriceHead App needs a file from app v1298 for this.
+- **Retail gear: a random suffix is a version of its own.** Pieces of one item level "of the Aurora" and "of the
+  Quickblade" shared one price in 0.28.0; the auction house sells them apart, and so does "PH Price" now. Gear prices need
+  data from app v1298 too: the older ones are not read.
+- "PH Any item level" is now "PH Any version": it covers the level, the suffix and the pets.
+
 ## 0.28.0 (22 Dec 2026)
 
 - **Prices without the app.** With the public addon PriceHead Data the item tooltip shows the price, the demand and the

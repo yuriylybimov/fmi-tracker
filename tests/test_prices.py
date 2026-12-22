@@ -109,10 +109,10 @@ class Prices(unittest.TestCase):
         self.assertEqual((self.price(2770), self.price(210930)), (None, None))
 
     LEVELS = 'C_Item = C_Item or {}; C_Item.GetDetailedItemLevelInfo = function(link) return _level end; _level = %d; '
-    GEAR = '\n14121,0:50:50:1;639:90000:90000:2;642:450000:400000:3\n'
+    GEAR = '\n14121,0:50:50:1;639:90000:90000:2;642:450000:400000:3;3642:450000:400000:3;3639:90000:90000:2\n'
 
     def retail(self, level, levels=GEAR, data=''):
-        text = prices('retail', '{625}', 'Twisting Nether', '\n2770,125,120,300,,,\n', suffixes=levels).replace('suffixes =', 'levels =')
+        text = prices('retail', '{625}', 'Twisting Nether', '\n2770,125,120,300,,,\n', suffixes=levels).replace('suffixes =', 'versions =')
         self.boot(SHARED.replace('"forever"', '"retail"') % NOW, text, before=self.LEVELS % level + self.RETAIL % 625 + ';' + data)
 
     def test_retail_gear_is_priced_at_its_own_item_level(self):
@@ -124,15 +124,100 @@ class Prices(unittest.TestCase):
     def test_retail_gear_of_another_level_gets_the_range_not_a_price(self):
         """A drop whose level the auction does not tell (0), or a level nobody sells: the range of every lot."""
         self.retail(600)
-        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any item level (2 h ago)', '50c – 40g · 6 listed'))
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '50c – 40g · 11 listed'))
         self.retail(0)
-        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any item level (2 h ago)', '50c – 40g · 6 listed'))
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '50c – 40g · 11 listed'))
+
+    def test_another_suffix_of_the_same_level_is_not_this_pieces_price(self):
+        """The owner's screenshot of 22 Dec: Retail sells "of the Aurora (74)"; every suffix is its own AH product."""
+        self.retail(642, levels='\n14121,642:9000:9000:5;2642:450000:400000:3;3642:80000:70000:1\n')
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Price (2 h ago)', '8g · 1 listed'))
+        self.assertEqual(self.lines(14121, OTHER)[0], ('PH Price (2 h ago)', '45g · 3 listed'))
+        self.retail(642, levels='\n14121,2642:450000:400000:3\n')
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '40g · 3 listed'))
+        self.retail(642, levels='\n14121,642:9000:9000:5\n')
+        old = '|Hitem:14121::::::1799::80:|h[Reif]|h'                                  # a suffix in the link's own field
+        self.assertEqual(self.lines(14121, old)[0], ('PH Any version (2 h ago)', '90s · 5 listed'))
+
+    def test_the_levels_of_1297_are_not_read(self):
+        """The review of 22 Dec: they have every suffix in one price; its Shared.lua had an empty bonus table."""
+        app = 'PriceHeadAppData = { items = {}, vn = {}, at = %d, levels = "%s" }' % (NOW, '\\n14121,642:9000:9000:5\\n')
+        self.boot(before=self.LEVELS % 642 + self.RETAIL % 625 + '; ' + app)
+        self.assertEqual(self.lines(14121, GERMAN), [])
+        public = prices('retail', '{625}', 'Twisting Nether', '\n2770,1,1,1,,,\n', suffixes='\n14121,642:9000:9000:5\n')
+        self.boot(SHARED.replace('"forever"', '"retail"') % NOW, public.replace('suffixes =', 'levels ='), before=self.LEVELS % 642 + self.RETAIL % 625)
+        self.assertEqual(self.lines(14121, GERMAN), [])
+
+    def test_of_two_suffixes_the_lower_bonus_id_counts(self):
+        """As item_levels.suffix_of of the app, whatever the order in the link."""
+        self.retail(642, levels='\n14121,2642:450000:400000:3;3642:80000:70000:1\n')
+        both = '|Hitem:14121::::::::80::::2:12718:12690:|h[Reif]|h'
+        self.assertEqual(self.lines(14121, both)[0], ('PH Price (2 h ago)', '45g · 3 listed'))
+
+    PETS = '\n1922,301:2262000:2262000:14;325:3000000:2900000:2\n'
+    WINDOW = """
+      _drawn = {}
+      local function text() return { SetText = function(s, t) s.t = t end, Show = function(s) s.on = true end, Hide = function(s) s.on = false end,
+        ClearAllPoints = function() end, SetPoint = function() end, GetStringWidth = function(s) return 8 * #(s.t or "") end } end
+      _made = {}
+      BattlePetTooltip = { w = 260, IsShown = function() return true end, GetWidth = function(s) return s.w end,
+        SetWidth = function(s, w) s.w = w end,
+        CreateFontString = function() local t = text(); _made[#_made + 1] = t; return t end,
+        Name = { SetPoint = function(_, side) _side = side end },
+        AddLine = function(s, t) s.textLineAnchor = text(); s.textLineAnchor.t = t; _drawn[#_drawn + 1] = t end }
+      function BattlePetToolTip_Show() _drawn = {} end
+      hooksecurefunc = hooksecurefunc or function() end
+      local plain = hooksecurefunc
+      hooksecurefunc = function(t, name, f)
+        if type(t) ~= "string" then return plain(t, name, f) end
+        local old = _G[t]; if not old then return end
+        _G[t] = function(...) old(...); name(...) end
+      end
+    """
+
+    def pets(self, data=''):
+        text = prices('retail', '{625}', 'Twisting Nether', '\n2770,1,1,1,,,\n').replace('suffixes = [=[\n\n]=]', 'pets = [=[\n%s]=]' % self.PETS)
+        self.boot(SHARED.replace('"forever"', '"retail"') % NOW, text, before=self.RETAIL % 625 + ';' + data)
+
+    def pet(self, species, level, quality):
+        import test_tooltip
+        got = self.lua.eval('ns.Tooltip.petLines')(species, level, quality)
+        return [tuple(test_tooltip.plain(v) for v in line.values()) for line in got.values()]
+
+    def test_a_battle_pet_has_its_price(self):
+        self.pets()
+        self.assertEqual(self.pet(1922, 1, 3), [('PH Price (2 h ago)', '226g 20s · 14 listed')])
+        self.assertEqual(self.pet(1922, 25, 3), [('PH Price (2 h ago)', '300g · 2 listed')])
+        self.assertEqual(self.pet(1922, 7, 3), [('PH Any version (2 h ago)', '226g 20s – 290g · 16 listed')])
+        self.assertEqual(self.pet(192, 1, 3), [('PH Not seen on the AH (2 h ago)',)])
+        self.lua.execute('C_PetJournal = { GetPetInfoBySpeciesID = function() return 1, 2, 3, 4, 5, 6, true, true, false end }')
+        self.assertEqual(self.pet(192, 1, 3), [])                                # a pet that cannot be sold
+        self.boot(SHARED % NOW, HORDE)
+        self.assertEqual(self.pet(1922, 1, 3), [])                               # no pets in the data: nothing claimed
+
+    def test_pets_of_the_apps_data_and_the_switch(self):
+        app = 'PriceHeadAppData = { items = {}, vn = {}, at = %d, pets = "%s" }' % (NOW, self.PETS.replace('\n', '\\n'))
+        self.boot(before=self.RETAIL % 625 + '; ' + app)
+        self.assertEqual(self.pet(1922, 1, 3)[0][1], '226g 20s · 14 listed')
+        self.lua.execute('PriceHeadDB.opt = { tooltip = false }')
+        self.lua.execute('fire("ADDON_LOADED", "PriceHead")')
+        self.assertEqual(self.pet(1922, 1, 3), [])
+
+    def test_the_pets_window_gets_the_line_once_per_look(self):
+        self.pets(self.WINDOW)
+        self.lua.execute('BattlePetToolTip_Show(1922, 1, 3); BattlePetToolTip_Show(1922, 7, 3)')
+        shown = self.lua.eval('(function() local n, t = 0 for _, x in ipairs(_made) do if x.on then n = n + 1; t = x.t end end return n .. " " .. #_drawn .. " " .. t end)()')
+        import test_tooltip
+        self.assertEqual(test_tooltip.plain(shown), '1 1 226g 20s – 290g · 16 listed')
+        self.assertGreater(self.lua.eval('BattlePetTooltip.w'), 260)
+        self.assertEqual(self.lua.eval('_side'), 'LEFT')                         # else the wider window's texts overlap
+        self.assertEqual(self.lua.eval('#_said'), 0)
 
     def test_gear_on_sale_only_without_bonus_ids_is_seen(self):
         """The review of 22 Dec: such lots are in `items`, and a piece with bonus ids said "Not seen on the AH"."""
         self.retail(642, levels='\n')
         self.lua.execute('ns.appData().items[14121] = { 26000, 25000, 2 }')
-        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any item level (2 h ago)', '2g 50s · 2 listed'))
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '2g 50s · 2 listed'))
 
     def test_an_older_apps_price_stays_over_the_bag_scan(self):
         self.boot(before=self.RETAIL % 625 + '; PriceHeadAppData = { items = { [14121] = { 900, 900, 4, 2, nil, nil, 5 } }, vn = {}, at = %d }' % NOW,
@@ -145,7 +230,7 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Not seen on the AH (2 h ago)',))
 
     def test_the_apps_data_has_the_levels_too(self):
-        app = 'PriceHeadAppData = { items = {}, vn = {}, at = %d, levels = "%s" }' % (NOW, self.GEAR.replace('\n', '\\n'))
+        app = 'PriceHeadAppData = { items = {}, vn = {}, bonus = {}, at = %d, versions = "%s" }' % (NOW, self.GEAR.replace('\n', '\\n'))
         self.retail(639, data=app)
         self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Price (1 min ago)', '9g · 2 listed'))
 
@@ -157,7 +242,7 @@ class Prices(unittest.TestCase):
         """Every level of a Retail piece has one name: the scan's lowest lot of the name may be of any of them."""
         self.boot(before=self.RETAIL % 625, after='PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
                   'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead"); _names[%r] = "Reif"' % (NOW - 7200, GERMAN))
-        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any item level (2 h ago)', '7s · 2 listed'))
+        self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '7s · 2 listed'))
 
     SCAN = ('PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
             'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 3600))
@@ -167,7 +252,7 @@ class Prices(unittest.TestCase):
         """The third review of 22 Dec: the scan's 7s may be of any item level, the app's price is of plain lots."""
         self.retail(642, levels='\n')
         self.lua.execute(self.SCAN)
-        self.assertEqual(self.lines(14121, self.PLAIN)[0], ('PH Any item level (1 h ago)', '7s · 2 listed'))     # not in the file
+        self.assertEqual(self.lines(14121, self.PLAIN)[0], ('PH Any version (1 h ago)', '7s · 2 listed'))     # not in the file
         self.lua.execute('ns.appData().items[14121] = { 900, 900, 4 }')
         self.assertEqual(self.lines(14121, self.PLAIN)[0], ('PH Price (2 h ago)', '9s'))
 

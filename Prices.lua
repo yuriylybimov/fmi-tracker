@@ -85,14 +85,20 @@ local function itemOf(text, itemId)
   return { v[1], v[2], v[3], v[4], nil, v[5], v[6] }
 end
 
--- the suffix's number in the link, by its bonus id: the same in every language of the client
-local function suffixIn(link)
+local function fields(link)
   local f = {}
   for part in ((link:match("item:([^|]*)") or "") .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+  return f
+end
+-- the suffix's number in the link, by its bonus id (of two the lower one's): the same in every language of the client
+local function suffixIn(link, bonus)
+  local f = fields(link)
+  local first
   for i = 1, tonumber(f[13]) or 0 do
-    local n = shared.bonus and shared.bonus[tonumber(f[13 + i]) or 0]
-    if n then return n end
+    local b = tonumber(f[13 + i]) or 0
+    if bonus[b] and (not first or b < first) then first = b end
   end
+  return first and bonus[first]
 end
 
 local function data(house, goods)
@@ -105,7 +111,7 @@ local function data(house, goods)
   return {
     public = true, at = house.at, house = house.house, region = house.region, items = items, vn = {},
     crafts = shared.crafts, craftsr = shared.craftsr, taught = shared.taught,
-    suffixes = house.suffixes, levels = house.levels,
+    suffixes = house.suffixes, versions = house.versions, pets = house.pets, bonus = shared.bonus or {},
   }
 end
 
@@ -116,19 +122,33 @@ local function levelOf(link)
 end
 
 -- The variants of an item in A (the app's data or the public addon's): the piece of this link {market, lowest, units} or
--- nil, and the list of the others' {lowest, units}. Retail goes by the item level, as its auction house does; the lots
--- under 0 are of a level nobody can tell from the auction. WoW Forever goes by the random suffix.
-local function variants(A, itemId, link)
-  local line = lineOf(A.levels or A.suffixes or "\n", itemId)
+-- nil, and the list of the others' {lowest, units}. Retail goes by the item level and the random suffix, as its auction
+-- house does (1000 * suffix + level); the lots under 0 are of a level nobody can tell from the auction. WoW Forever goes
+-- by the random suffix.
+local function split(line, number)
   if not line then return nil, {} end
-  local own, others, number = nil, {}, nil
-  if A.levels then number = levelOf(link) elseif link then number = suffixIn(link) end
+  local own, others = nil, {}
   for part in (line .. ";"):gmatch("([^;]+);") do
     local v = numbers(part, ":")
     if number and v[1] == number then own = { v[2], v[3], v[4] }
     elseif v[3] or v[2] then others[#others + 1] = { v[3] or v[2], v[4] } end
   end
   return own, others
+end
+
+local function variants(A, itemId, link)
+  local number
+  if not A.versions then number = link and suffixIn(link, A.bonus or {})
+  elseif (tonumber(fields(link or "")[7]) or 0) == 0 then       -- else a suffix of the old kind: not in the data
+    local level = levelOf(link)
+    number = level and 1000 * (suffixIn(link, A.bonus or {}) or 0) + level
+  end
+  return split(lineOf(A.versions or A.suffixes or "\n", itemId), number)
+end
+
+-- a caged battle pet: this species, quality (0 poor .. 5) and level, and the others of the species
+local function pet(A, species, level, quality)
+  return split(lineOf(A.pets, species), 100 * quality + level)
 end
 
 local function current()
@@ -162,4 +182,4 @@ local function get()
   return house.data
 end
 
-ns.Prices = { get = get, state = state, variants = variants }
+ns.Prices = { get = get, state = state, variants = variants, pet = pet }

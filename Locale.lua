@@ -34,6 +34,7 @@ L.tip = {
   sold = "You sold",
   bought = "You bought",
   craftCost = "Craft cost",
+  craftWindow = "%s: %s",        -- 0.30.0: the same in the profession window, without "PH"
   vendor = "Vendor beats the AH",             -- 0.24.1: names what it beats (was "Vendor pays more")
   vendorBound = "Vendor beats disenchant",    -- a bound piece cannot be sold on the AH: the vendor is weighed against disenchanting
   withProfit = "%s (%s)",        -- the reagents' cost, then the profit of one craft in brackets

@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.29.2"
+local VERSION = "0.30.0"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first

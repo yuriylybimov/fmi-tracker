@@ -405,7 +405,7 @@ class Addon(unittest.TestCase):
 
     def reload(self):
         """A /reload: the addon runs again with the saved PriceHeadDB (and a fresh per-session mail cache)."""
-        R.load_addon(self.lua)
+        self.ns = R.load_addon(self.lua)
         self.g.fire('ADDON_LOADED', 'PriceHead')
         self.g.fire('PLAYER_LOGIN')
 
@@ -785,6 +785,15 @@ class Addon(unittest.TestCase):
     def scan(self, item_id):
         v = self.lua.eval('PriceHead.scan')(item_id)
         return None if v is None else (v[1], v[2], v[3])
+
+    def test_a_finished_scan_draws_the_craft_line_with_the_new_prices(self):
+        self.lua.execute(self.REPL)
+        self.lua.execute('_t = 3000000; _repl = {{2770, 5, 550}}')
+        self.reload()
+        seen = []
+        self.ns.CraftLine.update = lambda *a: seen.append(self.scan(2770)[0])
+        self.replicate()
+        self.assertEqual(seen, [110])
 
     def test_the_full_scan_is_read_once_lowest_per_unit_gear_left_out(self):
         self.lua.execute(self.REPL)

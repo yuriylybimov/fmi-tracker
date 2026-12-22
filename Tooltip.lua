@@ -570,37 +570,101 @@ local function AddLines(tt, itemId, link, data)
   draw(tt, lines)
 end
 -- ---------------------------------------------------------------- the profession window (0.11.0)
--- Over the item a recipe makes: what the reagents cost on the AH, what the result sells for, and the profit after the
--- AH cut, all with the freshest prices (the in-game scan, else the app). A reagent without a price is named instead.
-local function craftLines(reagents, outId, made)
-  if DB and DB.opt and DB.opt.tooltip == false then return {} end
+-- What the reagents cost on the AH and the profit of selling what one craft makes after the AH cut, with the freshest
+-- prices (the in-game scan, else the app): over the item a recipe makes (craftLines) and in the window itself (CraftLine).
+
+-- the cheapest rank of a reagent slot, as the item's own craft line counts it (0.29.0); nil without a price
+local function reagentPrice(r)
+  local p = r.id and unitPrice(r.id)
+  for _, id in ipairs(r.ranks or {}) do
+    local other = unitPrice(id)
+    if other and (not p or other < p) then p = other end
+  end
+  return p
+end
+-- 0.30.0: the reagents without a price are what the app leaves out of the cost (Lumber and Sparks: gathered, never
+-- bought): the app has this very recipe, with every priced reagent and nothing else, and no recipe of the item in the
+-- app names one of the missing
+local function leftOut(outId, priced, missing)
+  local A = appData()
+  local function has(ids, r)
+    if r.id and ids[r.id] then return true end
+    for _, id in ipairs(r.ranks or {}) do if ids[id] then return true end end
+    return false
+  end
+  local found = false
+  local function look(ids, n)                                         -- false: the app counts a missing one
+    for _, r in ipairs(missing) do if has(ids, r) then return false end end
+    local same = n == #priced
+    for _, r in ipairs(priced) do same = same and has(ids, r) end
+    found = found or same
+    return true
+  end
+  local function add(ids, list, first)
+    local n = 0
+    for i = first, #list - 1, 2 do ids[list[i]] = true; n = n + 1 end
+    return n
+  end
+  for _, r in ipairs(A.crafts and A.crafts[outId] or {}) do
+    local ids = {}
+    if not look(ids, add(ids, r, 2)) then return false end
+  end
+  for _, r in ipairs(A.craftsr and A.craftsr[outId] or {}) do
+    local ids = {}
+    local n = add(ids, r[2], 1)
+    for s = 3, #r do add(ids, r[s], 1); n = n + 1 end
+    if not look(ids, n) then return false end
+  end
+  return found
+end
+-- What the result sells for: the price its own tooltip shows. Gear of a version is only worth that version's price; what
+-- you just searched on this auction house counts when it is newer than the scan and the app.
+local function resultPrice(outId, link)
+  local A = appData()
+  local retail = WOW_PROJECT_ID ~= 18
+  local own, rest = nil, {}
+  if A.versions or A.suffixes then own, rest = ns.Prices.variants(A, outId, link) end
+  if auctionVariant(link) or (retail and (own or #rest > 0)) then
+    return own and (own[1] or own[2]) or nil
+  end
+  local it, sc = A.items and A.items[outId], freshScan(outId)
+  local lv = DB and DB.live and DB.live[outId]
+  if lv and now() - lv[3] < DAY and ns.Scan.isHere(lv[4]) and not (sc and lv[3] <= sc[3])
+     and not (it and it[1] and tonumber(A.at) and A.at >= lv[3]) then return lv[1] end
+  return unitPrice(outId)
+end
+-- "3g 01s (+1g)", or nil and the text that names the reagents without a price; nothing for a recipe without reagents
+local function craftValue(reagents, outId, made, link)
+  if DB and DB.opt and DB.opt.tooltip == false then return nil end
   local T = ns.L.tip
-  local cost, missing = 0, {}
+  local cost, priced, missing = 0, {}, {}
   for _, r in ipairs(reagents) do
-    local p = r.id and unitPrice(r.id)
-    -- 0.29.0: a reagent slot takes any rank of its material: the cheapest one, as the item's own craft line counts it
-    for _, id in ipairs(r.ranks or {}) do
-      local other = unitPrice(id)
-      if other and (not p or other < p) then p = other end
-    end
-    if p then cost = cost + p * r.count else missing[#missing + 1] = r.name or tostring(r.id) end
+    local p = reagentPrice(r)
+    if p then
+      cost = cost + p * r.count
+      priced[#priced + 1] = r
+    else missing[#missing + 1] = r end
   end
-  local out = {}
-  if #missing > 0 then
-    out[1] = { T.mark:format(T.noPrice:format(table.concat(missing, T.list))) }
-    return out
+  if #missing > 0 and not (#priced > 0 and outId and leftOut(outId, priced, missing)) then
+    local names = {}
+    for i, r in ipairs(missing) do names[i] = r.name or "#" .. tostring(r.id) end
+    return nil, T.noPrice:format(table.concat(names, T.list))
   end
-  if #reagents == 0 then return {} end
-  -- 0.15.0: one line, the reagents' cost and beside it the profit of selling what one craft makes after the AH cut
+  if #reagents == 0 then return nil end
   local value = coins(cost, true)
-  local sell = outId and unitPrice(outId)
+  local sell = outId and resultPrice(outId, link)
   if sell then
     local profit = sell * math.max(1, made or 1) * (1 - CUT) - cost
     -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
     value = T.withProfit:format(value, (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r")
   end
-  out[1] = { T.mark:format(T.craftCost), value }
-  return out
+  return value
+end
+local function craftLines(reagents, outId, made, link)
+  local T = ns.L.tip
+  local value, missing = craftValue(reagents, outId, made, link)
+  if value then return { { T.mark:format(T.craftCost), value } } end
+  return missing and { { T.mark:format(missing) } } or {}
 end
 -- classic trade skill window: reagents of recipe `skill`
 local function tradeSkillReagents(skill)
@@ -616,8 +680,8 @@ local function tradeSkillReagents(skill)
   return list, itemIdOf(outLink), made
 end
 -- the newer professions window: reagents of a recipe id
-local function schematicReagents(recipeId)
-  local S = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic and C_TradeSkillUI.GetRecipeSchematic(recipeId, false)
+local function schematicReagents(recipeId, level)
+  local S = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic and C_TradeSkillUI.GetRecipeSchematic(recipeId, false, level)
   if not S then return {}, nil, 1 end
   local list = {}
   for _, slot in ipairs(S.reagentSlotSchematics or {}) do
@@ -629,13 +693,18 @@ local function schematicReagents(recipeId)
       list[#list + 1] = { id = r.itemID, name = name, count = slot.quantityRequired or 1, ranks = ranks }
     end
   end
-  return list, S.outputItemID, S.quantityMin or 1
+  local link
+  if S.outputItemID and C_TradeSkillUI.GetRecipeOutputItemData then
+    local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, recipeId)
+    link = ok and type(out) == "table" and out.hyperlink or nil
+  end
+  return list, S.outputItemID, S.quantityMin or 1, link
 end
-local function AddCraft(tt, reagents, outId, made)
+local function AddCraft(tt, reagents, outId, made, link)
   local shown = craftShown[tt]
   craftShown[tt] = nil
   if shown and outId and shown == outId then return end   -- the item's own lines already have its craft cost
-  local lines = craftLines(reagents, outId, made)
+  local lines = craftLines(reagents, outId, made, link)
   draw(tt, lines)
   if #lines > 0 and tt.Show then tt:Show() end
 end
@@ -653,6 +722,74 @@ local function HookCrafts()
     end)
   end
 end
+
+-- 0.30.0 (owner, 23 Dec 2026): the same sum in the window itself, under the reagents: "Craft cost: 11g 83s 03c (-4g 70s
+-- 54c)", without "PH" (it is alone there, not among other addons' lines). ProfessionsFrame is the window of Forever and
+-- Retail both, loaded when it first opens; Retail's crafting orders are left alone.
+local CraftLine = {}
+local craftFrame, craftForm
+-- under the lowest block of the form, in line with the reagents; Auctionator puts its own cost there: under it
+local function placeCraft()
+  local reagents = craftForm.Reagents
+  local under = reagents
+  local function lower(f)
+    if f and f:IsShown() and f:GetBottom() and under:GetBottom() and f:GetBottom() < under:GetBottom() then under = f end
+  end
+  lower(craftForm.OptionalReagents)
+  for _, f in ipairs(craftForm.extraSlotFrames or {}) do lower(f) end
+  local theirs = AuctionatorCraftingInfoProfessionsFrame
+  if theirs and theirs:IsShown() and theirs:GetBottom() then under = theirs end
+  craftFrame:ClearAllPoints()
+  craftFrame:SetPoint("TOPLEFT", under, "BOTTOMLEFT", (reagents:GetLeft() or 0) - (under:GetLeft() or 0), -8)
+end
+function CraftLine.update()
+  if not craftFrame then return end
+  craftFrame:Hide()                                                       -- first: no sum of the last recipe after an error
+  local info = craftForm:GetRecipeInfo()
+  local deal = craftForm.GetTransaction and craftForm:GetTransaction()
+  local value, missing
+  if info and not (deal and deal.IsRecraft and deal:IsRecraft()) then
+    local reagents, outId, made, link = schematicReagents(info.recipeID, craftForm.GetCurrentRecipeLevel and craftForm:GetCurrentRecipeLevel())
+    value, missing = craftValue(reagents, outId, made, link)
+    -- the client may not know a reagent's name yet: say it once it does
+    for _, r in ipairs(missing and Item and Item.CreateFromItemID and reagents or {}) do
+      if not r.name then
+        Item:CreateFromItemID(r.id):ContinueOnItemLoad(function()
+          local open = craftForm:GetRecipeInfo()
+          if open and open.recipeID == info.recipeID and C_Item.GetItemNameByID(r.id) then safe(CraftLine.update) end
+        end)
+      end
+    end
+  end
+  if not (value or missing) then return end
+  local T = ns.L.tip
+  craftFrame.text:SetText(value and T.craftWindow:format(T.craftCost, "|cffffffff" .. value:gsub("|r", "|r|cffffffff") .. "|r") or missing)
+  placeCraft()
+  craftFrame:Show()
+end
+function CraftLine.frame() return craftFrame end                          -- the tests
+ns.CraftLine = CraftLine
+ns.On("TRADE_SKILL_SHOW", function()
+  safe(function()
+    local page = ProfessionsFrame and ProfessionsFrame.CraftingPage
+    local form = page and page.SchematicForm
+    if craftFrame or not (form and form.Reagents and form.Init and form.GetRecipeInfo) then return end
+    craftForm = form
+    local frame = CreateFrame("Frame", nil, form)
+    frame:SetSize(300, 16)
+    frame:SetFrameLevel(520)                                              -- over the form's art, as Auctionator's
+    frame.text = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    local label = form.Reagents.Label                                     -- "Reagents:": the same letters
+    local font = label and label.GetFontObject and label:GetFontObject()
+    if font then frame.text:SetFontObject(font) end
+    frame.text:SetPoint("TOPLEFT")
+    frame.text:SetWidth(300)
+    frame.text:SetJustifyH("LEFT")
+    craftFrame = frame
+    hooksecurefunc(form, "Init", function() safe(CraftLine.update) end)
+    CraftLine.update()                                                    -- the first recipe may be drawn already
+  end)
+end)
 
 -- 0.28.1 (owner, 22 Dec 2026): battle pets. The game shows them in a window of its own, not an item tooltip: a caged pet
 -- in the bags, a lot, a pet link in the chat.

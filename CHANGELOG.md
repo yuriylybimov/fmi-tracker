@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.30.0 (23 Dec 2026)
+- **The profession window shows the craft cost under the reagents:** "Craft cost: 11g 83s 03c (-4g 70s 54c)", what all
+  the reagents cost on your auction house and, in brackets, the profit of selling the result after the cut. It is the sum of one craft, as the reagents above it; the tooltip of an
+  item made several at once stays per item. The same on WoW
+  Forever and Retail. A reagent without a price is named instead of a sum with a part missing. With Auctionator on, the line
+  stands under its own. `/ph tooltip off` hides it with the tooltip lines.
+- Over a recipe's result: Lumber and Sparks no longer hide the cost there either, and Retail gear gets a profit only
+  from the price of its own item level.
+
 ## 0.29.2 (22 Dec 2026)
 - Retail 12.1.7 (interface 120107): the game no longer calls PriceHead out of date.
 - 12.2.0 (120200) is named ahead of its release, so the addon stays on when the patch comes. Not tried on the test server.

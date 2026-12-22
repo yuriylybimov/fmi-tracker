@@ -262,6 +262,7 @@ local function ReadReplicate()
     scanAt, scanState = t, nil
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
     if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, house = houseKey(scanHouse), gear = GEAR, gearIds = GEAR_IDS } end
+    ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
     if not (DB and DB.opt and DB.opt.scanmsg == false) then
       local items = 0
       for _ in pairs(SCAN) do items = items + 1 end

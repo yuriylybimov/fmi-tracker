@@ -75,6 +75,7 @@ SlashCmdList["PRICEHEAD"] = function(msg)
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
     DB.opt.tooltip = (msg == "tooltip on")
+    safe(ns.CraftLine.update)
     print("|cff66ccffPriceHead|r: the tooltip lines are " .. (DB.opt.tooltip and "on" or "off") .. ".")
     return
   end

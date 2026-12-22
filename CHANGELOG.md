@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.2 (22 Dec 2026)
+- Retail 12.1.7 (interface 120107): the game no longer calls PriceHead out of date.
+- 12.2.0 (120200) is named ahead of its release, so the addon stays on when the patch comes. Not tried on the test server.
+
 ## 0.29.1 (22 Dec 2026)
 - A character whose auction house is not in PriceHead Data (another region, a server type without prices yet) now gets
   "PH Craft cost" too: the recipes of the download, priced from the addon's own scan. `/ph` says to open the auction

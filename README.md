@@ -6,7 +6,7 @@ A small, read-only World of Warcraft addon for players who track their gold. It 
 
 **Status: alpha.** Used in the game every day by its author on WoW Forever and Retail since November 2026, and tested against a fake of the WoW API (`tests/`). Expect rough edges and please open an issue with what you see.
 
-Works on Retail (Interface 120105) and WoW Forever (16001): both use the modern client API.
+Works on Retail (Interface 120107, and 120200 ahead of patch 12.2.0) and WoW Forever (16001): both use the modern client API.
 
 ## What it records
 - **Auction sales and purchases**, from the mail invoices ("Auction successful", "Auction won"): price, auction house cut, deposit. Needs the mailbox to be opened (you open it anyway to collect the gold). Each mail is recorded once.

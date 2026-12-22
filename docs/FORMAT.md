@@ -67,6 +67,31 @@ craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... 
   alternative is dropped, and a recipe with nothing left to buy is not written. Any other reagent that cannot be bought
   stays in the list: it has no price, so the recipe stays unpriced.
 
+## The public price addon (PriceHead_Data, 0.28.0)
+
+`fmi/player/price_addon.py` of the app writes it, `Prices.lua` reads it. One folder per game, a file per auction house:
+
+```
+-- Shared.lua
+if not PriceHead.addShared then return end
+PriceHead.addShared{ v = 1, edition = "forever" | "retail", written = <ts>, bonus = { [bonus id] = <suffix no>, ... }, crafts = ..., craftsr = ..., taught = ... }
+
+-- eu_pvp_Horde.lua, eu_realm-3674.lua, eu_commodities.lua
+if not (PriceHead.wants and PriceHead.wants("retail", "eu", {625})) then return end
+PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU", at = <ts>, items = [=[...]=], levels = [=[...]=] }
+```
+
+* `wants(edition, region, key)`: key is a server type of WoW Forever (`"pvp"`, `"rp"`, `"rp-pvp"`, `"hardcore"`, `"pve"`), the
+  realm ids of a connected realm (`GetRealmID()`), or `true` for the region's commodities. `addPrices` comes right after it.
+  `faction` is only in the Forever files.
+* `items`: a line per plain item, `<id>,<market>,<lowest>,<units>,<demand 0-3>,<24 h change %>,<sure buys a day>`. An empty field is
+  unknown, never 0.
+* `suffixes` (Forever): a line per item, `<id>,<suffix no>:<market>:<lowest>:<units>;...`.
+* `levels` (Retail): the same with the item level for the suffix number, 0 where the auction does not tell the level. Only
+  items with a variant on sale, their plain lots too. `PriceHeadAppData.levels` is the same text for the app's own house.
+* The texts start with an empty line: Lua drops the line break right after `[=[`, and an item is found by the break
+  before its id.
+
 ## Log lines
 
 | kind | meaning | qty | a | b | c |

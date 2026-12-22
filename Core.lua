@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.27.0"
+local VERSION = "0.28.0"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -238,7 +238,18 @@ end
 
 ns.safe = safe
 
-local function appData() return type(PriceHeadAppData) == "table" and PriceHeadAppData or {} end
+-- The app's own data first: it has the player's trades. When the app has not run for APP_LEFT and the public addon's prices
+-- (Prices.lua) are newer, those, with the trades the app wrote.
+local APP_LEFT = 2 * 86400
+local function appData()
+  local A = type(PriceHeadAppData) == "table" and type(PriceHeadAppData.items) == "table" and PriceHeadAppData or nil
+  local at = A and tonumber(A.at) or 0
+  if A and now() - at <= APP_LEFT then return A end
+  local P = ns.Prices.get()
+  if not P or (A and at >= P.at) then return A or {} end
+  if A then P.sold, P.bought = A.sold, A.bought end
+  return P
+end
 ns.appData = appData
 
 -- The addon's one frame gets every event; the modules subscribe with ns.On(event, fn). The handlers of one event run in

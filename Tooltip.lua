@@ -124,7 +124,7 @@ local function namesOf(base)
 end
 -- extra (0.22.0, Shift over a priced variant): {price, units} of this suffix as its Price line shows them, added to
 -- the others ("any suffix" = this one too); nil when no other suffix is known, whatever extra is
-local function othersOf(itemId, full, fromScan, extra)
+local function othersOf(itemId, full, fromScan, extra, link)
   local list = {}
   if fromScan then
     for name, v in pairs(ns.Scan.gear(itemId) or {}) do
@@ -134,6 +134,15 @@ local function othersOf(itemId, full, fromScan, extra)
       if extra then list[#list + 1] = extra end
       return range(list), "scan"
     end
+  end
+  local A = appData()
+  if A.levels or A.suffixes then                                     -- by the item's id, no name needed (Prices.lua)
+    local _, rest = ns.Prices.variants(A, itemId, link)
+    local plain = A.levels and A.items and A.items[itemId]
+    if #rest == 0 and plain and not extra then rest[1] = { plain[2] or plain[1], plain[3] } end     -- on sale only without bonus ids
+    if #rest == 0 then return nil end
+    if extra then rest[#rest + 1] = extra end
+    return range(rest), "app"
   end
   if not full then return nil end
   local base = ns.itemName(itemId)
@@ -304,6 +313,15 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T, A = ns.L.tip, appData()
   local variant = auctionVariant(link)          -- an enchant or gems do not make another AH product (3 Dec)
+  -- Retail (0.28.0): gear is one AH product per item level, whether this piece carries bonus ids or not. The addon's own
+  -- scan knows a piece only by its name, which every level shares, so there it gives "Any item level", never "Price"
+  local retail, levels = WOW_PROJECT_ID ~= 18, A.levels
+  if retail and not variant then
+    local own, rest = nil, {}
+    if levels then own, rest = ns.Prices.variants(A, itemId, link) end
+    variant = own ~= nil or #rest > 0 or (not (A.items and A.items[itemId]) and scanHere(DAY) and next(ns.Scan.gear(itemId) or {}) ~= nil)
+  end
+  local anyLabel = retail and T.anyLevel or T.anySuffix
   local out = {}
   local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
   local function times(label) return n > 1 and T.times:format(label, BLUE .. T.count:format(n) .. "|r") or label end
@@ -320,8 +338,10 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   if variant then
     local full = fullName(link)
     local at = scanHere(DAY)
-    local mine = at and full and (ns.Scan.gear(itemId) or {})[full]
-    local v = (not mine) and full and type(A.vn) == "table" and A.vn[full]
+    local mine = not retail and at and full and (ns.Scan.gear(itemId) or {})[full]
+    local v
+    if levels or A.suffixes then v = ns.Prices.variants(A, itemId, link)
+    else v = full and type(A.vn) == "table" and A.vn[full] end
     if type(mine) == "table" then
       lastStep = "scan"
       minP, minSrc, listed = mine[1], { at = at }, mine[2]
@@ -330,8 +350,9 @@ local function TooltipLines(itemId, link, bound, stack, shift)
       local src = { at = A.at }
       minP, minSrc, realP, realSrc, listed = v[2] or v[1], src, v[1], src, v[3]
     else
-      local looked = at and ns.Scan.gearLooked(itemId)
-      local r, from = othersOf(itemId, full, looked)
+      local looked = not levels and at and ns.Scan.gearLooked(itemId)
+      local r, from = othersOf(itemId, not retail and full or nil, looked, nil, link)
+      if not r and levels and at then r, from = othersOf(itemId, nil, true, nil, link) end    -- the scan knows its name
       if r then
         lastStep = "others"
         others, othersSrc = r, (from == "scan") and { at = at } or { at = A.at }
@@ -348,7 +369,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     if sc then lv = nil end
     -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
     -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
-    if not sc and not lv then
+    if not retail and not sc and not lv then
       local at = scanHere(DAY)
       local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
       if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
@@ -398,22 +419,23 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     if variant and shift and not bound then
       local full = fullName(link)
       local at = scanHere(DAY)
-      local r, from = othersOf(itemId, full, at and ns.Scan.gearLooked(itemId), { priceP, tonumber(listed) })
+      local r, from = othersOf(itemId, full, not levels and at and ns.Scan.gearLooked(itemId), { priceP, tonumber(listed) }, link)
       if r then
         local src = (from == "scan") and { at = at } or { at = A.at }
-        local label = (priceSrc and src.at == priceSrc.at) and T.anySuffix or aged(T.anySuffix, src)
+        local label = (priceSrc and src.at == priceSrc.at) and anyLabel or aged(anyLabel, src)
         row(label, anyValue(r))
       end
     end
   elseif others then
-    row(aged(T.anySuffix, othersSrc), anyValue(others))
+    row(aged(anyLabel, othersSrc), anyValue(others))
   elseif not bound and sellable(itemId, link) then
     -- nothing priced: "Not seen on the AH" when something looked (the app's data, or this house's scan of such items),
-    -- with the age of the newer look
+    -- with the age of the newer look. Without the levels (an older app's file) the app's
+    -- data says nothing of a Retail variant
     local at = scanHere()
     local looked = at and (variant and ns.Scan.gearLooked(itemId) or (not variant and not ns.Scan.isGear(itemId))
                            or ns.Scan.gearLooked(itemId))
-    local appLooked = type(A.items) == "table" and (not variant or type(A.vn) == "table")
+    local appLooked = type(A.items) == "table" and (not variant or levels ~= nil or (not retail and type(A.vn) == "table"))
     if looked or appLooked then
       local seen = looked and { at = at } or nil
       if appLooked and tonumber(A.at) and (not seen or A.at > seen.at) then seen = { at = A.at } end

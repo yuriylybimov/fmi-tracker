@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.28.0 (22 Dec 2026)
+
+- **Prices without the app.** With the public addon PriceHead Data the item tooltip shows the price, the demand and the
+  craft cost on your own auction house. PriceHead_App still comes first while the app runs.
+- PriceHead picks your auction house by the realm (Retail) or by the server type and faction (WoW Forever). When it has
+  no prices for that house, it shows none and `/ph` says so. Prices older than 14 days are not shown.
+- Random suffixes are found by the number in the item's link, so they work in every language of the game.
+- **Retail gear has a price.** It is priced by its item level, as the auction house groups it: "PH Price" is for the level
+  of the piece under the mouse. When that level is not on sale, or the auction does not tell it (old drops), "PH Any item
+  level" shows the range of all its lots. Such gear used to say "Not seen on the AH", also with PriceHead App; PriceHead App
+  needs a file from app v1297 for this. A price found only by the piece's name is no longer given as its own.
+- PriceHead App data older than 2 days gives way to newer PriceHead Data; your own last sale and purchase stay.
+
 ## 0.27.0 (22 Dec 2026)
 
 - **A mail paid cash on delivery is a purchase.** The gold went and the log said nothing (22 Dec, Forever: about 9g for

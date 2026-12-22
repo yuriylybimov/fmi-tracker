@@ -82,6 +82,7 @@ L.tip = {
   meta = "%s (%s)",              -- a label and what its brackets say
   ago = { min = "%d min ago", h = "%d h ago", d = "%d d ago" },   -- owner, 7.12: "48 min ago" reads at once
   price = "Price",
+  anyLevel = "Any item level",    -- 0.28.0: the same for a Retail piece whose own level is not on the AH or not known
   anySuffix = "Any suffix",      -- 0.22.0 (owner, 15.12; was "Similar"): the range of a suffix item's suffixes
   notSeen = "Not seen on the AH",
   range = "%s – %s",
@@ -110,7 +111,7 @@ L.tip = {
   list = ", ",                   -- between the names of reagents without a price
   -- /ph why: which step of the variant order answered
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
-          app = "variant price: step 2, the app's data by its name",
+          app = "variant price: step 2, the app's data or PriceHead Data",
           others = "variant price: step 3, any suffix only (this one not listed)",
           none = "variant price: none of the three steps has it",
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
@@ -123,7 +124,11 @@ L.state = {
   nothing = "Nothing new to save.",
   app = "App data: %s %s, %d items, prices %s",
   appOld = "App data: %s %s, prices %s: start the app, then /reload",
-  noApp = "No app data yet: start the app, then /reload (enable PriceHead_App)",
+  noApp = "No prices yet: install the addon PriceHead Data, or start the PriceHead app and /reload",
+  data = "PriceHead Data: %s %s, prices %s",
+  dataOld = ": update PriceHead Data",
+  dataOtherGame = "this PriceHead Data is for the other game: install the file for this one",
+  dataNoHouse = "PriceHead Data has no prices for your auction house yet",
   scanReady = "full scan: ready",
   scanIn = "next full scan in %d min",
   helpHint = "/ph help: all commands and settings.",

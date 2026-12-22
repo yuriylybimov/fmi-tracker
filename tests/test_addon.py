@@ -1027,7 +1027,7 @@ class Addon(unittest.TestCase):
         said = self.ph()
         self.assertEqual(len(said), 3)
         self.assertIn('Nothing new to save', said[0])
-        self.assertIn('No app data yet', said[1])
+        self.assertIn('No prices yet', said[1])
         self.assertIn('full scan: ready', said[1])
         self.assertIn('/ph help', said[2])
 

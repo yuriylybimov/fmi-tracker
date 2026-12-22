@@ -1,0 +1,165 @@
+-- PriceHead 0.28.0: the prices of the public addon PriceHead Data, for players without the Market Intelligence app.
+-- PriceHead_Data holds a file for every auction house (docs/FORMAT.md). Each one asks PriceHead.wants(...) first and ends
+-- there when it is not the player's: the game then drops its text. The kept text is searched for the item under the
+-- mouse and given to the tooltip in the shape of PriceHeadAppData, so the lines are the same whichever addon they are from.
+local _, ns = ...
+local now = ns.now
+
+local TOO_OLD = 14 * 86400        -- prices older than this are not shown at all
+local shared                      -- PriceHead.addShared: the recipes and the suffix numbers by bonus id
+local kept = {}                   -- the houses that are, or may still turn out to be, the player's
+local asked                       -- what the file that is loading asked for; its addPrices comes right after
+
+local REGIONS = { [1] = "us", [2] = "kr", [3] = "eu", [4] = "tw", [5] = "cn" }
+
+local function edition()
+  if WOW_PROJECT_ID == 18 then return "forever" end
+  if WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1) then return "retail" end
+end
+
+-- WoW Forever has no realms: its server types (rules) have an auction house of each faction
+local function rules()
+  local R, active = Enum and Enum.GameRule, C_GameRules and C_GameRules.IsGameRuleActive
+  if not (R and active and R.PvPRuleset and R.RPRuleset and R.HardcoreRuleset) then return nil end
+  if active(R.HardcoreRuleset) then return "hardcore" end
+  local pvp, rp = active(R.PvPRuleset), active(R.RPRuleset)
+  return rp and (pvp and "rp-pvp" or "rp") or (pvp and "pvp" or "pve")
+end
+
+-- Is it the player's? key: a server type (Forever), a list of realm ids (Retail), true (the region's goods).
+local function mine(want)
+  local ed, region, key = want[1], want[2], want[3]
+  if ed ~= edition() or region ~= (GetCurrentRegion and REGIONS[GetCurrentRegion()]) then return false end
+  if key == true then return true end
+  if type(key) == "string" then return key == rules() end
+  local realm = GetRealmID and GetRealmID()
+  for _, id in ipairs(key) do if id == realm then return true end end
+  return false
+end
+
+function PriceHead.wants(ed, region, key)
+  asked = nil
+  local want = { ed, region, key }
+  local here = GetCurrentRegion and REGIONS[GetCurrentRegion()]
+  if ed ~= edition() or (here and here ~= region) then return false end
+  -- the rules and the realm may be told only at the login: a file that could be the player's is kept until then
+  if type(key) == "table" and GetRealmID and (GetRealmID() or 0) > 0 and not mine(want) then return false end
+  asked = want
+  return true
+end
+
+function PriceHead.addPrices(t)
+  if asked and type(t) == "table" and type(t.items) == "string" then
+    t.asked = asked
+    kept[#kept + 1] = t
+  end
+  asked = nil
+end
+
+function PriceHead.addShared(t) shared = t end
+
+-- Only the realms: a Forever client may tell its rules later than this, and the choice is made again at every look
+ns.On("PLAYER_LOGIN", function()
+  if not (GetRealmID and (GetRealmID() or 0) > 0) then return end
+  for i = #kept, 1, -1 do
+    if type(kept[i].asked[3]) == "table" and not mine(kept[i].asked) then table.remove(kept, i) end
+  end
+end)
+
+local function lineOf(text, itemId)
+  local _, to = text:find("\n" .. itemId .. ",", 1, true)
+  return to and text:sub(to + 1, text:find("\n", to, true) - 1)
+end
+
+local function numbers(line, sep)
+  local out, i = {}, 0
+  for part in (line .. sep):gmatch("([^" .. sep .. "]*)" .. sep) do i = i + 1; out[i] = tonumber(part) end
+  return out
+end
+
+-- one item in the app's shape: {market, lowest, units, demand, a day (not here), change, sure buys a day}
+local function itemOf(text, itemId)
+  local line = lineOf(text, itemId)
+  if not line then return nil end
+  local v = numbers(line, ",")
+  return { v[1], v[2], v[3], v[4], nil, v[5], v[6] }
+end
+
+-- the suffix's number in the link, by its bonus id: the same in every language of the client
+local function suffixIn(link)
+  local f = {}
+  for part in ((link:match("item:([^|]*)") or "") .. ":"):gmatch("([^:]*):") do f[#f + 1] = part end
+  for i = 1, tonumber(f[13]) or 0 do
+    local n = shared.bonus and shared.bonus[tonumber(f[13 + i]) or 0]
+    if n then return n end
+  end
+end
+
+local function data(house, goods)
+  local items = setmetatable({}, { __index = function(t, id)
+    if type(id) ~= "number" then return nil end
+    local v = itemOf(house.items, id) or (goods and itemOf(goods.items, id)) or false
+    rawset(t, id, v)          -- false too: a tooltip that is redrawn does not search again
+    return v
+  end })
+  return {
+    public = true, at = house.at, house = house.house, region = house.region, items = items, vn = {},
+    crafts = shared.crafts, craftsr = shared.craftsr, taught = shared.taught,
+    suffixes = house.suffixes, levels = house.levels,
+  }
+end
+
+local function levelOf(link)
+  local get = (C_Item and C_Item.GetDetailedItemLevelInfo) or GetDetailedItemLevelInfo
+  local level = get and link and get(link)
+  return type(level) == "number" and level > 0 and level or nil
+end
+
+-- The variants of an item in A (the app's data or the public addon's): the piece of this link {market, lowest, units} or
+-- nil, and the list of the others' {lowest, units}. Retail goes by the item level, as its auction house does; the lots
+-- under 0 are of a level nobody can tell from the auction. WoW Forever goes by the random suffix.
+local function variants(A, itemId, link)
+  local line = lineOf(A.levels or A.suffixes or "\n", itemId)
+  if not line then return nil, {} end
+  local own, others, number = nil, {}, nil
+  if A.levels then number = levelOf(link) elseif link then number = suffixIn(link) end
+  for part in (line .. ";"):gmatch("([^;]+);") do
+    local v = numbers(part, ":")
+    if number and v[1] == number then own = { v[2], v[3], v[4] }
+    elseif v[3] or v[2] then others[#others + 1] = { v[3] or v[2], v[4] } end
+  end
+  return own, others
+end
+
+local function current()
+  local faction = UnitFactionGroup and UnitFactionGroup("player")
+  local house, goods
+  for _, t in ipairs(kept) do
+    if mine(t.asked) then
+      if t.asked[3] == true then goods = t
+      elseif not t.faction or t.faction == faction then house = t end
+    end
+  end
+  return house, goods
+end
+
+-- state: "none" (PriceHead Data is not there), "game" (it is the other game's file), "house" (nothing for this auction house), "old", "ok"
+local function state()
+  if not shared then return "none" end
+  if shared.edition ~= edition() then return "game" end
+  local house = current()
+  if not house then return "house" end
+  return now() - house.at > TOO_OLD and "old" or "ok", house
+end
+
+local function get()
+  local s, house = state()
+  if s ~= "ok" then return nil end
+  if not house.data then
+    local _, goods = current()
+    house.data = data(house, goods)
+  end
+  return house.data
+end
+
+ns.Prices = { get = get, state = state, variants = variants }

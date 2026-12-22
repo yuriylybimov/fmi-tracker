@@ -11,14 +11,23 @@ SLASH_PRICEHEAD1 = "/ph"                         -- 0.15.0: PriceHead
 -- know) lists every command by what it does, with each switch as it is now. /ph status has the details.
 local APP_OLD = 3600          -- app prices older than this: say to start the app and reload
 
+local DATA_OLD = 2 * 86400     -- PriceHead Data comes once a day: older than this, there is a newer one
+
 local function scanText()
   local S, wait = ns.L.state, ns.Scan.nextIn()
   return wait and S.scanIn:format(wait) or S.scanReady
 end
 
 local function appText()
-  local S, A = ns.L.state, PriceHeadAppData
-  if type(A) ~= "table" or not A.items then return S.noApp end
+  local S, A = ns.L.state, appData()
+  if A.public or not A.items then
+    local state, p = ns.Prices.state()
+    if state == "none" then return S.noApp end
+    if state == "game" then return S.dataOtherGame end
+    if state == "house" then return S.dataNoHouse end
+    local text = S.data:format(p.house, p.region, agoText(p.at))
+    return (state == "old" or ns.now() - p.at > DATA_OLD) and text .. S.dataOld or text
+  end
   local n = 0
   for _ in pairs(A.items) do n = n + 1 end
   local house, region = tostring(A.house or "?"), tostring(A.region or ""):upper()
@@ -80,9 +89,9 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     local A = appData()
     local sc = ns.Scan.item(id)
     local n = 0
-    for _ in pairs(A.items or {}) do n = n + 1 end
+    for _ in pairs(not A.public and A.items or {}) do n = n + 1 end    -- the public prices are unpacked one by one
     say("item " .. id .. ", link " .. (link and link:gsub("|", "||") or "none") .. (ns.auctionVariant(link) and ": a variant (a suffix or bonus ids), not priced like the plain item" or ": priced as the plain item (an enchant or gems do not change it)"))
-    say("app data: " .. (A.items and (n .. " items of " .. tostring(A.house or "?") .. " " .. tostring(A.region or "")) or "none") ..
+    say("app data: " .. (A.items and ((A.public and "PriceHead Data" or n .. " items") .. " of " .. tostring(A.house or "?") .. " " .. tostring(A.region or "")) or "none") ..
         ", this item " .. ((A.items and A.items[id]) and "is in it" or "is NOT in it") ..
         "; in-game scan: " .. (sc and ("yes, " .. agoText(sc[3])) or "no (the last scan was not saved)") .. ".")
     local out = ns.Tooltip.lines(id, link, (not msg:match("%d")) and last and last.bound or nil)

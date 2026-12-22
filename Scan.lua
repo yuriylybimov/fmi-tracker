@@ -5,10 +5,44 @@ ns.bindDB(function(d) DB = d end)
 local now, safe = ns.now, ns.safe
 local NoteSell = ns.NoteSell
 
+-- ---------------------------------------------------------------- whose auction house
+-- PriceHeadDB is account-wide, so what is kept of an auction house names it, and speaks only for a character who trades there:
+-- on Retail the realm (both factions share its house) or GOODS, on WoW Forever the side (Neutral: the goblins' house) and
+-- the server type when the game tells it.
+local GOODS = "region"                                                 -- Retail: goods sold by quantity are one market of the region
+local function sideOf(f)
+  if f == "Alliance" or f == "Horde" then return f end
+  return "Neutral"
+end
+-- the realm in a character key: Retail "Name-Realm"; nil on Forever ("Name Surname" carries none)
+local function realmOf(key)
+  if WOW_PROJECT_ID == 18 or type(key) ~= "string" then return nil end
+  return key:match("%-(.+)$")
+end
+-- the side "here" means: the open auctioneer's while the auction house is open, else the player's own
+local openHouse = nil
+local function here()
+  if openHouse then return openHouse end
+  return sideOf(UnitFactionGroup and UnitFactionGroup("player"))
+end
+local function houseKey(side)
+  if WOW_PROJECT_ID ~= 18 then return realmOf(ns.char()) or "?" end
+  local rules = ns.Prices.rules()
+  return sideOf(side or here()) .. (rules and "-" .. rules or "")
+end
+local function isHere(house) return house ~= nil and ((WOW_PROJECT_ID ~= 18 and house == GOODS) or house == houseKey(here())) end
+local function fromHouse(side)
+  local sc = DB and type(DB.scan) == "table" and DB.scan
+  if not sc then return false end
+  if sc.house then return sc.house == houseKey(side) end
+  if WOW_PROJECT_ID ~= 18 then return realmOf(sc.char) == realmOf(ns.char()) end       -- a scan of before 0.29.0
+  return sc.faction ~= nil and sideOf(sc.faction) == sideOf(side)
+end
+
 -- ---------------------------------------------------------------- live auction prices you see (0.6.0)
 -- While the auction house is open the game hands addons what it shows the player: the browse / search list (lowest
 -- price and quantity per item) and the lots of one item. PriceHead keeps the newest reading per plain item in
--- PriceHeadDB.live[itemId] = {lowest copper per unit, quantity listed, time}. It never sends a search itself.
+-- PriceHeadDB.live[itemId] = {lowest copper per unit, quantity listed, time, house (above; 0.29.0)}. It never sends a search itself.
 -- Variants (suffix, pet species) are not kept. The oldest readings go first past MAX_LIVE.
 local MAX_LIVE = 3000
 local liveN = 0
@@ -19,10 +53,11 @@ local function trimLive()
   for i = MAX_LIVE + 1, #all do DB.live[all[i][1]] = nil end
   liveN = math.min(#all, MAX_LIVE)
 end
-local function Seen(itemId, unit, qty)
+local function Seen(itemId, unit, qty, goods)
   if not DB or not itemId or not unit or unit <= 0 then return end
   if not DB.live[itemId] then liveN = liveN + 1 end
-  DB.live[itemId] = { math.floor(unit), math.floor(qty or 0), now() }
+  DB.live[itemId] = { math.floor(unit), math.floor(qty or 0), now(),
+    (goods and WOW_PROJECT_ID ~= 18) and GOODS or houseKey(here()) }
   NoteSell(itemId)
   if liveN > MAX_LIVE + 200 then trimLive() end
 end
@@ -33,7 +68,13 @@ local function ReadBrowse(results)
   local AH = C_AuctionHouse
   results = results or (AH and AH.GetBrowseResults and AH.GetBrowseResults())
   for _, r in ipairs(results or {}) do
-    if plainKey(r.itemKey) and r.minPrice then Seen(r.itemKey.itemID, r.minPrice, r.totalQuantity) end
+    if plainKey(r.itemKey) and r.minPrice then
+      local id, info = r.itemKey.itemID, AH and AH.GetItemKeyInfo and AH.GetItemKeyInfo(r.itemKey)
+      local was = DB and DB.live[id]                                 -- the game has not loaded the item yet: as it was known before
+      local goods = info and info.isCommodity
+      if not info then goods = was and was[4] == GOODS end
+      Seen(id, r.minPrice, r.totalQuantity, goods)
+    end
   end
 end
 local function ReadCommodity(itemId)
@@ -51,7 +92,7 @@ local function ReadCommodity(itemId)
       for i = 1, n do local r = AH.GetCommoditySearchResultInfo(itemId, i); qty = qty + ((r and r.quantity) or 0) end
     end
   end
-  if first and first.unitPrice then Seen(itemId, first.unitPrice, qty) end
+  if first and first.unitPrice then Seen(itemId, first.unitPrice, qty, true) end
 end
 local function ReadItem(itemKey)
   local AH = C_AuctionHouse
@@ -142,22 +183,16 @@ local function ReadReplicate()
   if n < 1 then scanState = nil return end
   scanGen = scanGen + 1
   local gen, i = scanGen, 0
-  local started = GetTime and GetTime() or 0
   local clock = debugprofilestop                                      -- ms; nil outside the game (tests): fixed batches
   local ids, unit, cnt, nl, missing = {}, {}, {}, 0, 0                -- flat: one entry per lot
   -- 8c: weapon / armour lots of the ids in the bags only, one link each (0.11.0 stalled asking a link for every lot)
   local wanted, gid, gname, gunit, gcnt, gl = bagGear(), {}, {}, {}, {}, 0
   local linkOf = AH.GetReplicateItemLink
-  -- 0.11.8: the game drops the list when the window closes, so the read needs the window open: say it when it starts
-  -- (like AuctionDB's "full scan started") and again when it is done
-  if not (DB and DB.opt and DB.opt.scanmsg == false) then
-    print("|cff66ccffPriceHead|r: scan started, reading " .. n .. " lots. Keep the auction house open until it says the scan is done.")   -- the lots arrived
-  end
   local function cut()
     scanState = nil
     if not (DB and DB.opt and DB.opt.scanmsg == false) then
       print("|cff66ccffPriceHead|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
-            "%): not saved. Keep the auction house open until this line says it is read.")
+            "%): not saved. Keep the auction house open until PriceHead says it is done.")
     end
   end
   local function step()
@@ -218,15 +253,11 @@ local function ReadReplicate()
     end
     scanAt, scanState = t, nil
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
-    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, gear = GEAR, gearIds = GEAR_IDS } end
-    -- 0.11.4: one line when it is done, like AuctionDB's (the owner likes to know the auction house can be closed)
+    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, house = houseKey(scanHouse), gear = GEAR, gearIds = GEAR_IDS } end
     if not (DB and DB.opt and DB.opt.scanmsg == false) then
       local items = 0
       for _ in pairs(SCAN) do items = items + 1 end
-      local secs = (GetTime and GetTime() or started) - started
-      local gear = gl > 0 and string.format("; %d lots of gear in your bags by variant", gl) or ""
-      print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done, you can close the auction house.|r Read %d lots of %d items in %.1f s (weapons and armour come from the app%s). The app gets it at the next save.",
-        nl, items, secs, gear))
+      print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done, you can close the auction house|r (%d items).", items))
     end
   end
   step()
@@ -246,18 +277,13 @@ local function AskScan()
   local opened = scanOpenAt
   C_Timer.After(WAIT_TIMEOUT, function() if scanState == "waiting" and scanOpenAt == opened then scanState = nil end end)
   if not (AH and AH.ReplicateItems) then return end
-  local wait = ns.Scan.nextIn()
-  if wait then                                                      -- the game allows one every 15 min
-    if DB.opt.scanmsg ~= false then
-      print("|cff66ccffPriceHead|r: full scan again in " .. wait .. " min (the game allows one every 15 minutes).")
-    end
-    return
-  end
+  if ns.Scan.nextIn() then return end                                 -- the game allows one every 15 min (/ph shows when)
   DB.ownScanAt = now()
   AH.ReplicateItems()
-  -- 0.17.6 (owner, 7.12): say it at once; the game takes a while (up to about a minute) to hand the lots over
+  -- One line at once (owner, 7.12: the game takes up to a minute to hand the lots over, and drops them when the window
+  -- closes) and one when it is done or cut: no more (0.29.0)
   if DB.opt.scanmsg ~= false then
-    print("|cff66ccffPriceHead|r: full scan asked. Keep the auction house open: the game sends the lots in a moment.")
+    print("|cff66ccffPriceHead|r: scanning. Keep the auction house open, it can take a minute.")
   end
 end
 local function LoadScan()
@@ -267,29 +293,7 @@ local function LoadScan()
     GEAR_IDS = type(DB.scan.gearIds) == "table" and DB.scan.gearIds or {}
   end
 end
--- 8e: which auction house a saved scan speaks for. PriceHeadDB is account-wide: a scan of the Horde house, or on Retail of
--- another realm, says nothing of this one, and a scan with no house recorded is not used (the tooltip's rule). The house is a side: Alliance, Horde, or Neutral for the goblin auction houses.
-local function sideOf(f)
-  if f == "Alliance" or f == "Horde" then return f end
-  return "Neutral"
-end
--- the realm in a character key: Retail "Name-Realm"; nil on Forever ("Name Surname" carries none)
-local function realmOf(key)
-  if WOW_PROJECT_ID == 18 or type(key) ~= "string" then return nil end
-  return key:match("%-(.+)$")
-end
-local function fromHouse(house)
-  local sc = DB and type(DB.scan) == "table" and DB.scan
-  if not sc or sc.faction == nil or sideOf(sc.faction) ~= sideOf(house) then return false end
-  if WOW_PROJECT_ID ~= 18 and realmOf(sc.char) ~= realmOf(ns.char()) then return false end
-  return true
-end
--- the house "here" means: the open auctioneer's side while the auction house is open, else the player's own side
-local openHouse = nil
-local function here()
-  if openHouse then return openHouse end
-  return sideOf(UnitFactionGroup and UnitFactionGroup("player"))
-end
+PriceHead.houseKey = houseKey
 PriceHead.live = function(itemId) return DB and DB.live and DB.live[itemId] end
 PriceHead.scan = function(itemId) return SCAN[itemId] end
 -- 0.14.3: minutes until the game allows the next full scan (at least 1), or nil when one may be asked for now
@@ -312,6 +316,7 @@ ns.Scan = {
   sideOf = sideOf,
   fromHouse = fromHouse,                                              -- (house) -> the saved scan was read there
   here = here,
+  isHere = isHere,                                                    -- (house of a kept price) -> it is the one here
 }
 
 ns.On("ADDON_LOADED", function()

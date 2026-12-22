@@ -80,7 +80,8 @@ Status words have no coloured background; their text colour follows the table ab
   "+… vs lowest", craft profit). Over a recipe the same style: "FMI craft: reagents / sells / profit after 5% cut".
 
 ## Preview
-`/ph kit` opens a standalone preview window with every element in every state (buttons in all states, side list
+Since 0.29.0 the kit is not in the shipped addon. To see it, add `UI/Locale.lua`, `UI/Kit.lua` and `UI/KitPreview.lua` to the end of
+`PriceHead.toc` in your working copy and restart the game. `/phkit` opens a standalone preview window with every element in every state (buttons in all states, side list
 with a selection, a table with icons, sorting, alternate rows, current/done rows and enough rows to scroll, an item
 card, all status words, fields in edit mode, money variants, the action bar, an empty state, a tooltip on hover). It
 is resizable, as every standalone window. It is

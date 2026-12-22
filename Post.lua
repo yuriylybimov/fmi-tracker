@@ -43,9 +43,21 @@ local function idOf(loc)
   return nil
 end
 
+local function write(p, qty, deposit, auction)
+  ns.Log("ap", p.id, p.name, qty, p.price, deposit, p.hours, p.house, auction or nil)
+end
+local function deposit(p, from, to)      -- of the lots from + 1 .. to; all the parts together are the whole deposit
+  return math.floor(p.deposit * to / p.lots) - math.floor(p.deposit * from / p.lots)
+end
+
+-- the oldest post waits no more. Some of its lots were confirmed: the rest were posted with them, only their ids never came
+local function drop()
+  local p = table.remove(pending, 1)
+  if p.done > 0 and p.done < p.lots then write(p, p.lots - p.done, deposit(p, p.done, p.lots)) end
+end
 local function prune()
   local cutoff = ns.now() - PENDING
-  while pending[1] and pending[1].at < cutoff do table.remove(pending, 1) end
+  while pending[1] and pending[1].at < cutoff do drop() end
 end
 
 -- kind "c": commodity (unit price), "i": item (buyout per unit, like Auctionator)
@@ -62,7 +74,7 @@ local function note(kind, loc, duration, qty, price)
   local have = ns.Holdings.bagCounts()[id] or 0
   local side = UnitFactionGroup and UnitFactionGroup("npc")
   pending[#pending + 1] = { at = ns.now(), id = id, have = have, name = nameOf(loc, id), qty = qty, price = price or 0,
-    deposit = deposit, hours = hours, house = side or "Neutral" }
+    deposit = deposit, hours = hours, house = side or "Neutral", lots = kind == "i" and qty or 1, done = 0 }
 end
 
 if C_AuctionHouse and hooksecurefunc then
@@ -79,7 +91,9 @@ end
 local owed, tries, timerSet = 0, 0, false
 local ids = {}                -- the auction ids of the owed confirmations, oldest first (false: the event gave none)
 
-local function left(p, counts) return (counts[p.id] or 0) <= p.have - p.qty end
+-- Gear, decor and the like (PostItem) are sold one by one: a post of 3 makes 3 lots with an id and a confirmation each
+-- (22 Dec 2026: the second id of a pair went to the next post, whose own confirmation then matched nothing).
+local function left(p, counts) return (counts[p.id] or 0) <= p.have - (p.lots > 1 and p.done + 1 or p.qty) end
 
 -- Pays owed confirmations with the oldest pending post whose items left the bags. Older posts whose items did not leave
 -- are dropped (the game refused them) only when a later post qualifies; otherwise they stay pending.
@@ -93,9 +107,16 @@ local function match()
     end
     if not hit then return end
     local p = pending[hit]
-    for _ = 1, hit do table.remove(pending, 1) end
+    for _ = 1, hit - 1 do drop() end
     local auction = table.remove(ids, 1)
-    ns.Log("ap", p.id, p.name, p.qty, p.price, p.deposit, p.hours, p.house, auction or nil)
+    if p.lots > 1 then
+      write(p, 1, deposit(p, p.done, p.done + 1), auction)
+      p.done = p.done + 1
+    else
+      write(p, p.qty, p.deposit, auction)
+      p.done = 1
+    end
+    if p.done >= p.lots then table.remove(pending, 1) end
     owed = owed - 1
   end
   tries = 0
@@ -110,8 +131,13 @@ local function onTimer()
     tries, timerSet = 1, true
     C_Timer.After(1, onTimer)
   else
+    local wait, counts = {}, ns.Holdings.bagCounts()
+    for i, p in ipairs(pending) do
+      wait[i] = ("%d x%d, %d in the bags before, %d now"):format(p.id, p.qty, p.have, counts[p.id] or 0)
+    end
+    ns.Dbg("ap: confirmation without a matching post: auction " .. tostring(ids[1] or "?") .. "; waiting: " ..
+           (#wait > 0 and table.concat(wait, "; ") or "nothing"))
     owed, tries, ids = 0, 0, {}
-    ns.Dbg("ap: confirmation without a matching post")
   end
 end
 

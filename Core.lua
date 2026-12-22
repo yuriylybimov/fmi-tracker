@@ -1,4 +1,4 @@
--- PriceHead 0.15.0
+-- PriceHead
 -- Records, per character, what only the game knows and no scan can show:
 --   as  auction sale      (mail invoice "seller"): gross price, AH cut, deposit
 --   ab  auction purchase  (mail invoice "buyer"): price paid
@@ -21,7 +21,7 @@
 -- 0.5.0: reads PriceHeadAppData (the addon PriceHead_App, written by the Market Intelligence app into the AddOns folder)
 -- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /ph tooltip off|on.
 -- 0.6.0: remembers the auction prices the game shows you while the auction house is open (search results and an item's
--- lots; it never searches by itself) and puts them in the tooltip at once: "FMI last seen", no /reload needed.
+-- lots; it never searches by itself) and puts them in the tooltip at once, no /reload needed.
 -- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
 -- merchant window while something is unsaved. /ph reminder button|popup|off (popup at most every 30 min).
 -- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/ph save
@@ -32,7 +32,7 @@
 -- its client tables, which are older than the hotfixes (Iron Grenade 5s -> 1s 25c on 10 Nov 2026). Since 0.19.0
 -- every kept price is asked again after each login, so "checked" moves even for items not seen since.
 -- 0.13.0: PriceHeadDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
--- app checks its chances against your results); "FMI disenchant" in tooltips from the app's data.
+-- app checks its chances against your results); the disenchant value in tooltips from the app's data.
 -- 0.14.2: the addon is split into modules, one file per job, listed in PriceHead.toc in the order they load:
 --   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Ledger (auction
 --   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
@@ -43,7 +43,7 @@
 
 local _, ns = ...
 
-local VERSION = "0.28.2"
+local VERSION = "0.29.0"
 PriceHeadDB = PriceHeadDB or {}
 local DB
 local MAX_LOG = 20000          -- about 1.5 MB of saved variables at most; the oldest entries go first
@@ -111,14 +111,17 @@ end
 -- 0.25.0: a line that is no news to save (the mailbox's state when it closed): written, but it offers no reload
 ns.Log, ns.LogQuiet, ns.clean = Log, append, clean
 
-local function Dbg(msg)
+local function Dbg(msg, into)
   -- a short rolling diagnostic trail, kept in the saved file so a missing entry can be explained afterwards
   if not DB then return end
-  local d = DB.dbg or {}
-  DB.dbg = d
+  local d = DB[into or "dbg"] or {}
+  DB[into or "dbg"] = d
   d[#d + 1] = now() .. "|" .. tostring(msg)
   while #d > 80 do table.remove(d, 1) end
 end
+-- the mailbox has a trail of its own: a full one writes 100 lines at a look and pushed every other note out
+local function DbgMail(msg) Dbg(msg, "dbgMail") end
+ns.DbgMail = DbgMail
 
 local function itemName(id)
   local fn = C_Item and C_Item.GetItemNameByID
@@ -227,13 +230,30 @@ end
 ns.auctionVariant = auctionVariant
 
 -- ---------------------------------------------------------------- events
-local warned = false
+-- An error of a module: said once each, SAY_ERRORS a session, and kept in the file with how often it came (DB.err: {text,
+-- n, first, last, version}, the newest last), so one that a player reports can be found.
+local SAY_ERRORS, KEEP_ERRORS = 3, 20
+local told, toldN = {}, 0
+local function noteError(err)
+  local text = tostring(err)
+  if DB then
+    DB.err = DB.err or {}
+    local e
+    for i, x in ipairs(DB.err) do
+      if x.text == text and x.version == VERSION then e = table.remove(DB.err, i); break end
+    end
+    e = e or { text = text, n = 0, first = now(), version = VERSION }
+    e.n, e.last = e.n + 1, now()
+    DB.err[#DB.err + 1] = e
+    while #DB.err > KEEP_ERRORS do table.remove(DB.err, 1) end
+  end
+  if told[text] or toldN >= SAY_ERRORS then return end
+  told[text], toldN = true, toldN + 1
+  print("|cffff8844PriceHead|r: " .. text .. " (shown once; /ph status has the last one)")
+end
 local function safe(fn, ...)
   local ok, err = pcall(fn, ...)
-  if not ok and not warned then
-    warned = true
-    print("|cffff8844PriceHead|r: " .. tostring(err) .. " (shown once)")
-  end
+  if not ok then noteError(err) end
 end
 
 ns.safe = safe
@@ -241,8 +261,29 @@ ns.safe = safe
 -- The app's own data first: it has the player's trades. When the app has not run for APP_LEFT and the public addon's prices
 -- (Prices.lua) are newer, those, with the trades the app wrote.
 local APP_LEFT = 2 * 86400
+-- 0.29.0: the app writes the prices of one auction house. For a character of another one only what is true there too is left:
+-- the trades, the recipes and, on Retail, the goods the whole region shares (all but the ids in A.own).
+local restOf, rest
+local function shared(A)
+  if restOf ~= A then
+    local own = type(A.own) == "table" and A.own
+    restOf, rest = A, { away = true, at = A.at, house = A.house, region = A.region, sold = A.sold, bought = A.bought,
+                        crafts = A.crafts, craftsr = A.craftsr, taught = A.taught }
+    if own then
+      rest.items, rest.de, rest.deo = {}, A.de, A.deo
+      for id, v in pairs(A.items) do if not own[id] then rest.items[id] = v end end
+    end
+  end
+  return rest
+end
 local function appData()
   local A = type(PriceHeadAppData) == "table" and type(PriceHeadAppData.items) == "table" and PriceHeadAppData or nil
+  if A and ns.Prices.elsewhere(A) then
+    local P = ns.Prices.get()
+    if not P then return shared(A) end
+    P.sold, P.bought = A.sold, A.bought
+    return P
+  end
   local at = A and tonumber(A.at) or 0
   if A and now() - at <= APP_LEFT then return A end
   local P = ns.Prices.get()

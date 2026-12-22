@@ -12,7 +12,7 @@ local auctionVariant = ns.auctionVariant
 -- vn[full name] = {market, min, units} for a suffix variant; sold/bought[id] = {unit, ts}; de[id] = {copper, exact}.
 -- Money with the game's coin icons (GetCoinTextureString does not exist on every client): 2s 9c, 1g 10s; zero units left out.
 -- coins(c, true) pads silver and copper after a higher unit to two digits (1s 05c), so a column of money lines up: the
--- UI kit's Money element (UI/Kit.lua) and, since 8g, the tooltip lines (right-aligned, "9s 07c") use it.
+-- tooltip lines (right-aligned, "9s 07c") use it.
 local ICON = { g = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t", s = "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t",
                c = "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t" }
 local function coins(c, pad)
@@ -363,7 +363,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   else
     it = A.items and A.items[itemId]
     local lv = DB and DB.live and DB.live[itemId]
-    if lv and now() - lv[3] >= DAY then lv = nil end
+    if lv and (now() - lv[3] >= DAY or not ns.Scan.isHere(lv[4])) then lv = nil end      -- 0.29.0: seen on this auction house
     local sc = freshScan(itemId)
     if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
     if sc then lv = nil end
@@ -435,7 +435,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
     local at = scanHere()
     local looked = at and (variant and ns.Scan.gearLooked(itemId) or (not variant and not ns.Scan.isGear(itemId))
                            or ns.Scan.gearLooked(itemId))
-    local appLooked = type(A.items) == "table" and (not variant or levels ~= nil or (not retail and type(A.vn) == "table"))
+    local appLooked = type(A.items) == "table" and not A.away and (not variant or levels ~= nil or (not retail and type(A.vn) == "table"))
     if looked or appLooked then
       local seen = looked and { at = at } or nil
       if appLooked and tonumber(A.at) and (not seen or A.at > seen.at) then seen = { at = A.at } end
@@ -505,10 +505,10 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   if t then row(T.meta:format(label, agoText(t[2])), coins(t[1], true)) end
   return out
 end
--- the drawing (8g): the whole left text light orange (the UI kit's "tip" colour), values white
+-- the drawing (8g): the whole left text light orange, values white
+local TIP = { 0.86, 0.62, 0.36 }
 local function draw(tt, lines)
-  local r, g, b = 0.86, 0.62, 0.36
-  if ns.Kit and ns.Kit.color then r, g, b = ns.Kit.color("tip") end
+  local r, g, b = TIP[1], TIP[2], TIP[3]
   for _, l in ipairs(lines) do
     if l[2] then tt:AddDoubleLine(l[1], l[2], r, g, b, 1, 1, 1) else tt:AddLine(l[1], r, g, b) end
   end
@@ -578,6 +578,11 @@ local function craftLines(reagents, outId, made)
   local cost, missing = 0, {}
   for _, r in ipairs(reagents) do
     local p = r.id and unitPrice(r.id)
+    -- 0.29.0: a reagent slot takes any rank of its material: the cheapest one, as the item's own craft line counts it
+    for _, id in ipairs(r.ranks or {}) do
+      local other = unitPrice(id)
+      if other and (not p or other < p) then p = other end
+    end
     if p then cost = cost + p * r.count else missing[#missing + 1] = r.name or tostring(r.id) end
   end
   local out = {}
@@ -619,7 +624,9 @@ local function schematicReagents(recipeId)
     local r = slot.reagents and slot.reagents[1]
     if r and r.itemID and (slot.reagentType == nil or slot.reagentType == 1) then
       local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(r.itemID)
-      list[#list + 1] = { id = r.itemID, name = name, count = slot.quantityRequired or 1 }
+      local ranks = {}
+      for i, rank in ipairs(slot.reagents) do ranks[i] = rank.itemID end
+      list[#list + 1] = { id = r.itemID, name = name, count = slot.quantityRequired or 1, ranks = ranks }
     end
   end
   return list, S.outputItemID, S.quantityMin or 1
@@ -672,8 +679,7 @@ end
 local function DrawPet(tt, lines)
   local texts = petValues[tt] or {}
   petValues[tt] = texts
-  local r, g, b = 0.86, 0.62, 0.36
-  if ns.Kit and ns.Kit.color then r, g, b = ns.Kit.color("tip") end
+  local r, g, b = TIP[1], TIP[2], TIP[3]
   for i, l in ipairs(lines) do
     tt:AddLine(l[1], r, g, b)
     local left = tt.textLineAnchor
@@ -735,7 +741,7 @@ PriceHead.auctionVariant = auctionVariant
 PriceHead.craftLines = craftLines
 ns.Tooltip = { lines = TooltipLines, petLines = PetLines, agoText = agoText, last = function() return lastTip end,
                step = function() return lastStep end }        -- the variant step of the last lines built (/ph why)
-ns.coins = coins                             -- the UI kit shows money the same way (UI/Kit.lua)
+ns.coins = coins
 
 -- 0.17.0: Shift pressed or released over an item: build its tooltip again (the button's own OnEnter), so the totals or
 -- the disenchant results show without moving the mouse.

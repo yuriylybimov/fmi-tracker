@@ -122,7 +122,7 @@ class ItemTooltip(unittest.TestCase):
         self.app_data()
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app's units
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 30}; PriceHeadAppData["at"] = 2000000 - 60')
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 30, PriceHead.houseKey()}; PriceHeadAppData["at"] = 2000000 - 60')
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))          # a newer search
         self.run_('PriceHeadAppData["at"] = 2000000 - 10')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app is newer again
@@ -135,11 +135,11 @@ class ItemTooltip(unittest.TestCase):
         self.app_data(at_offset=3600)
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 60}')          # searched after the scan
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 60, PriceHead.houseKey()}')          # searched after the scan
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 900}')         # searched before the scan
+        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 900, PriceHead.houseKey()}')         # searched before the scan
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 0, 2000000 - 60}')             # a partly loaded search: unknown
+        self.run_('PriceHeadDB.live[2770] = {11000, 0, 2000000 - 60, PriceHead.houseKey()}')             # a partly loaded search: unknown
         self.assertIn(('PH Sells', '30+/day'), self.lines(2770))
 
     def test_listed_of_bag_gear_comes_from_its_scan(self):
@@ -197,18 +197,18 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(self.lines(999), [])
 
     def test_a_live_search_alone_is_the_price_the_app_real_price_wins(self):
-        self.run_('PriceHeadAppData = nil; _t = 3000000; PriceHeadDB.live[2770] = {120, 5, 3000000 - 120}')
+        self.run_('PriceHeadAppData = nil; _t = 3000000; PriceHeadDB.live[2770] = {120, 5, 3000000 - 120, PriceHead.houseKey()}')
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])       # no app data: the lowest lot it saw
         self.adb()
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1s 20c')])
         self.app_data()
-        self.run_('PriceHeadDB.live[2770] = {11000, 340, 2000000 - 120}')
+        self.run_('PriceHeadDB.live[2770] = {11000, 340, 2000000 - 120, PriceHead.houseKey()}')
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_a_searched_price_gets_its_24h_change_too(self):
         # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
         self.app_data()
-        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11044, 340, 2000000 - 30}; '
+        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11044, 340, 2000000 - 30, PriceHead.houseKey()}; '
                   'PriceHeadAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 
@@ -736,6 +736,12 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual([plain(c[0]) for c in calls], ['PH Craft cost'])
         for c in calls:
             self.assertEqual([round(x, 2) for x in c[2:5]], list(ORANGE))
+
+    def test_the_profession_window_takes_the_cheapest_rank_of_a_slot(self):
+        self.app_data()                                          # the item's own craft line does so since 0.24.0
+        got = [(plain(a), plain(b)) for a, b in (l.values() for l in self.ev('PriceHead.craftLines')(
+            self.ev('{{id = 2770, ranks = {2770, 2589, 9999}, count = 6, name = "Ore"}}'), None, 1).values())]
+        self.assertEqual(got, [('PH Craft cost', '3s')])
 
     def test_every_tooltip_text_is_in_the_locale(self):
         src = (R.ROOT / 'Tooltip.lua').read_text(encoding='utf-8')

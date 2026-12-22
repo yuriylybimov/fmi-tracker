@@ -358,6 +358,16 @@ function ah_ready() _ah.ready = true; fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY
 function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 '''
 
+UI_KIT = ('UI/Locale.lua', 'UI/Kit.lua', 'UI/KitPreview.lua')        # kept in the repository, not in the addon (0.29.0)
+
+
+def load_kit(lua, ns):
+    """The UI kit on top of a loaded addon, as its files would load at the end of the .toc."""
+    run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("PriceHead", ns) end')
+    for name in UI_KIT:
+        run((Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8'), name, ns)
+
+
 def load_addon(lua):
     """Runs every file of the .toc as the game does: one chunk per file, called with ("PriceHead", ns), one shared ns.
     Returns ns (the table the files share)."""

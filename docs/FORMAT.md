@@ -23,12 +23,16 @@ PriceHeadDB = {
   takes = {...}, inbox = {...},   -- 0.28.2, ignore too: mails just clicked, and since when each has shown its days left
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "popup" | "off", tooltip = true },   -- 0.7.0 / 0.5.0: how saving is offered; the tooltip lines
-  live = { [itemId] = { copper, quantity, ts } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  live = { [itemId] = { copper, quantity, ts, house } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  -- 0.29.0: house = where it was seen: the realm on Retail ("region" for goods with one market in the region), on Forever
+  -- the side and the server type ("Horde-pvp"). Missing in older entries: not used any more.
   de = { "ts|itemId|quality|itemLevel|classID|salvager|materials|character", ... },   -- 0.13.0: your disenchants, oldest first, 5000 at most
-  scan = { at = ts, char = "<character>", faction = "Horde" | "Alliance" | "Neutral",
+  scan = { at = ts, char = "<character>", faction = "Horde" | "Alliance" | "Neutral", house = as in live,   -- house: 0.29.0
            items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
            gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
            gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
+  err = { { text, n, first = ts, last = ts, version }, ... },   -- 0.29.0: the addon's own errors, the newest last, 20 at most
+  dbg = { "ts|note", ... }, dbgMail = {...},   -- notes that explain a missing entry, 80 each; the mailbox has its own (0.29.0)
   never = { [itemId | "v<itemId>:<suffix>:<itemLevel>"] = true },   -- written by the parked FMI sell tab (git tag parked/sell-tab-2026-11-22), not by this version; kept if present
 }
 ```
@@ -67,6 +71,13 @@ craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... 
   (gathered or bound, never on the auction house), so a list is not always the full recipe. A slot left with no
   alternative is dropped, and a recipe with nothing left to buy is not written. Any other reagent that cannot be bought
   stays in the list: it has no price, so the recipe stays unpriced.
+
+## Whose prices the app's file has (PriceHeadAppData, 0.29.0 reads `home` and `own`)
+
+`home = { rules = "pvp", faction = "Horde" }` (Forever, a part nobody proved is left out) or `{ realms = { ids } }` (Retail,
+the answers of `GetRealmID` there). For a character who is surely elsewhere the addon takes PriceHead Data, and without it
+shows no price of the file but the goods of the region: Retail items that are not in `own = { [itemId] = true }`. Without
+`home` (app before v1300, a house that is not known) the prices are shown to everyone.
 
 ## The public price addon (PriceHead_Data, 0.28.0)
 
@@ -111,6 +122,7 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |
 | `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | 0 | 0 |
 
+* 0.29.0: gear, decor and the like (`PostItem`) are sold one by one, so a post of n pieces is n `ap` lines of one unit, each with its auction id. Up to 0.28.2 it was one line with the first id, and the next post could carry the id of the second piece.
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.
 * Two equal lines are two events (two equal mails or purchases of one second): count them, never drop one.
 * `itemId` is 0 when the game gave no id (a sale mail has the item *name* only); resolve the name yourself, and only when it belongs to exactly one item.

@@ -10,7 +10,7 @@ except ImportError:                                  # lupa is optional (pip ins
     R = None
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ['Core.lua', 'Prices.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'UI/Kit.lua', 'UI/KitPreview.lua', 'Post.lua', 'Slash.lua']
+MODULES = ['Core.lua', 'Prices.lua', 'Locale.lua', 'Holdings.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Post.lua', 'Slash.lua']
 ALLOWED_GLOBALS = {'PriceHeadDB', 'PriceHead', 'SLASH_PRICEHEAD1'}   # /ph
 
 
@@ -20,12 +20,13 @@ def toc_lua():
 
 
 class Toc(unittest.TestCase):
-    def test_toc_lists_every_lua_file_in_the_repo(self):
+    def test_toc_lists_every_lua_file_but_the_ui_kit_which_is_not_shipped(self):
         on_disk = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*.lua')
-                   if p.relative_to(ROOT).parts[0] != 'tests' and '.git' not in p.parts}
+                   if p.relative_to(ROOT).parts[0] not in ('tests', 'UI') and '.git' not in p.parts}
         listed = toc_lua()
         self.assertEqual(len(listed), len(set(listed)), 'a file is listed twice')
         self.assertEqual(on_disk, set(listed))
+        self.assertIn('  - UI\n', (ROOT / '.pkgmeta').read_text(encoding='utf-8'))
 
     def test_the_modules_load_in_the_order_the_handlers_rely_on(self):
         self.assertEqual(toc_lua(), MODULES)

@@ -182,4 +182,22 @@ local function get()
   return house.data
 end
 
-ns.Prices = { get = get, state = state, variants = variants, pet = pet }
+-- The app's data (PriceHeadAppData.home, app v1300): is it surely of another auction house than this character's? What is
+-- not known (an older app, a house whose server type nobody proved, a client that does not say) is no reason to hide a price.
+local function elsewhere(A)
+  local home = type(A.home) == "table" and A.home
+  if not home then return false end
+  local region, faction = GetCurrentRegion and REGIONS[GetCurrentRegion()], UnitFactionGroup and UnitFactionGroup("player")
+  if region and type(A.region) == "string" and A.region ~= "" and A.region:lower() ~= region then return true end
+  if type(home.realms) == "table" then
+    local realm = GetRealmID and GetRealmID() or 0
+    if realm == 0 or #home.realms == 0 then return false end
+    for _, id in ipairs(home.realms) do if id == realm then return false end end
+    return true
+  end
+  local type_ = home.rules and rules()
+  if type_ and type_ ~= home.rules then return true end
+  return (home.faction and (faction == "Horde" or faction == "Alliance") and faction ~= home.faction) or false
+end
+
+ns.Prices = { rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, pet = pet }

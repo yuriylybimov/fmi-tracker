@@ -361,9 +361,6 @@ class Addon(unittest.TestCase):
             self.g.fire(ev)
         self.assertEqual(sorted((r[1], r[2], r[4]) for r in self.rows()), [('ab', '2589', '23'), ('ac', '13422', '25')])
 
-    def test_scan_line_says_gear_comes_from_the_app(self):
-        self.assertIn('weapons and armour come from the app', R.SRC)
-
     def test_professions_are_recorded_by_skill_line_and_survive_an_empty_reading(self):
         self.lua.execute('function GetProfessions() return 3, nil, nil, 5, 2 end '
                          'function GetProfessionInfo(i) return "n", "i", i * 10, 300, 0, 0, ({[2]=185,[3]=171,[5]=356})[i] end')
@@ -834,8 +831,7 @@ class Addon(unittest.TestCase):
         self.assertTrue(self.lua.eval('PriceHeadDB.scan.gearIds[15000]'))             # looked for, even with no lots
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gearIds[15001]'))
         said = self.lua.eval('_said[#_said]')
-        self.assertIn('Read 1 lots of 1 items', said)
-        self.assertIn('3 lots of gear in your bags by variant', said)
+        self.assertIn('(1 items)', said)
 
     def test_a_big_scan_is_spread_over_frames_and_waits_out_combat(self):
         self.lua.execute(self.REPL)
@@ -859,12 +855,12 @@ class Addon(unittest.TestCase):
         self.g.fire('AUCTION_HOUSE_SHOW')
         # 0.17.6: a line at once, before the game sends the lots
         said = [self.lua.eval('_said[%d]' % i) for i in range(1, int(self.lua.eval('#_said or 0')) + 1)]
-        self.assertTrue(any('full scan asked' in (x or '') for x in said), said)
+        self.assertTrue(any('scanning. Keep the auction house open' in (x or '') for x in said), said)
         self.g.fire('REPLICATE_ITEM_LIST_UPDATE')
         self.drain()
-        self.assertTrue(any('scan started, reading 4500 lots' in self.lua.eval('_said[%d]' % i) for i in range(1, int(self.lua.eval('#_said')) + 1)))
+        self.assertEqual(len([x for x in self.lua.eval('_said').values() if 'scan' in x]), 2)       # 0.29.0: one line at once, one when done
         said = self.lua.eval('_said[#_said]')
-        self.assertIn('scan done, you can close the auction house.|r Read 4500 lots of 1 items', said)
+        self.assertIn('scan done, you can close the auction house|r (1 items)', said)
         # 0.11.5: closing the window while the game still holds the list: the read goes on and is saved
         self.lua.execute('_t = 3005000; for i = 1, 4500 do _repl[i] = {2589, 1, 50} end; PriceHeadDB.ownScanAt = 0')
         self.g.fire('AUCTION_HOUSE_CLOSED')

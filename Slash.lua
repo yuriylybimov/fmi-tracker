@@ -20,6 +20,7 @@ end
 
 local function appText()
   local S, A = ns.L.state, appData()
+  if A.away then return S.appAway:format(tostring(A.house or "?"), tostring(A.region or ""):upper()) .. (A.items and S.appGoods or "") end
   if A.public or not A.items then
     local state, p = ns.Prices.state()
     if state == "none" then return S.noApp end
@@ -78,7 +79,6 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     return
   end
   if msg == "sync" then ns.Save.now(); return end
-  if msg == "kit" then safe(ns.KitPreview.Toggle); return end       -- the UI kit's preview window (UI/KitPreview.lua)
   -- 0.11.9: /ph why [itemId]: why the tooltip of the last item (or of the id) has no FMI price lines
   if msg == "why" or msg:match("^why %d+$") then
     local id, link = tonumber(msg:match("^why (%d+)$")), nil
@@ -135,4 +135,6 @@ SlashCmdList["PRICEHEAD"] = function(msg)
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end
+  local last = DB.err and DB.err[#DB.err]
+  if last then print("  " .. ns.L.state.lastError:format(last.version, last.n, agoText(last.last), last.text)) end
 end

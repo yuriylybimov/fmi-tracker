@@ -1,4 +1,4 @@
-"""0.14.3: a skipped full scan says when the next one is possible; /ph shows it."""
+"""A full scan is asked for once in 15 minutes; when the next one is possible is in /ph, not in the chat (0.29.0)."""
 import sys
 import unittest
 from pathlib import Path
@@ -8,8 +8,6 @@ try:
     import run_tracker as R
 except ImportError:
     R = None
-
-LINE = 'full scan again in %d min (the game allows one every 15 minutes)'
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')
@@ -22,22 +20,10 @@ class ScanLimit(unittest.TestCase):
     def said(self):
         return self.lua.eval('table.concat(_said, "\\n")')
 
-    def test_a_skipped_scan_says_when_the_next_is_possible(self):
+    def test_a_skipped_scan_says_nothing(self):
         self.g.fire('AUCTION_HOUSE_SHOW')
-        self.assertEqual(self.lua.eval('_asked'), 1)
-        self.assertNotIn('full scan again', self.said())
-        self.lua.execute('_t = 3000000 + 600'); self.g.fire('AUCTION_HOUSE_SHOW')
-        self.assertEqual(self.lua.eval('_asked'), 1)
-        self.assertIn('PriceHead|r: ' + LINE % 5, self.said())           # 300 s left
-        self.lua.execute('_t = 3000000 + 899'); self.g.fire('AUCTION_HOUSE_SHOW')
-        self.assertIn(LINE % 1, self.said())                                # 1 s left: at least 1 min
-
-    def test_scanmsg_off_hides_the_skip_line(self):
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("scanmsg off")')
-        self.g.fire('AUCTION_HOUSE_SHOW')
-        self.lua.execute('_t = 3000000 + 600'); self.g.fire('AUCTION_HOUSE_SHOW')
-        self.assertEqual(self.lua.eval('_asked'), 1)
-        self.assertNotIn('full scan again', self.said())
+        self.lua.execute('_said = {}; _t = 3000000 + 600'); self.g.fire('AUCTION_HOUSE_SHOW')
+        self.assertEqual((self.lua.eval('_asked'), self.said()), (1, ''))
 
     def test_status_shows_the_next_full_scan(self):
         self.lua.execute('SlashCmdList["PRICEHEAD"]("")')

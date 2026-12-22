@@ -20,7 +20,7 @@ local function invoiceFor(i)
   local get = GetInboxInvoiceInfo or (C_Mail and C_Mail.GetInboxInvoiceInfo)
   if not get then return nil end
   local ok, invoiceType, itemName, playerName, bid, buyout, deposit, consignment, _, _, _, count = pcall(get, i)
-  Dbg("invoice ok=" .. tostring(ok) .. " type=" .. tostring(invoiceType) .. " item=" .. tostring(itemName) .. " bid=" .. tostring(bid) ..
+  ns.DbgMail("invoice ok=" .. tostring(ok) .. " type=" .. tostring(invoiceType) .. " item=" .. tostring(itemName) .. " bid=" .. tostring(bid) ..
       " buyout=" .. tostring(buyout) .. " deposit=" .. tostring(deposit) .. " cut=" .. tostring(consignment) .. " count=" .. tostring(count))
   if not ok or not invoiceType then return nil end
   return invoiceType, itemName or "", playerName, bid, buyout, deposit, consignment, count
@@ -446,7 +446,7 @@ function ScanMail(answered)
       if res[1] == nil then res = pack(fromSubject(i, subject, money)) end
       stats.mails = stats.mails + 1
       if res[1] and res[2] ~= "" then stats.invoices = stats.invoices + 1; looked[sig] = res else looked[sig] = (r or 0) + 1 end
-      Dbg("mail " .. tostring(sender) .. " / " .. tostring(subject) .. " money=" .. tostring(money) .. " -> " .. tostring(res[1]))
+      ns.DbgMail("mail " .. tostring(sender) .. " / " .. tostring(subject) .. " money=" .. tostring(money) .. " -> " .. tostring(res[1]))
       r = res
     end
     if type(r) == "table" and r[1] and r[2] then
@@ -500,7 +500,9 @@ end
 local pendingMoney = nil      -- {kind, money, until}
 local lastMoney = nil
 
-local function CheckMerchant()
+local GOLD_WAIT = 2           -- seconds between an item leaving or coming at a merchant and its gold
+local CheckMerchant
+function CheckMerchant()
   if not merchant then return end
   local counts = bagCounts()
   local sold, bought, nSold, nBought = {}, {}, 0, 0
@@ -514,6 +516,15 @@ local function CheckMerchant()
   end
   local money = GetMoney()
   local dm = money - (merchant.money or money)
+  -- The bags changed and the gold did not yet: it comes a moment later. What left without gold (used up, thrown away) is let go.
+  if (nSold > 0 or nBought > 0) and dm == 0 then
+    merchant.since = merchant.since or GetTime()
+    if GetTime() - merchant.since < GOLD_WAIT then
+      if C_Timer and C_Timer.After then C_Timer.After(GOLD_WAIT, CheckMerchant) end
+      return
+    end
+  end
+  merchant.since = nil
   if nSold > 0 or nBought > 0 then Dbg("merchant sold=" .. nSold .. " bought=" .. nBought .. " money change=" .. dm) end
   if nSold > 0 and nBought == 0 and dm > 0 then
     local weight, total = {}, 0
@@ -535,17 +546,19 @@ end
 
 -- ---------------------------------------------------------------- repairs, flights, trainers: the money spent right after
 local function Expect(kind)
-  pendingMoney = { kind = kind, money = GetMoney(), expires = GetTime() + 3 }
+  pendingMoney, lastMoney = { kind = kind, expires = GetTime() + 3 }, GetMoney()
 end
 
 local function OnMoney()
   local m = GetMoney()
-  if lastMoney and m < lastMoney and codPaid(lastMoney - m) then pendingMoney = nil end
+  local spent = lastMoney and lastMoney - m or 0             -- by this change alone: a sale's gold may come before a repair's
+  if spent > 0 and codPaid(spent) then pendingMoney = nil end
   if pendingMoney then
     if GetTime() > pendingMoney.expires then
       pendingMoney = nil
-    elseif m < pendingMoney.money then
-      Log(pendingMoney.kind, 0, "", 1, pendingMoney.money - m, 0, 0)
+    elseif spent > 0 then
+      Log(pendingMoney.kind, 0, "", 1, spent, 0, 0)
+      if merchant and merchant.money then merchant.money = merchant.money - spent end      -- no part of a sale or a purchase
       pendingMoney = nil
     end
   end
@@ -584,7 +597,9 @@ ns.On("ADDON_LOADED", function()
 end)
 
 ns.On("PLAYER_LOGIN", function()
-  hook("RepairAllItems", "rp")
+  if type(RepairAllItems) == "function" then
+    hooksecurefunc("RepairAllItems", function(guild) if not guild then Expect("rp") end end)      -- true: the guild pays
+  end
   hook("TakeTaxiNode", "tx")
   if type(BuyTrainerService) == "function" then hooksecurefunc("BuyTrainerService", function() Expect(trainerKind()) end) end
   if C_Trainer and C_Trainer.BuyProvidedService then hooksecurefunc(C_Trainer, "BuyProvidedService", function() Expect(trainerKind()) end) end

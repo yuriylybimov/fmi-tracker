@@ -136,6 +136,31 @@ class PostLog(unittest.TestCase):
         d = self.lua.eval('_ah.deposits[#_ah.deposits].kind')
         self.assertEqual(d, 'i')
 
+    def test_a_post_of_two_pieces_makes_two_lots_and_the_next_post_keeps_its_own(self):
+        """22 Dec 2026, Retail: 2 x Mark of the Mages' Eye gave the lots ...219 and ...237; the second went to the bookcase
+        posted next, and the bookcase's own confirmation matched nothing."""
+        self.lua.execute('_slots[1][2].n = 3')
+        self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 2, 4000, 5000)')
+        self.leave(2, 2)
+        self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 90)')
+        self.leave(1, 5)
+        for auction in (219, 237, 300):
+            self.lua.globals().fire('AUCTION_HOUSE_AUCTION_CREATED', auction)
+            self.lua.globals().fire('BAG_UPDATE_DELAYED')
+        got = [p.split('|') for p in self.ap()]
+        self.assertEqual([(p[2], p[4], p[10]) for p in got], [('100', '1', '219'), ('100', '1', '237'), (got[2][2], '5', '300')])
+        self.assertNotEqual(got[2][2], '100')
+        whole = self.lua.eval('_ah.deposit(3, 2)')
+        self.assertEqual(int(got[0][6]) + int(got[1][6]), whole)           # the parts are the whole deposit
+
+    def test_pieces_whose_confirmation_never_came_are_logged_with_the_next_post(self):
+        self.lua.execute('_slots[1][2].n = 3')
+        self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 3, 3, 4000, 5000)')
+        self.leave(2, 3)
+        self.created(1)
+        self.lua.execute('_t = _t + 61; C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 3, 5, 90)')
+        self.assertEqual([p.split('|')[4] for p in self.ap()], ['1', '2'])
+
     def test_a_refused_post_is_not_logged_in_place_of_the_next(self):
         self.lua.execute('C_AuctionHouse.PostCommodity(ItemLocation:CreateFromBagAndSlot(1, 1), 2, 5, 90)')      # A: refused
         self.lua.execute('C_AuctionHouse.PostItem(ItemLocation:CreateFromBagAndSlot(1, 2), 2, 1, 900, 1000)')   # B: accepted

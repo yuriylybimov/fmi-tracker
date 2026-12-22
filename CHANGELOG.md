@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.29.0 (22 Dec 2026)
+
+Restart the game for this version (`/reload` does not see that files left the addon).
+
+- **A sale after a repair is logged with its own gold.** A repair on the same visit was taken out of the first sale's
+  gold, and when the repair cost more, that sale was not logged at all. A purchase after a repair had the repair added to
+  its price. A repair the guild pays for is no longer an expense.
+- **Prices of another auction house are not shown.** The searched prices, the full scan and the app's file are shared by all
+  your characters. Now a character of another realm (Retail), or of another faction or server type (Forever), does not see them
+  as his own. On Retail he keeps the goods that are sold region-wide. `/ph` says when the app's data is not his. The app's file needs app
+  v1300 for this.
+- **Several pieces posted at once keep their auctions.** Two pieces of gear or decor make two auctions; the second one's
+  number went to the next item you posted, and that item could be missing from the log. Each piece is now its own line.
+- **An error leaves a trace.** Each new error is said once (three at most a session) and kept in the saved file with its count;
+  `/ph status` shows the last one. The mailbox has its own notes, so it no longer pushes the others out.
+- The profession window counts the cheapest rank of a material, as "PH Craft cost" on an item already did.
+- The full scan says two lines, not four: that it started and that it is done. When the next one is possible is in `/ph`.
+- The UI kit is no longer part of the addon. It stays in the repository for future windows.
+
 ## 0.28.2 (22 Dec 2026)
 
 - **Equal auction mails are no longer lost, and no mail is logged twice.** Restart the game for this version: after a

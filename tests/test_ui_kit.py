@@ -1,4 +1,4 @@
-"""The UI kit (UI/Kit.lua) and its preview window (/ph kit, UI/KitPreview.lua) on the widget fake of run_tracker.py.
+"""The UI kit (UI/Kit.lua) and its preview window (/phkit, UI/KitPreview.lua) on the widget fake of run_tracker.py.
 docs/ui-kit.md is the requirement: one set of elements on native templates and font objects, few colours, spacing in
 multiples of 4, one row height. These tests read what a player would see; the look itself is judged in the game."""
 import re
@@ -33,6 +33,7 @@ class Base(unittest.TestCase):
         self.lua.execute(R.PRELUDE)
         self.lua.execute('PriceHeadDB = nil')
         self.ns = R.load_addon(self.lua)
+        R.load_kit(self.lua, self.ns)
         g = self.lua.globals()
         g.ns = self.ns                                   # a test-only global of this runtime
         g.fire('ADDON_LOADED', 'PriceHead')
@@ -76,12 +77,6 @@ class Base(unittest.TestCase):
 @unittest.skipIf(R is None, 'lupa is not installed')
 class Kit(Base):
     # ---------------------------------------------------------------- the module
-
-    def test_kit_loads_after_the_locale_and_before_the_screens(self):
-        toc = R.toc_files()
-        self.assertLess(toc.index('Locale.lua'), toc.index('UI/Kit.lua'))
-        self.assertLess(toc.index('UI/Kit.lua'), toc.index('UI/KitPreview.lua'))
-        self.assertLess(toc.index('UI/KitPreview.lua'), toc.index('Slash.lua'))
 
     def test_every_constructor_builds(self):
         self.run_('local K = ns.Kit; _b = {'
@@ -867,10 +862,10 @@ class Kit(Base):
 
 @unittest.skipIf(R is None, 'lupa is not installed')
 class Preview(Base):
-    """/ph kit: every element in every state, on sample data from real item ids."""
+    """/phkit: every element in every state, on sample data from real item ids."""
 
     def open(self):
-        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.run_('SlashCmdList.PRICEHEADKIT("")')
         return self.ev('PriceHead.kitPreview()')
 
     def test_slash_kit_opens_and_closes_the_preview(self):
@@ -879,9 +874,9 @@ class Preview(Base):
         self.assertTrue(w._shown)
         self.assertEqual(w.kitKind, 'Window')
         self.assertEqual(w.titleText._text, self.L('kit', 'title'))
-        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.run_('SlashCmdList.PRICEHEADKIT("")')
         self.assertFalse(self.ev('PriceHead.kitPreview()._shown'))
-        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.run_('SlashCmdList.PRICEHEADKIT("")')
         self.assertTrue(self.ev('PriceHead.kitPreview()._shown'))
         self.assertEqual(self.ev('#_said'), 0)
 
@@ -949,14 +944,14 @@ class Preview(Base):
         self.run_('_wins = {}; local cf = CreateFrame; CreateFrame = function(k, n, p, t) local f = cf(k, n, p, t); '
                   'if t == "PortraitFrameTemplate" then _wins[#_wins + 1] = f end return f end; '
                   'local orig = ns.Kit.ItemCard; ns.Kit.ItemCard = function() ns.Kit.ItemCard = orig; error("boom") end')
-        self.run_('SlashCmdList.PRICEHEAD("kit")')
+        self.run_('SlashCmdList.PRICEHEADKIT("")')
         self.assertIsNone(self.ev('PriceHead.kitPreview()'))
         self.assertEqual(self.ev('#_wins'), 1)
         self.assertFalse(self.ev('_wins[1]._shown'))                                    # the partial window is gone
         said = list(self.ev('_said').values())
         self.assertEqual(len(said), 1)
         self.assertIn('boom', said[0])                                                  # one chat line
-        self.run_('SlashCmdList.PRICEHEAD("kit")')                                     # retry: builds and opens
+        self.run_('SlashCmdList.PRICEHEADKIT("")')                                     # retry: builds and opens
         w = self.ev('PriceHead.kitPreview()')
         self.assertTrue(w._shown)
         self.assertEqual(self.ev('#_wins'), 2)
@@ -988,12 +983,11 @@ class Preview(Base):
         self.assertEqual(len(self.said()), 3)
 
     def test_a_build_error_prints_even_after_another_error_was_shown(self):
-        self.run_('ns.safe(function() error("earlier") end); ns.safe(function() error("later") end)')
-        self.assertEqual(len(self.said()), 1)                                            # ns.safe: the first only
+        self.run_('for i = 1, 5 do ns.safe(function() error("earlier " .. i) end) end; _said = {}')     # ns.safe says no more
         self.build_failing('boom')
         self.assertIsNone(self.ev('_get()'))
-        self.assertEqual(len(self.said()), 2)
-        self.assertIn('boom', self.said()[1])
+        self.assertEqual(len(self.said()), 1)
+        self.assertIn('boom', self.said()[0])
 
     def test_build_once_builds_one_time_and_retries_after_an_error(self):
         self.run_('_n = 0; _get = ns.Kit.BuildOnce(function(track) _n = _n + 1; local f = track(CreateFrame("Frame")); '

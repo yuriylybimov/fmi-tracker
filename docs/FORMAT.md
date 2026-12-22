@@ -19,7 +19,8 @@ PriceHeadDB = {
   -- 0.23.0: region = "us" | "kr" | "eu" | "tw" | "cn": top level, from GetCurrentRegion at login. Missing when the game
   -- does not say or the number is unknown. It keeps same-named realms of two regions apart (Ragnaros in EU and US).
   -- An old file gains both at the next login.
-  seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore
+  seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore: auction mails logged and not taken yet
+  takes = {...}, inbox = {...},   -- 0.28.2, ignore too: mails just clicked, and since when each has shown its days left
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "popup" | "off", tooltip = true },   -- 0.7.0 / 0.5.0: how saving is offered; the tooltip lines
   live = { [itemId] = { copper, quantity, ts } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
@@ -111,6 +112,7 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | 0 | 0 |
 
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.
+* Two equal lines are two events (two equal mails or purchases of one second): count them, never drop one.
 * `itemId` is 0 when the game gave no id (a sale mail has the item *name* only); resolve the name yourself, and only when it belongs to exactly one item.
 * `qty` 0 means the game gave no quantity: do not guess one.
 * The sale's unit price after the cut is `(a - b) / qty`.

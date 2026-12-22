@@ -1,0 +1,397 @@
+"""Every auction mail is logged exactly once (22 Dec 2026): equal mails in two loads of a full box, a second look, a /reload, "Open
+All", full bags, and the days left the game keeps from its last answer."""
+import unittest
+
+import run_tracker as R
+
+BACK = '{sender="AH", subject="Auction %s: Linen Cloth (5)", money=0, daysLeft=%s, att={2589, 5}}'
+SALE = ('{sender="AH", subject="Auction successful: Rough Stone", money=614, daysLeft=%s, invoice={type="seller",'
+        'name="Rough Stone",player="",bid=646,buyout=646,deposit=100,cut=32,count=38}}')
+OTHER = '{sender="Friend", subject="hi %d", money=0, daysLeft=20}'
+
+
+class Mail(unittest.TestCase):
+    def setUp(self):
+        self.lua, self.g = R.boot()
+
+    def kinds(self):
+        return [r.split('|')[1] for r in R.log(self.lua) if r.split('|')[1] != 'mb']
+
+    def box(self, *mails):
+        self.lua.execute('_mail = {%s}' % ', '.join(mails))
+
+    def look(self, wait=1):
+        self.lua.execute('_t = _t + %d' % wait)
+        self.g.fire('MAIL_INBOX_UPDATE')
+
+    def open(self, wait=1):
+        self.lua.execute('_t = _t + %d' % wait)
+        self.g.fire('MAIL_SHOW')
+        self.look(0)
+
+    def take(self, i=1, gone=True, call='TakeInboxItem(%d, 1)'):
+        self.lua.execute(call % i)
+        if gone:
+            self.lua.execute('table.remove(_mail, %d)' % i)
+        self.look()
+
+    def reload(self):
+        R.load_addon(self.lua)
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.g.fire('PLAYER_LOGIN')
+
+    # ---------------------------------------------------- equal mails, one after the other
+    def test_an_equal_mail_of_the_next_load_is_logged(self):
+        """Over 50 mails: the first is taken, its twin (one lot more, posted in the same minute) comes with the next 50."""
+        for what, kind in (('expired', 'ae'), ('cancelled', 'ac')):
+            with self.subTest(what):
+                self.setUp()
+                self.box(BACK % (what, 29.5), OTHER % 1)
+                self.open()
+                self.take(1)
+                self.lua.execute('table.insert(_mail, %s)' % BACK % (what, '29.5 - 2 / 86400'))
+                self.look()
+                self.look()
+                self.assertEqual(self.kinds(), [kind, kind])
+
+    def test_an_equal_sale_of_the_next_load_is_logged(self):
+        self.box(SALE % 29.5, OTHER % 1)
+        self.open()
+        self.take(1, call='TakeInboxMoney(%d)')
+        self.lua.execute('table.insert(_mail, %s)' % SALE % '29.5 - 2 / 86400')
+        self.look()
+        self.assertEqual(self.kinds(), ['as', 'as'])
+
+    def test_the_last_mail_shown_is_taken_and_the_next_fifty_come(self):
+        self.box(BACK % ('expired', 29.5))
+        self.open()
+        self.take(1)                                            # nothing is shown until the server sends the rest
+        self.box(BACK % ('expired', '29.5 - 3 / 86400'))
+        self.look()
+        self.assertEqual(self.kinds(), ['ae', 'ae'])
+
+    def test_open_all_over_two_loads_of_equal_mails(self):
+        self.box(*[BACK % ('expired', 29.5)] * 50)
+        self.open()
+        for _ in range(50):
+            self.take(1, call='AutoLootMailItem(%d)')
+        self.box(*[BACK % ('expired', '29.5 - 60 / 86400')] * 14)
+        for _ in range(14):
+            self.look()
+            self.take(1)
+        self.assertEqual(len(self.kinds()), 64)
+
+    def test_a_mail_of_two_stacks_taken_with_two_clicks_is_one_mail(self):
+        two = '{sender="AH", subject="Auction cancelled: Stonescale Eel (25)", money=0, daysLeft=29.5, atts={{13422, 20}, {13422, 5}}}'
+        self.box(two, two)
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 2); _mail[1].atts[2] = nil')
+        self.look()
+        self.lua.execute('TakeInboxItem(1, 1); table.remove(_mail, 1)')
+        self.look()
+        self.look(30)
+        self.reload()
+        self.open()
+        self.assertEqual(self.kinds(), ['ac', 'ac'])            # the twin still in the box is not logged again
+
+    # ---------------------------------------------------- nothing twice
+    def test_full_bags_leave_the_mail_in_the_box(self):
+        self.box(BACK % ('expired', 29.5), BACK % ('expired', 29.5))
+        self.open()
+        for _ in range(3):
+            self.take(1, gone=False)
+            self.g.fire('MAIL_FAILED', 2589)
+        self.g.fire('MAIL_CLOSED')
+        self.open()
+        self.reload()
+        self.open()
+        self.look(60)
+        self.assertEqual(self.kinds(), ['ae', 'ae'])
+
+    def test_a_mail_half_taken_with_full_bags_is_the_same_mail_after_a_reload(self):
+        self.box('{sender="AH", subject="Auction expired: Stonescale Eel (25)", money=0, daysLeft=29.5, atts={{13422, 20}, {13422, 5}}}')
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1); _mail[1].atts = {{13422, 5}}')
+        self.look()
+        self.reload()
+        self.open()
+        self.assertEqual(self.kinds(), ['ae'])
+
+    def test_the_box_not_loaded_yet_takes_nothing_for_gone(self):
+        """A click, a /reload before the answer (the bags were full), and an empty box until the server sends it."""
+        self.box(BACK % ('expired', 29.5))
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1); _was = _mail; _mail = {}')
+        self.reload()
+        self.open()
+        self.lua.execute('_mail = _was')
+        self.look()
+        self.assertEqual(self.kinds(), ['ae'])
+
+    def test_a_mail_pushed_out_of_the_fifty_shown_and_back_is_the_same_mail(self):
+        self.box(OTHER % 1, SALE % 29.5)
+        self.open()
+        self.box(OTHER % 2, OTHER % 1)
+        self.look()
+        self.box(OTHER % 1, SALE % 29.5)
+        self.look()
+        self.assertEqual(self.kinds(), ['as'])
+
+    def test_a_mail_unreadable_for_a_moment_after_a_click_is_the_same_mail(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1); _mail[1].money = 0; _mail[1].hide = true')
+        self.look()
+        self.lua.execute('_mail[1].hide = nil')
+        self.look()
+        self.assertEqual(self.kinds(), ['as'])
+
+    def test_the_days_left_of_an_old_answer_do_not_make_a_new_mail(self):
+        """9 Dec 2026, Forever: the box opened again 726 s later still had the days left of the first look, so every mail
+        seemed 726 s younger and 23 of them were logged again."""
+        self.box(BACK % ('expired', 29.5), SALE % 29.4)
+        self.open()
+        sent = R.log(self.lua)[0].split('|')[7]
+        for _ in range(3):
+            self.g.fire('MAIL_CLOSED')
+            self.open(726)
+        self.reload()
+        self.open(6082)
+        self.lua.execute('for _, m in ipairs(_mail) do m.daysLeft = m.daysLeft - 8261 / 86400 end')   # the fresh answer
+        self.look()
+        self.assertEqual(self.kinds(), ['ae', 'as'])
+        self.assertEqual(R.log(self.lua)[0].split('|')[7], sent)
+
+    def test_an_invoice_without_the_items_name_yet_waits_for_it(self):
+        """17 Dec 2026, Forever: after a login the game gave the invoices of three purchases with an empty name, so they were
+        logged once more."""
+        won = ('{sender="AH", subject="Auction won: %s", money=0, daysLeft=29.5, att={13510, 1}, invoice={type="buyer",name="%s",'
+               'player="",bid=339997,buyout=339997,deposit=0,cut=0,count=1}}')
+        self.box(won % ('Flask of the Titans', 'Flask of the Titans'))
+        self.open()
+        self.reload()
+        self.box(won % ('', ''))
+        for _ in range(5):
+            self.open()
+        self.box(won % ('Flask of the Titans', 'Flask of the Titans'))
+        self.look()
+        self.assertEqual(self.kinds(), ['ab'])
+        self.box('{sender="AH", subject="Auction expired: ", money=0, daysLeft=29.5, att={2589, 5}}')
+        self.look()
+        self.assertEqual(self.kinds(), ['ab'])
+
+    def test_mails_of_neighbouring_minutes_stay_themselves_when_the_estimate_moves(self):
+        """Three equal lots back within two minutes: the estimate moves by a second or two between looks."""
+        self.lua.execute('_t = 1000020')                          # a whole minute, so the seconds below say the minute
+        days = lambda s: '29 + %d / 86400' % s
+        for shift in (0, 2, -2, 1):
+            self.box(*[BACK % ('expired', days(s + shift)) for s in (59, 119, 61)])
+            self.g.fire('MAIL_INBOX_UPDATE')
+            self.reload()
+        self.assertEqual(self.kinds(), ['ae'] * 3)
+
+    def test_an_equal_mail_of_another_character_is_logged(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('UnitName = function() return "Alt" end; UnitFullName = UnitName')
+        self.reload()
+        self.box(SALE % 29.5)
+        self.open()
+        self.assertEqual(self.kinds(), ['as', 'as'])
+
+    def test_marks_of_before_the_rename_and_this_version_still_count(self):
+        """`seen` moved to PriceHeadDB with its keys as they were: no character, a count beside them or none."""
+        self.box(BACK % ('expired', 29.5), BACK % ('expired', 29.5), SALE % 29.5)
+        minute = int(self.lua.eval('math.floor((_t + 29.5 * 86400) / 60)'))
+        self.lua.execute('PriceHeadDB.seen = { ["expired:Linen Cloth (5)::0:0:0:5:%d"] = _t, ["seller:Rough Stone::646:100:32:38:%d"] = _t }; '
+                         'PriceHeadDB.seenN = { ["expired:Linen Cloth (5)::0:0:0:5:%d"] = 2 }' % (minute, minute, minute))
+        self.open()
+        self.assertEqual(self.kinds(), [])
+        self.take(1)
+        self.lua.execute('table.insert(_mail, %s)' % BACK % ('expired', '29.5 - 2 / 86400'))
+        self.look()
+        self.assertEqual(self.kinds(), ['ae'])                     # and one of them taken makes room for its twin
+
+    # ---------------------------------------------------- found by the review of 22 Dec 2026
+    def test_a_refused_click_is_no_taking(self):
+        """Full bags, the box closed; an hour later newer mails push the refused one out of the 50 shown, then it is back."""
+        for told in (True, False):                              # with the game's MAIL_FAILED, and without
+            with self.subTest(told=told):
+                self.setUp()
+                self.box(SALE % 29.5, OTHER % 1)
+                self.open()
+                self.lua.execute('TakeInboxItem(1, 1)')
+                if told:
+                    self.g.fire('MAIL_FAILED')
+                self.g.fire('MAIL_CLOSED')
+                self.box(OTHER % 2, OTHER % 3)
+                self.lua.execute('_mail_total = 3')
+                self.open(3600)
+                self.box(SALE % '29.5 - 3660 / 86400')
+                self.lua.execute('_mail_total = nil')
+                self.look(60)
+                self.assertEqual(self.kinds(), ['as'])
+
+    def test_a_refusal_is_of_the_mail_that_holds_its_item(self):
+        """Two clicks before an answer: the first is refused, the second taken; each one's twin tells them apart."""
+        eel = BACK.replace('Linen Cloth', 'Stonescale Eel').replace('2589', '13422')
+        self.box(BACK % ('expired', 29.5), eel % ('expired', 29.5))
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1); TakeInboxItem(2, 1)')
+        self.g.fire('MAIL_FAILED', 2589)
+        self.box(BACK % ('expired', 29.5))
+        self.look()
+        self.box(BACK % ('expired', 29.5), eel % ('expired', 29.5))
+        self.look()
+        self.assertEqual([r.split('|')[2] for r in R.log(self.lua)], ['2589', '13422', '13422'])
+
+    def test_a_mail_taken_before_its_name_is_known_is_logged(self):
+        """"Open All" right after a login: the gold of the sale is logged, only without the name."""
+        for name, mail, kind in (('sale', SALE.replace('Rough Stone', ''), 'as'), ('lot back', BACK.replace('Linen Cloth (5)', '') % ('expired', '%s'), 'ae')):
+            with self.subTest(name):
+                self.setUp()
+                self.box(mail % 29.5, OTHER % 1)
+                self.open()
+                self.assertEqual(self.kinds(), [])
+                self.take(1, call='TakeInboxMoney(%d)')
+                self.assertEqual(self.kinds(), [kind])
+                self.box(mail % 29.5, OTHER % 1)                # its twin, and the click on it
+                self.look()
+                self.take(1, call='TakeInboxMoney(%d)')
+                self.assertEqual(self.kinds(), [kind, kind])
+
+    def test_an_unnamed_mail_refused_and_named_later_is_one(self):
+        self.box(SALE.replace('Rough Stone', '') % 29.5)
+        self.open()
+        self.take(1, gone=False, call='TakeInboxMoney(%d)')
+        self.box(SALE % 29.5)
+        self.look()
+        self.reload()
+        self.open()
+        self.assertEqual(self.kinds(), ['as'])
+
+    def test_a_lot_cancelled_at_the_same_age_is_another_one(self):
+        """The box is opened some 15 s after a cancel, again and again: the same days left is not the same mail."""
+        young = '30 - 15 / 86400'
+        for first_stays in (True, False):
+            with self.subTest(first_stays=first_stays):
+                self.setUp()
+                self.box(BACK % ('cancelled', young))
+                self.open()
+                if not first_stays:
+                    self.take(1)
+                self.g.fire('MAIL_CLOSED')
+                old = [BACK % ('cancelled', young + ' - 600 / 86400')] if first_stays else []
+                self.box(*old, BACK % ('cancelled', young))
+                self.open(600)
+                self.box(*[x.replace(young, young + ' - 100 / 86400') for x in (*old, BACK % ('cancelled', young))])
+                self.look(100)
+                rows = [r.split('|') for r in R.log(self.lua) if '|ac|' in r]
+                self.assertEqual(len(rows), 2)
+                self.assertGreater(int(rows[1][7]) - int(rows[0][7]), 500)       # each with the time it was sent
+
+    def test_a_name_or_a_sender_that_comes_with_the_old_days_left_is_the_same_mail(self):
+        for first in (SALE.replace('Rough Stone', ''), SALE.replace('sender="AH", ', '')):
+            with self.subTest(first):
+                self.setUp()
+                self.box(first % 29.5)
+                self.open()
+                self.g.fire('MAIL_CLOSED')
+                self.box(SALE % 29.5)
+                self.open(720)
+                self.box(SALE % '29.5 - 780 / 86400')
+                self.look(60)
+                self.assertEqual(self.kinds(), ['as'])
+
+    def test_an_answer_that_takes_long_still_counts(self):
+        self.box(SALE % 29.5, OTHER % 1)
+        self.open()
+        self.take(1, gone=False)
+        self.look(16)
+        self.box(OTHER % 1)
+        self.look(2)
+        self.box(SALE % '29.5 - 20 / 86400', OTHER % 1)
+        self.look()
+        self.assertEqual(self.kinds(), ['as', 'as'])
+
+    WON = ('{sender="AH", subject="Auction won: %s", money=0, daysLeft=29.5, att={13510, 1}, invoice={type="buyer",name="%s",'
+           'player="",bid=339997,buyout=339997,deposit=0,cut=0,count=1}}')
+
+    def test_equal_mails_without_a_name_are_each_logged(self):
+        for order in ((1, 1, 1), (3, 2, 1)):                     # one by one, then the last first with no look between
+            with self.subTest(order):
+                self.setUp()
+                self.box(*[self.WON % ('', '')] * 3)
+                self.open()
+                for i in order:
+                    self.lua.execute('TakeInboxItem(%d, 1)' % i)
+                    if order[0] == 1:
+                        self.lua.execute('table.remove(_mail, 1)')
+                        self.look()
+                self.box()
+                self.look()
+                self.assertEqual(self.kinds(), ['ab'] * 3)
+
+    def test_one_taken_without_a_name_and_two_named_later_are_three(self):
+        self.box(*[self.WON % ('', '')] * 3)
+        self.open()
+        self.take(1)
+        self.box(*[self.WON % ('Flask of the Titans', 'Flask of the Titans')] * 2)
+        self.look()
+        self.assertEqual(self.kinds(), ['ab'] * 3)
+
+    def test_a_logged_mail_that_lost_its_name_and_is_taken_is_not_logged_again(self):
+        for name in ('Flask of the Titans', 'Recipe: Flask of the Titans'):
+            with self.subTest(name):
+                self.setUp()
+                self.box(self.WON % (name, name))
+                self.open()
+                self.reload()
+                self.box(self.WON % ('', ''))
+                self.open()
+                self.take(1)
+                self.assertEqual(self.kinds(), ['ab'])
+                self.box(self.WON % (name, name))                # and its twin is a new one
+                self.look()
+                self.assertEqual(self.kinds(), ['ab', 'ab'])
+
+    def test_a_refusal_that_names_no_item_is_of_the_newest_click(self):
+        self.box(SALE % 29.5, BACK % ('expired', 29.5))
+        self.open()
+        self.lua.execute('TakeInboxMoney(1); TakeInboxItem(2, 1)')
+        self.g.fire('MAIL_FAILED')
+        self.box(BACK % ('expired', 29.5))
+        self.look()
+        self.box(SALE % 29.5, BACK % ('expired', 29.5))
+        self.look()
+        self.assertEqual(self.kinds(), ['as', 'ae', 'as'])
+
+    def test_a_new_mail_beside_mails_with_their_old_days_left(self):
+        """Should the game ever add one mail to its last list, the others keep their time and are not logged again."""
+        self.box(SALE % 29.5, SALE % 29.4)
+        self.open()
+        self.box(BACK % ('expired', 29.9), SALE % 29.5, SALE % 29.4)
+        self.look(300)
+        self.box(BACK % ('expired', '29.9 - 400 / 86400'), SALE % '29.5 - 700 / 86400', SALE % '29.4 - 700 / 86400')
+        self.look(400)
+        self.assertEqual(self.kinds(), ['as', 'as', 'ae'])
+
+    def test_a_mail_past_the_fifty_shown_keeps_its_mark_when_its_equal_is_taken(self):
+        """Three equal sales in minutes 0, 1 and 2; the oldest is pushed out while the other two are taken."""
+        self.lua.execute('_t = 1000020')                          # a whole minute
+        sale = lambda s: SALE % ('29 + %d / 86400' % s)
+        self.box(sale(130), sale(70), sale(10))
+        self.open()
+        self.box(OTHER % 1, sale(130 - 1), sale(70 - 1))
+        self.lua.execute('_mail_total = 4')
+        self.look()
+        self.take(2)
+        self.take(2)
+        self.box(OTHER % 1, sale(10 - 4))
+        self.lua.execute('_mail_total = nil')
+        self.look()
+        self.assertEqual(self.kinds(), ['as'] * 3)
+
+
+if __name__ == '__main__':
+    unittest.main()

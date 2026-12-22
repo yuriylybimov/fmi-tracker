@@ -84,6 +84,8 @@ _links = {}
 function GetInboxItem(i, j) local m = _mail[i]; local a = m.atts and m.atts[j] or (j == 1 and m.att) or nil; if a then return "n", a[1], "t", a[2] end end
 function TakeInboxItem(i, j) end   -- the server answers later: setmoney / MAIL_INBOX_UPDATE in the test
 function AutoLootMailItem(i) end
+function TakeInboxMoney(i) end
+function DeleteInboxItem(i) end
 function GetRepairAllCost() return 0 end
 function RepairAllItems() end
 function TakeTaxiNode() end
@@ -279,7 +281,10 @@ function hooksecurefunc(a, b, c)
   local t, name, fn = _G, a, b
   if type(a) == "table" then t, name, fn = a, b, c end
   _hooks[name] = fn; local orig = t[name]; t[name] = function(...) local r = orig(...); fn(...); return r end
+  _unhook[#_unhook + 1] = function() t[name] = orig end
 end
+_unhook = {}
+function forget_hooks() for i = #_unhook, 1, -1 do _unhook[i]() end _unhook = {} end   -- a /reload: the game's own functions again
 SlashCmdList = {}
 function fire(ev, ...) _scripts.OnEvent(nil, ev, ...) end
 function run_timers() local t = _timers; _timers = {}; for _, fn in ipairs(t) do fn() end end
@@ -356,6 +361,7 @@ function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 def load_addon(lua):
     """Runs every file of the .toc as the game does: one chunk per file, called with ("PriceHead", ns), one shared ns.
     Returns ns (the table the files share)."""
+    lua.execute('forget_hooks()')
     ns = lua.table()
     run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("PriceHead", ns) end')
     for name, src in SOURCES.items():

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.28.2 (22 Dec 2026)
+
+- **Equal auction mails are no longer lost, and no mail is logged twice.** Restart the game for this version: after a
+  `/reload` alone the mailbox can be logged once more.
+  - Lost before: over 50 mails the game shows 50. When you took one and an equal mail (same item, units and price, back in
+    the same minute) came with the next ones, it counted as already logged. Now a mail you took makes room for its twin. A click
+    the game refused (full bags) does not.
+  - Logged twice before: opened again, the mailbox can still give the days left of its last answer. The mails then seemed
+    to expire later and were all logged again (9 Dec, Forever: 23 mails). The age now counts from the first look, also
+    after a `/reload`.
+  - Logged twice before: right after a login the game may give a mail without the item's name (17 Dec). Such a mail waits
+    for its name. Taken before the name comes, it is logged without one.
+  - A mail half taken with full bags stays one mail after a `/reload`, and an equal mail of another character is its own.
+- Marks of mails logged by older versions still count, so nothing in the mailbox is logged again.
+
 ## 0.28.1 (22 Dec 2026)
 
 - **Battle pets have a price** (Retail). The game shows a caged pet in a window of its own, so PriceHead added nothing

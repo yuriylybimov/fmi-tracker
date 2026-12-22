@@ -23,7 +23,7 @@ local function invoiceFor(i)
   Dbg("invoice ok=" .. tostring(ok) .. " type=" .. tostring(invoiceType) .. " item=" .. tostring(itemName) .. " bid=" .. tostring(bid) ..
       " buyout=" .. tostring(buyout) .. " deposit=" .. tostring(deposit) .. " cut=" .. tostring(consignment) .. " count=" .. tostring(count))
   if not ok or not invoiceType then return nil end
-  return invoiceType, itemName, playerName, bid, buyout, deposit, consignment, count
+  return invoiceType, itemName or "", playerName, bid, buyout, deposit, consignment, count
 end
 
 -- Without invoice data the subject still says what happened: "Auction won: X" / "Auction successful: X".
@@ -46,6 +46,22 @@ local function attached(i)
   return itemId, total
 end
 
+local function ofAuction(subject)
+  if type(subject) ~= "string" then return false end
+  for _, fmt in ipairs({ AUCTION_WON_MAIL_SUBJECT or false, AUCTION_SOLD_MAIL_SUBJECT or false, AUCTION_EXPIRED_MAIL_SUBJECT or false,
+                         AUCTION_REMOVED_MAIL_SUBJECT or false }) do
+    local p = prefixOf(fmt)
+    if p and subject:sub(1, #p) == p then return true end
+  end
+  return false
+end
+
+-- The units of a lot that came back: the subject says them ("Auction expired: Stonescale Eel (25)"; without a number it is
+-- one). With full bags a stack may be taken and the other left, so what is attached can be less.
+local function unitsOf(name, n)
+  return math.max(tonumber(name:match("%((%d+)%)$")) or 0, n)
+end
+
 local function fromSubject(i, subject, money)
   if type(subject) ~= "string" then return nil end
   local won, sold = prefixOf(AUCTION_WON_MAIL_SUBJECT), prefixOf(AUCTION_SOLD_MAIL_SUBJECT)
@@ -59,7 +75,7 @@ local function fromSubject(i, subject, money)
       name = subject:sub(#back[1] + 1):gsub("^%s+", "")
       local itemId, n = attached(i)
       if not itemId then return nil end                    -- the item is already taken: nothing to tell it by
-      return back[2], name, "", 0, 0, 0, 0, n, itemId
+      return back[2], name, "", 0, 0, 0, 0, unitsOf(name, n), itemId
     end
   end
   if won and subject:sub(1, #won) == won then
@@ -67,6 +83,7 @@ local function fromSubject(i, subject, money)
     local itemId, n = attached(i)
     return "buyer", name, "", 0, 0, 0, 0, n, itemId
   elseif sold and subject:sub(1, #sold) == sold then
+    if (money or 0) <= 0 then return nil end                -- the gold is already taken: nothing to tell it by
     name = subject:sub(#sold + 1):gsub("^%s+", "")
     return "seller", name, "", 0, money or 0, 0, 0, 0, nil
   end
@@ -208,65 +225,263 @@ local function codPaid(spent)
   return true
 end
 
-local function ScanMail()
+-- 0.28.2 (22 Dec 2026): every mail exactly once. DB.seen / DB.seenN hold the auction mails logged and still in the box:
+-- "<what the mail says>:<the minute it expires>@<character>" -> when logged / how many (a key without a character is of
+-- 0.28.1 and older and fits any). A mail in the box is one of them when it says the same and expires within a minute of
+-- it; the rest are new. One the player took leaves the count, so an equal mail that comes later (over 50 mails the game
+-- shows 50) is a new one. Taken means both: it was clicked and it is not in the box any more.
+--
+-- After a login the game may not know a mail's item yet and gives an empty name (17 Dec: logged so, three purchases came
+-- again with their names). Such a mail waits for its name; taken before it comes, it is logged without one, and a mail that
+-- says the same with a name is then that mail.
+local TAKE_WAIT = 60          -- seconds the server has to answer a click; a mail still there after them was not taken
+local shown = {}              -- inbox index -> {key, base, blank, named, subject, ...} of the last look
+local loaded = false          -- the server has sent the box since the login: before it an empty box says nothing
+
+-- When mail i expires. The days left are as old as the server's last list: opened again 12 minutes later the box still
+-- has the old numbers (9 Dec: 23 mails looked 726 s younger and were logged again). A mail with a number of the last look
+-- counts from the look that first had it, unless the list is a new one: then the mails of the last look are there with
+-- their numbers less by the time that passed, and one that has an old number is another mail (a lot is often cancelled the
+-- same 15 s before the look). Kept in the file, for the look after a /reload; an empty box forgets it.
+local function expiryOf(t, num)
+  local was, days, out, left, old = DB.inbox, {}, {}, {}, {}
+  was = type(was) == "table" and was.char == ns.char() and was.days or {}
+  for k, v in pairs(was) do left[k], old[k] = v.n, v.n end
+  local fresh, same, moved = {}, 0, 0
+  for i = 1, num do
+    local _, _, _, _, _, _, daysLeft = GetInboxHeaderInfo(i)
+    local d = daysLeft or 0
+    local k = ("%.17g"):format(d)
+    if (left[k] or 0) > 0 then
+      left[k], same = left[k] - 1, same + 1
+      out[i] = { k = k, d = d, at = was[k].at }
+    else
+      out[i] = { k = k, d = d, at = t }
+      fresh[#fresh + 1] = t + d * 86400
+    end
+  end
+  for _, expires in ipairs(fresh) do
+    for k, n in pairs(old) do
+      if n > 0 and math.abs(was[k].at + tonumber(k) * 86400 - expires) <= 60 then
+        old[k], moved = n - 1, moved + 1
+        break
+      end
+    end
+  end
+  for i = 1, num do
+    local m = out[i]
+    if moved > 0 and moved >= same then m.at = t end           -- a new list
+    local v = days[m.k] or { n = 0, at = m.at }
+    days[m.k] = v
+    v.n, v.at = v.n + 1, math.min(v.at, m.at)
+    out[i] = m.at + m.d * 86400
+  end
+  if num > 0 then DB.inbox = { char = ns.char(), days = days } end
+  return out
+end
+
+-- The logged mails that say `base` (or `blank`, the same without the item's name; or `named`, a key of 0.11.10 with the
+-- buyer) and expire near one of `mails`: a list of {key, minute}, one entry per mail, by minute.
+local function logged(base, mails)
+  local out, had = {}, {}
+  local function add(key, m)
+    if DB.seen[key] and not had[key] then
+      had[key] = true
+      for _ = 1, DB.seenN[key] or 1 do out[#out + 1] = { key = key, minute = m } end
+    end
+  end
+  for _, mail in ipairs(mails) do
+    for m = mail.minute - 1, mail.minute + 1 do
+      add(base .. ":" .. m .. "@" .. ns.char(), m)
+      add(base .. ":" .. m, m)
+      if mail.blank then
+        add(mail.blank .. ":" .. m .. "@" .. ns.char(), m)
+        add(mail.blank .. ":" .. m, m)                          -- 0.28.1 and older logged a mail without its name at once
+      end
+      if mail.named then add(mail.named .. ":" .. m, m) end
+    end
+  end
+  -- a mail that waits for its name now may have been logged with it: the same but for the name
+  local kind, rest = base:match("^(%a+)::(:.*)$")
+  if kind and #mails > 0 then
+    for key in pairs(DB.seen) do
+      local says, m, who = key:match("^(.*):(%d+)(@?.*)$")
+      m = tonumber(m)
+      if m and (who == "" or who == "@" .. ns.char()) and says:sub(1, #kind + 1) == kind .. ":" and says:sub(-#rest) == rest then
+        for _, mail in ipairs(mails) do
+          if math.abs(mail.minute - m) <= 1 then add(key, m) end
+        end
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.minute < b.minute end)
+  return out
+end
+
+-- Pairs the mails with the logged ones, as many as can be (both by minute; the estimate moves by a second or two between
+-- looks, so a neighbouring minute fits). `without`: one logged mail of this key left out. Returns how many pairs and
+-- {mail -> key}. When it costs no pair, a mail goes with the mark of its own minute: the mark of the minute before may be of an
+-- equal mail that is past the 50 shown.
+local function pair(mails, records, without)
+  local free = {}
+  for _, rec in ipairs(records) do
+    if rec.key == without then without = nil else free[#free + 1] = rec end
+  end
+  local n, keys, k = 0, {}, 1
+  for _, mail in ipairs(mails) do
+    while free[k] and free[k].minute < mail.minute - 1 do k = k + 1 end
+    if free[k] and free[k].minute <= mail.minute + 1 then
+      n, keys[mail], k = n + 1, free[k].key, k + 1
+    end
+  end
+  local own, m, rest, used = {}, 0, {}, {}
+  for _, mail in ipairs(mails) do
+    for j, rec in ipairs(free) do
+      if not used[j] and rec.minute == mail.minute then own[mail], used[j], m = rec.key, true, m + 1; break end
+    end
+    if not own[mail] then rest[#rest + 1] = mail end
+  end
+  for _, mail in ipairs(rest) do
+    for j, rec in ipairs(free) do
+      if not used[j] and math.abs(rec.minute - mail.minute) <= 1 then own[mail], used[j], m = rec.key, true, m + 1; break end
+    end
+  end
+  if m >= n then return m, own end
+  return n, keys
+end
+
+-- One more equal mail than logged so far: a new sale, purchase or lot back.
+local function record(mail)
+  local t, i = now(), mail.i
+  mail.key = mail.base .. ":" .. mail.minute .. "@" .. ns.char()
+  DB.seenN[mail.key] = DB.seen[mail.key] and (DB.seenN[mail.key] or 1) + 1 or 1
+  DB.seen[mail.key] = t
+  local invoiceType, name, _, _, _, deposit, consignment, count, itemId = unpack(mail.r, 1, 9)
+  local id = itemId or itemIdOf(GetInboxItemLink and GetInboxItemLink(i, 1)) or (name ~= "" and itemIdOf(name)) or nil
+  if name == "" and id then name = itemName(id) end
+  if invoiceType == "seller" then
+    Log("as", id, name, count or 0, mail.price, consignment or 0, deposit or 0)
+  elseif invoiceType == "buyer" then
+    Log("ab", id, name, count or 0, mail.price, 0, 0)
+  elseif invoiceType == "expired" or invoiceType == "cancelled" then
+    -- c: when the mail was sent (an auction house mail lasts 30 days), so the app can find the lot that left then
+    Log(invoiceType == "expired" and "ae" or "ac", id, name, count or 1, 0, 0, math.max(0, math.floor(mail.expiry - 30 * 86400)))
+  end
+end
+
+-- A click on a mail (its money, an item, delete): remembered until the mail has left the box or the answer is overdue.
+-- In the file, so a /reload right after the click does not lose it.
+local ScanMail
+local function clicked(i)
+  if shown[i] and shown[i].waits then ScanMail() end        -- its name may have come since the look
+  local mail = shown[i]
+  if not mail then return end
+  if not mail.key then                                      -- without its name: there will be no other look. Its equals in
+    for k = 1, GetInboxNumItems() or 0 do                   -- the box with it, else they would pass for this one
+      local other = shown[k]
+      if other and other.base == mail.base and not other.key then record(other) end
+    end
+  end
+  DB.takes = DB.takes or {}
+  for _, c in ipairs(DB.takes) do
+    if c.i == i and c.key == mail.key then c.at = now(); return end      -- the next stack of the same mail
+  end
+  local item = mail.r[9] or itemIdOf(GetInboxItemLink and GetInboxItemLink(i, 1))
+  DB.takes[#DB.takes + 1] = { i = i, key = mail.key, base = mail.base, subject = mail.subject, item = item, at = now(), char = ns.char() }
+end
+
+-- The game refused a take (full bags): the newest click, on the item it names when one holds it.
+local function refused(item)
+  local takes, t, hit = DB.takes or {}, now(), nil
+  for k, c in ipairs(takes) do
+    if c.char == ns.char() and t - c.at <= TAKE_WAIT and (not hit or item == nil or c.item == item or takes[hit].item ~= item) then hit = k end
+  end
+  if hit then table.remove(takes, hit) end
+end
+
+-- The clicked mails that are gone leave the count. `unread`: subjects of auction mails that tell nothing at this look; one
+-- of them may be the clicked mail. `whole`: every mail is shown; else one not here may only wait on the server, and an old
+-- click proves nothing.
+local function settleTakes(t, unread, whole)
+  local keep = {}
+  for _, c in ipairs(DB.takes or {}) do
+    local n = DB.seen[c.key] and (DB.seenN[c.key] or 1) or 0
+    if c.char ~= ns.char() or unread[c.subject] then
+      if t - c.at < 86400 then keep[#keep + 1] = c end
+    elseif n > 0 then
+      local mails = {}
+      for _, mail in pairs(shown) do if mail.base == c.base or mail.blank == c.base then mails[#mails + 1] = mail end end
+      table.sort(mails, function(a, b) return a.minute < b.minute end)
+      local records = logged(c.base, mails)
+      local fresh = t - c.at <= TAKE_WAIT
+      if pair(mails, records, c.key) == pair(mails, records) then
+        if fresh or whole then DB.seenN[c.key] = n - 1 end
+      elseif fresh then
+        keep[#keep + 1] = c
+      end
+    end
+  end
+  DB.takes = #keep > 0 and keep or nil
+end
+
+-- `answered`: the game says the box changed (MAIL_INBOX_UPDATE); on opening it may still show nothing.
+function ScanMail(answered)
   if not GetInboxNumItems then return end
   local num, total = GetInboxNumItems()
   num = num or 0
   box = { num = num, total = math.max(total or num, num) }
   local t = now()
-  local order, here = {}, {}
+  local order, groups, unread, expiry = {}, {}, {}, expiryOf(t, num)
   DB.seenN = DB.seenN or {}
+  shown = {}
   for i = 1, num do
-    local _, _, sender, subject, money, _, daysLeft = GetInboxHeaderInfo(i)
-    local minute = math.floor((t + (daysLeft or 0) * 86400) / 60)
+    local _, _, sender, subject, money = GetInboxHeaderInfo(i)
+    local minute = math.floor(expiry[i] / 60)
     local sig0 = table.concat({ tostring(sender), tostring(subject), tostring(money), minute }, ":")
     order[sig0] = (order[sig0] or 0) + 1
     local sig = sig0 .. "#" .. order[sig0]
     local r = looked[sig]
-    if type(r) ~= "table" and (r or 0) < 3 then
+    if type(r) ~= "table" and ((r or 0) < 3 or ofAuction(subject)) then
       local res = pack(invoiceFor(i))
-      if not res[1] then res = pack(fromSubject(i, subject, money)) end
+      if res[1] == nil then res = pack(fromSubject(i, subject, money)) end
       stats.mails = stats.mails + 1
-      if res[1] then stats.invoices = stats.invoices + 1; looked[sig] = res else looked[sig] = (r or 0) + 1 end
+      if res[1] and res[2] ~= "" then stats.invoices = stats.invoices + 1; looked[sig] = res else looked[sig] = (r or 0) + 1 end
       Dbg("mail " .. tostring(sender) .. " / " .. tostring(subject) .. " money=" .. tostring(money) .. " -> " .. tostring(res[1]))
-      r = looked[sig]
+      r = res
     end
     if type(r) == "table" and r[1] and r[2] then
-      local invoiceType, itemName, playerName, bid, buyout, deposit, consignment, count, itemId = unpack(r, 1, 9)
+      local invoiceType, itemName, playerName, bid, buyout, deposit, consignment, count = unpack(r, 1, 8)
       local price = (bid and bid > 0) and bid or (buyout or 0)
       -- 0.11.11: the buyer's name is not part of the key. The game can give a mail's invoice first without the name and
       -- a moment later (after a reload) with it; with the name in the key one sale was logged twice. Keys written by
       -- 0.11.10 and older with a name still count as seen, so mails already logged are not logged again.
       local base = table.concat({ invoiceType, itemName, "", price, deposit or 0, consignment or 0, count or 0 }, ":")
-      local named = (playerName and playerName ~= "") and
-        table.concat({ invoiceType, itemName, playerName, price, deposit or 0, consignment or 0, count or 0 }, ":") or nil
-      -- the expiry estimate moves by a second or two between looks: a neighbouring minute is the same group of mails
-      local key = base .. ":" .. minute
-      if not DB.seen[key] then
-        for _, m in ipairs({ minute - 1, minute + 1 }) do
-          if DB.seen[base .. ":" .. m] then key = base .. ":" .. m; break end
-        end
+      local mail = { i = i, base = base, subject = subject, minute = minute, expiry = expiry[i], r = r, price = price, waits = itemName == "" }
+      if not mail.waits then mail.blank = table.concat({ invoiceType, "", "", price, deposit or 0, consignment or 0, count or 0 }, ":") end
+      if playerName and playerName ~= "" then
+        mail.named = table.concat({ invoiceType, itemName, playerName, price, deposit or 0, consignment or 0, count or 0 }, ":")
       end
-      if not DB.seen[key] and named then
-        for _, m in ipairs({ minute, minute - 1, minute + 1 }) do
-          if DB.seen[named .. ":" .. m] then key = named .. ":" .. m; break end
-        end
-      end
-      here[key] = (here[key] or 0) + 1
-      local logged = DB.seenN[key] or (DB.seen[key] and 1 or 0)
-      if here[key] > logged then              -- one more identical mail than recorded so far: a new sale or purchase
-        DB.seen[key], DB.seenN[key] = t, here[key]
-        local id = itemId or itemIdOf(GetInboxItemLink and GetInboxItemLink(i, 1)) or itemIdOf(itemName)
-        if invoiceType == "seller" then
-          Log("as", id, itemName, count or 0, price, consignment or 0, deposit or 0)
-        elseif invoiceType == "buyer" then
-          Log("ab", id, itemName, count or 0, price, 0, 0)
-        elseif invoiceType == "expired" or invoiceType == "cancelled" then
-          -- c: when the mail was sent (an auction house mail lasts 30 days), so the app can find the lot that left then
-          local sent = math.max(0, math.floor(t + (daysLeft or 0) * 86400 - 30 * 86400))
-          Log(invoiceType == "expired" and "ae" or "ac", id, itemName, count or 1, 0, 0, sent)
-        end
-      end
+      groups[base] = groups[base] or {}
+      table.insert(groups[base], mail)
+      shown[i] = mail
+    else
+      unread[subject or ""] = true
+    end
+  end
+  for _, mails in pairs(groups) do table.sort(mails, function(a, b) return a.minute < b.minute end) end
+  if answered and (num > 0 or loaded) then settleTakes(t, unread, box.total <= num) end
+  if answered and num == 0 and loaded then DB.inbox = nil end
+  loaded = loaded or num > 0
+  local keys = {}
+  for base, mails in pairs(groups) do
+    local _, known = pair(mails, logged(base, mails))
+    for mail, key in pairs(known) do keys[mail] = key end
+  end
+  for i = 1, num do
+    local mail = shown[i]
+    if mail then
+      mail.key = keys[mail]
+      if not mail.key and not mail.waits then record(mail) end
     end
   end
 end
@@ -355,11 +570,12 @@ end
 
 -- Hooked as the file loads, not at login: a mail addon loaded later may keep its own copy of the function. The gold is
 -- read at the click: before the server takes it, and the login may not have told it yet.
-local function take(i) lastMoney = GetMoney(); safe(TakeCod, i) end
+local function take(i) lastMoney = GetMoney(); safe(TakeCod, i); safe(clicked, i) end
 if type(TakeInboxItem) == "function" then hooksecurefunc("TakeInboxItem", take) end
 if type(AutoLootMailItem) == "function" then hooksecurefunc("AutoLootMailItem", take) end
 if type(TakeInboxMoney) == "function" then hooksecurefunc("TakeInboxMoney", take) end   -- a click the game may refuse too
-ns.On("MAIL_FAILED", function(id) safe(codRefused, id) end)
+if type(DeleteInboxItem) == "function" then hooksecurefunc("DeleteInboxItem", function(i) safe(clicked, i) end) end
+ns.On("MAIL_FAILED", function(id) safe(codRefused, id); safe(refused, id) end)
 
 ns.On("ADDON_LOADED", function()
   local t = now()
@@ -376,14 +592,14 @@ end)
 
 -- The mailbox, the merchant and the bag change that follows are handled here in the order the single-file addon ran them
 -- (Save.lua runs its part after this one; where a step must come between, this file calls it).
-local function mailOpened()
+local function mailOpened(answered)
   ns.host = "mail"
   safe(ScanCod)
-  safe(ScanMail)
+  safe(ScanMail, answered)
   safe(ns.Holdings.mailItems)
 end
-ns.On("MAIL_SHOW", mailOpened)
-ns.On("MAIL_INBOX_UPDATE", mailOpened)
+ns.On("MAIL_SHOW", function() mailOpened(false) end)
+ns.On("MAIL_INBOX_UPDATE", function() mailOpened(true) end)
 ns.On("MAIL_CLOSED", function()
   ns.host = nil
   if box then

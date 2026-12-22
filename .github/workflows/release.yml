@@ -1,7 +1,7 @@
 name: release
-# Pushing a tag such as v0.1.0 packages the addon with the BigWigs packager and uploads it to GitHub releases.
-# CurseForge, Wago and WoWInterface upload only when the matching secret exists (CF_API_KEY, WAGO_API_TOKEN, WOWI_API_TOKEN)
-# and the project ids are in the .toc (X-Curse-Project-ID, X-Wago-ID, X-WoWI-ID).
+# Pushing a tag such as v0.1.0 packages the addon with the BigWigs packager and uploads it to GitHub releases only.
+# CurseForge and the other sites are not uploaded from here: their download holds the addon together with the prices of
+# one game, which only the Market Intelligence app can build (`uv run fmi price-addon build`).
 on:
   push:
     tags: ['v*']
@@ -9,9 +9,6 @@ jobs:
   package:
     runs-on: ubuntu-latest
     env:
-      CF_API_KEY: ${{ secrets.CF_API_KEY }}
-      WAGO_API_TOKEN: ${{ secrets.WAGO_API_TOKEN }}
-      WOWI_API_TOKEN: ${{ secrets.WOWI_API_TOKEN }}
       GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4

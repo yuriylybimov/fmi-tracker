@@ -4,7 +4,7 @@
 
 A small, read-only World of Warcraft addon for players who track their gold. It records, per character, what only the game knows and no auction scan can show, and writes it to one saved-variables file that a companion app (or your own spreadsheet script) can read.
 
-**Status: alpha.** Used in the game every day by its author on WoW Forever and Retail since November 2026, and tested against a fake of the WoW API (`tests/`). Expect rough edges and please open an issue with what you see.
+**Status: first public releases.** Used in the game every day by its author on WoW Forever and Retail since November 2026, and tested against a fake of the WoW API (`tests/`). Expect rough edges and please open an issue with what you see.
 
 Works on Retail (Interface 120107, and 120200 ahead of patch 12.2.0) and WoW Forever (16001): both use the modern client API.
 

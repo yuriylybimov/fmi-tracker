@@ -42,6 +42,7 @@ local function State()
   print("  " .. appText() .. " · " .. scanText() .. ".")
   local changed = {}
   if o.tooltip == false then changed[#changed + 1] = S.tooltip end
+  if o.craft == false then changed[#changed + 1] = S.craft end
   if o.scan == "off" then changed[#changed + 1] = S.scan end
   if o.scanmsg == false then changed[#changed + 1] = S.scanmsg end
   if o.autosync == true then changed[#changed + 1] = S.autosync end
@@ -61,6 +62,7 @@ local function Help()
     H.autosync:format(onoff(o.autosync == true)),
     H.tooltips,
     H.tooltip:format(onoff(o.tooltip ~= false)),
+    H.craft:format(onoff(o.craft ~= false)),
     H.why,
     H.ah,
     H.scan:format(onoff(o.scan ~= "off")),
@@ -75,8 +77,13 @@ SlashCmdList["PRICEHEAD"] = function(msg)
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
     DB.opt.tooltip = (msg == "tooltip on")
-    safe(ns.CraftLine.update)
     print("|cff66ccffPriceHead|r: the tooltip lines are " .. (DB.opt.tooltip and "on" or "off") .. ".")
+    return
+  end
+  if msg == "craft off" or msg == "craft on" then                 -- 0.30.4 (owner, 23 Dec): the profession window's lines
+    DB.opt.craft = (msg == "craft on")
+    safe(ns.CraftLine.update)
+    print("|cff66ccffPriceHead|r: the craft cost in the profession window is " .. (DB.opt.craft and "on" or "off") .. ".")
     return
   end
   if msg == "sync" then ns.Save.now(); return end

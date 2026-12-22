@@ -1064,9 +1064,9 @@ class Addon(unittest.TestCase):
             said = self.ph(arg)
             self.assertRegex(said[0], r'PriceHead [\d.]+\|r commands:')
             text = '\n'.join(said)
-            for head in (' Saving', ' Tooltips', ' Auction house'):
+            for head in (' Saving', ' Tooltips and the profession window', ' Auction house'):
                 self.assertIn(head, said)
-            for cmd in ('/ph save', '/ph reminder button|popup|off', '/ph autosync on|off', '/ph tooltip on|off',
+            for cmd in ('/ph save', '/ph reminder button|popup|off', '/ph autosync on|off', '/ph tooltip on|off', '/ph craft on|off',
                         '/ph why', '/ph scan on|off', '/ph scanmsg on|off', '/ph status'):
                 self.assertIn(cmd, text)
             self.assertIn('now: on', next(l for l in said if '/ph autosync' in l))
@@ -1075,10 +1075,10 @@ class Addon(unittest.TestCase):
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
         import re
         words = {m.group(1) for l in self.ph('help') for m in [re.search(r'/ph (\w+)', l)] if m}
-        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'why', 'status'})
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'craft', 'why', 'status'})
         for w in words - {'save'}:                                  # save reloads the interface
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
-                   'tooltip': 'tooltip on', 'why': 'why 2770', 'status': 'status'}[w]
+                   'tooltip': 'tooltip on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status'}[w]
             self.assertFalse(any('commands:' in l for l in self.ph(arg)), w)            # not the list again
 
     def test_status_shows_the_entries(self):

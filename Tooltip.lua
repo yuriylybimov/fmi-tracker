@@ -636,7 +636,6 @@ end
 -- The cost "3g 01s" and, when the result has a price, the profit "+1g" in green or "-1g" in red; or nil, nil and the text
 -- that names the reagents without a price; nothing for a recipe without reagents
 local function craftValue(reagents, outId, made, link)
-  if DB and DB.opt and DB.opt.tooltip == false then return nil end
   local T = ns.L.tip
   local cost, priced, missing = 0, {}, {}
   for _, r in ipairs(reagents) do
@@ -657,6 +656,7 @@ local function craftValue(reagents, outId, made, link)
   return coins(cost, true), profit and (profit >= 0 and GREEN .. "+" or RED .. "-") .. coins(math.abs(profit), true) .. "|r"
 end
 local function craftLines(reagents, outId, made, link)
+  if DB and DB.opt and DB.opt.tooltip == false then return {} end
   local T = ns.L.tip
   local value, profit, missing = craftValue(reagents, outId, made, link)
   -- the profit in brackets (owner, 7.12: two sums side by side read as two prices)
@@ -757,6 +757,7 @@ end
 function CraftLine.update()
   if not craftFrame then return end
   craftFrame:Hide()                                                       -- first: no sum of the last recipe after an error
+  if DB and DB.opt and DB.opt.craft == false then return end               -- 0.30.4: /ph craft off
   local info = craftForm:GetRecipeInfo()
   local deal = craftForm.GetTransaction and craftForm:GetTransaction()
   local value, profit, missing

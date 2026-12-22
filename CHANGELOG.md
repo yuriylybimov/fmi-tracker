@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.4 (23 Dec 2026)
+- `/ph craft off` hides Craft cost and AH profit in the profession window, `/ph craft on` brings them back. The choice is
+  kept. `/ph tooltip off` is now only about the tooltips.
+
 ## 0.30.3 (23 Dec 2026)
 - Craft cost and AH profit in the profession window take the font and size of the reagents' names from the window itself.
 

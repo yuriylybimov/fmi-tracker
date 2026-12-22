@@ -91,11 +91,16 @@ class ProfessionWindow(unittest.TestCase):
         self.assertIsNone(self.ev('line()'))
         self.assertIsNone(self.ev('PriceHeadDB.err'))
 
-    def test_tooltip_off_hides_it_at_once(self):
-        self.run_('_recipe = 1; open_window(); SlashCmdList.PRICEHEAD("tooltip off")')
+    def test_its_own_switch_hides_and_shows_it_at_once(self):
+        self.run_('_recipe = 1; open_window(); SlashCmdList.PRICEHEAD("craft off")')
         self.assertIsNone(self.shown())
-        self.run_('SlashCmdList.PRICEHEAD("tooltip on")')
-        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')
+        self.run_('pick(2); pick(1)')
+        self.assertIsNone(self.shown())
+        self.assertEqual(len(list(self.ev('PriceHead.craftLines')(self.ev('{{id = 2589, count = 6}}'), 2770, 1).values())), 1)
+        self.run_('_said = {}; SlashCmdList.PRICEHEAD("")')           # the tooltip keeps its line; /ph names the way back
+        self.assertIn('/ph craft on', self.ev('table.concat(_said, " ")'))
+        self.run_('SlashCmdList.PRICEHEAD("craft on"); SlashCmdList.PRICEHEAD("tooltip off")')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')     # the tooltips have a switch of their own
 
     def test_new_prices_show_without_another_click(self):
         self.run_('_recipe = 1; open_window(); PriceHeadAppData.items[2589] = {100, 100, 5}; ns.CraftLine.update()')

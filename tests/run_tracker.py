@@ -71,7 +71,7 @@ C_Container = {
   end,
 }
 function GetInboxNumItems() return #_mail, _mail_total or #_mail end  -- _mail_total: mails waiting on the server too
-function GetInboxHeaderInfo(i) local m = _mail[i]; return "p", "s", m.sender, m.subject, m.money, 0, m.daysLeft end
+function GetInboxHeaderInfo(i) local m = _mail[i]; return "p", "s", m.sender, m.subject, m.money, m.cod or 0, m.daysLeft end
 function GetInboxText(i) if _mail[i].hide then return nil end return "", "", false, (_mail[i].invoice ~= nil) and not _mail[i].flagfalse end
 function GetInboxInvoiceInfo(i)
   local v = _mail[i].invoice; if not v or _mail[i].hide then return nil end
@@ -82,6 +82,8 @@ Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, 
 _bank = {}          -- bagId -> {itemId -> count} while the bank is open
 _links = {}
 function GetInboxItem(i, j) local m = _mail[i]; local a = m.atts and m.atts[j] or (j == 1 and m.att) or nil; if a then return "n", a[1], "t", a[2] end end
+function TakeInboxItem(i, j) end   -- the server answers later: setmoney / MAIL_INBOX_UPDATE in the test
+function AutoLootMailItem(i) end
 function GetRepairAllCost() return 0 end
 function RepairAllItems() end
 function TakeTaxiNode() end

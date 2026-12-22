@@ -154,7 +154,9 @@ local function ScanMailItems()
   if not me or not GetInboxNumItems or not GetInboxItem then return end
   local out, num = {}, GetInboxNumItems() or 0
   for i = 1, num do
-    for j = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+    -- 0.27.0: goods sent cash on delivery are the sender's until they are paid
+    local _, _, _, _, _, cod = GetInboxHeaderInfo(i)
+    for j = 1, ((cod or 0) > 0 and 0) or ATTACHMENTS_MAX_RECEIVE or 16 do
       local ok, _, id, _, count = pcall(GetInboxItem, i, j)
       if ok and id then
         local link = GetInboxItemLink and GetInboxItemLink(i, j)

@@ -84,6 +84,130 @@ local function pack(...) return { n = select("#", ...), ... } end
 -- stayed unpaid because their mails were past the 50 shown)
 local box = nil
 
+-- 0.27.0: cash on delivery. What each mail of the box asks for, read at every look: once it is taken the mail answers
+-- nothing any more. Logged only when the gold really goes (codPaid), so a mail returned or refused is no purchase.
+local COD_WAIT = 15           -- seconds the server has to take the gold
+local cods = {}               -- inbox index -> {key, price, id, name, qty, ids; clicks, expires, paid}
+local codTaken = {}           -- the ones clicked and not paid yet, oldest first
+local takes = {}              -- every click on a mail, newest last: {at, c = its entry of cods or nil}
+
+-- The item and its count when the mail holds one kind of item. Several kinds have one price for all: no item id and the
+-- names together, so the price is never put on one of them.
+local function codGoods(i)
+  local first, total, names, seen = nil, 0, {}, {}
+  for j = 1, (ATTACHMENTS_MAX_RECEIVE or 16) do
+    local ok, name, id, _, n = pcall(GetInboxItem, i, j)
+    if ok and id then
+      first = first or id
+      total = total + (n or 1)
+      if not seen[id] then seen[id] = true; names[#names + 1] = name or itemName(id) end
+    end
+  end
+  if #names > 1 then return 0, table.concat(names, ", "), 1, seen end
+  return first, names[1], total, seen
+end
+
+-- An entry stays with its mail from look to look (a click on it is remembered), though the places move as mails leave.
+-- Equal mails cannot be told apart: when there are fewer of them than before, the ones taken are the ones that left; a new
+-- one comes on top.
+local function ScanCod()
+  if not GetInboxNumItems then return end
+  local t, old, fresh, order = GetTime(), {}, {}, {}
+  for i = 1, #cods do
+    local c = cods[i]
+    if c and not (c.paid and t > c.expires) then
+      old[c.key] = old[c.key] or {}
+      table.insert(old[c.key], c)
+    end
+  end
+  cods = {}
+  for i = 1, GetInboxNumItems() or 0 do
+    cods[i] = false
+    local _, _, sender, subject, _, price = GetInboxHeaderInfo(i)
+    if type(price) == "number" and price > 0 then
+      local id, name, qty, ids = codGoods(i)
+      if id then
+        local key = table.concat({ tostring(sender), tostring(subject), price, id, qty }, ":")
+        cods[i] = { key = key, price = price, id = id, name = name, qty = qty, ids = ids }
+        if not fresh[key] then fresh[key] = {}; order[#order + 1] = key end
+        table.insert(fresh[key], i)
+      end
+    end
+  end
+  for _, key in ipairs(order) do
+    local was, at = old[key] or {}, fresh[key]
+    for _, gone in ipairs({ "paid", "clicks" }) do
+      for k = #was, 1, -1 do if #was > #at and was[k][gone] then table.remove(was, k) end end
+    end
+    while #was > #at do table.remove(was) end
+    for k = 1, #was do
+      local i = at[#at - #was + k]
+      was[k].name = cods[i].name                -- the game may name an item only at a later look
+      cods[i] = was[k]
+    end
+  end
+end
+
+local function dropTaken(c)
+  c.clicks = nil
+  for k, x in ipairs(codTaken) do if x == c then table.remove(codTaken, k); return end end
+end
+
+local function codExpire()
+  local t = GetTime()
+  for k = #codTaken, 1, -1 do if t > codTaken[k].expires then dropTaken(codTaken[k]) end end
+  for k = #takes, 1, -1 do if t > takes[k].at + COD_WAIT then table.remove(takes, k) end end
+end
+
+local function TakeCod(i)
+  codExpire()
+  local c = cods[i] or nil
+  if c and c.paid then c = nil end
+  takes[#takes + 1] = { at = GetTime(), c = c }
+  if not c then return end
+  if not c.clicks then codTaken[#codTaken + 1] = c end
+  c.clicks = (c.clicks or 0) + 1
+  c.expires = GetTime() + COD_WAIT
+end
+
+-- The game refused a take (full bags, the one before not done yet): the newest click, on the item it names when it does.
+local function codRefused(id)
+  codExpire()
+  for k = #takes, 1, -1 do
+    local c = takes[k].c
+    if type(id) ~= "number" or (c and c.ids[id]) then
+      table.remove(takes, k)
+      if c and c.clicks then
+        c.clicks = c.clicks - 1
+        if c.clicks < 1 then dropTaken(c) end
+      end
+      return
+    end
+  end
+end
+
+local function codLog(c)
+  dropTaken(c)
+  c.paid = true
+  Log("cb", c.id, c.name, c.qty, c.price, 0, 0)
+end
+
+-- `spent` copper just left: the purchase it paid for is logged. True when there was one.
+local function codPaid(spent)
+  codExpire()
+  local all = 0
+  for _, c in ipairs(codTaken) do
+    all = all + c.price
+    if c.price == spent then
+      codLog(c)
+      return true
+    end
+  end
+  if all ~= spent then return false end
+  while codTaken[1] do codLog(codTaken[1]) end   -- several payments told as one change of the gold
+  return true
+end
+
 local function ScanMail()
   if not GetInboxNumItems then return end
   local num, total = GetInboxNumItems()
@@ -201,6 +325,7 @@ end
 
 local function OnMoney()
   local m = GetMoney()
+  if lastMoney and m < lastMoney and codPaid(lastMoney - m) then pendingMoney = nil end
   if pendingMoney then
     if GetTime() > pendingMoney.expires then
       pendingMoney = nil
@@ -228,6 +353,13 @@ local function hook(name, kind)
   return false
 end
 
+-- Hooked as the file loads, not at login: a mail addon loaded later may keep its own copy of the function. The gold is
+-- read at the click: before the server takes it, and the login may not have told it yet.
+local function take(i) lastMoney = GetMoney(); safe(TakeCod, i) end
+if type(TakeInboxItem) == "function" then hooksecurefunc("TakeInboxItem", take) end
+if type(AutoLootMailItem) == "function" then hooksecurefunc("AutoLootMailItem", take) end
+if type(TakeInboxMoney) == "function" then hooksecurefunc("TakeInboxMoney", take) end   -- a click the game may refuse too
+ns.On("MAIL_FAILED", function(id) safe(codRefused, id) end)
 
 ns.On("ADDON_LOADED", function()
   local t = now()
@@ -246,6 +378,7 @@ end)
 -- (Save.lua runs its part after this one; where a step must come between, this file calls it).
 local function mailOpened()
   ns.host = "mail"
+  safe(ScanCod)
   safe(ScanMail)
   safe(ns.Holdings.mailItems)
 end

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0 (22 Dec 2026)
+
+- **A mail paid cash on delivery is a purchase.** The gold went and the log said nothing (22 Dec, Forever: about 9g for
+  lockboxes from a player). Taking such a mail now writes one `cb` line, only once the gold has really gone: the item,
+  the units, the price for all of them. A mail with different items has one price for all, so it gets no item id.
+- Goods of an unpaid cash on delivery mail are no longer counted as the character's own.
+
 ## 0.26.0 (22 Dec 2026)
 
 - **The folder and the saved data are called PriceHead** (they were FMITracker): the folder and its .toc, the saved table

@@ -49,6 +49,112 @@ class Addon(unittest.TestCase):
         self.assertEqual([(r[1], r[2], r[4], r[5]) for r in self.rows()],
                          [('vs', '2770', '10', '100'), ('vb', '2589', '5', '65'), ('rp', '0', '1', '250'), ('tx', '0', '1', '120')])
 
+    COD = '{sender="Slavon", subject="Lockboxes", money=0, daysLeft=2.5, cod=90000, atts={{4637, 5}, {4637, 3}}}'
+
+    def test_a_cod_mail_is_a_purchase_once_its_gold_is_paid(self):
+        self.lua.execute('_mail = {%s}' % self.COD)
+        self.g.fire('MAIL_SHOW')
+        self.assertEqual(self.rows(), [])                                       # seen is not bought
+        self.lua.execute('TakeInboxItem(1, 1)')
+        self.lua.execute('TakeInboxItem(1, 2)')                                 # a second click before the server answered
+        self.lua.execute('_mail[1].cod = 0; _mail[1].atts = {{4637, 3}}')       # the box answers first, the gold after it
+        self.g.fire('MAIL_INBOX_UPDATE')
+        self.g.setmoney(self.lua.eval('_money - 90000'))
+        self.lua.execute('TakeInboxItem(1, 1)')                                 # the rest of a paid mail is free
+        self.g.setmoney(self.lua.eval('_money - 90000'))                        # not tied to the mail: not recorded
+        self.assertEqual([(r[1], r[2], r[4], r[5]) for r in self.rows()], [('cb', '4637', '8', '90000')])
+
+    def test_a_cod_mail_that_was_not_paid_records_nothing(self):
+        self.lua.execute('_mail = {%s}' % self.COD)
+        self.g.fire('MAIL_SHOW')
+        self.lua.execute('TakeInboxItem(1, 1)')
+        self.g.setmoney(self.lua.eval('_money + 500'))                          # gold of another mail
+        self.g.setmoney(self.lua.eval('_money - 30'))                           # postage
+        self.lua.execute('_t = _t + 60')
+        self.g.setmoney(self.lua.eval('_money - 90000'))                        # a minute later: some other payment
+        self.assertEqual(self.rows(), [])
+
+    def test_two_cod_mails_taken_together_are_two_purchases(self):
+        self.lua.execute('_mail = {%s, {sender="B", subject="x", money=0, daysLeft=2, cod=700, att={2589, 20}}}' % self.COD)
+        self.g.fire('MAIL_SHOW')
+        self.lua.execute('AutoLootMailItem(2); TakeInboxItem(1, 1)')
+        self.g.setmoney(self.lua.eval('_money - 700'))
+        self.g.setmoney(self.lua.eval('_money - 90000'))
+        self.assertEqual([(r[1], r[2], r[4], r[5]) for r in self.rows()], [('cb', '2589', '20', '700'), ('cb', '4637', '8', '90000')])
+
+    TWO = ('_mail = {{sender="B", subject="x", money=0, daysLeft=2, cod=700, atts={{2589, 20}, {2589, 3}}},'
+           '{sender="B", subject="y", money=0, daysLeft=2, cod=700, att={2770, 5}}}')
+
+    def cod(self, *steps):
+        self.lua.execute(self.TWO)
+        self.g.fire('MAIL_SHOW')
+        for s in steps:
+            if s == 'pay':
+                self.g.setmoney(self.lua.eval('_money - 700'))
+            elif s == 'look':
+                self.g.fire('MAIL_INBOX_UPDATE')
+            elif s == 'fail':
+                self.g.fire('MAIL_FAILED')
+            else:
+                self.lua.execute(s)
+        return [(r[1], r[2], r[4]) for r in self.rows()]
+
+    BOTH = [('cb', '2589', '23'), ('cb', '2770', '5')]
+
+    def test_a_paid_cod_mail_clicked_again_never_takes_the_next_mails_payment(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'pay', 'TakeInboxItem(1, 2)', 'TakeInboxItem(2, 1)', 'pay'), self.BOTH)
+
+    def test_a_cod_mail_clicked_again_after_a_look_at_the_box_is_one_purchase(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'look', 'TakeInboxItem(1, 2)', 'pay', 'TakeInboxItem(2, 1)', 'pay'), self.BOTH)
+
+    def test_equal_cod_mails_bought_one_after_another_are_each_a_purchase(self):
+        self.lua.execute('_mail = {}; for i = 1, 3 do _mail[i] = {sender="B", subject="x", money=0, daysLeft=2, cod=700, att={2589, 20}} end')
+        self.g.fire('MAIL_SHOW')
+        for _ in range(3):                                                      # the emptied mail goes before its gold does
+            self.lua.execute('TakeInboxItem(1, 1); table.remove(_mail, 1)')
+            self.g.fire('MAIL_INBOX_UPDATE')
+            self.g.setmoney(self.lua.eval('_money - 700'))
+        self.assertEqual(len(self.rows()), 3)
+
+    def test_a_refused_cod_mail_never_takes_the_next_mails_payment(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'fail', 'TakeInboxItem(2, 1)', 'pay'), self.BOTH[1:])
+
+    def test_a_refused_second_click_keeps_the_first(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'TakeInboxItem(1, 2)', 'fail', 'pay'), self.BOTH[:1])
+
+    def test_two_cod_payments_told_as_one_change_are_two_purchases(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'TakeInboxItem(2, 1)', '_money = _money - 700', 'pay'), self.BOTH)
+
+    PLAIN = 'table.insert(_mail, {sender="C", subject="z", money=0, daysLeft=2, att={4306, 1}})'
+
+    def test_a_refused_ordinary_mail_keeps_the_cod_mail_waiting_for_its_gold(self):
+        self.assertEqual(self.cod(self.PLAIN, 'look', 'TakeInboxItem(1, 1)', 'TakeInboxItem(3, 1)', 'fail', 'pay'), self.BOTH[:1])
+
+    def test_a_cod_mail_clicked_again_after_another_mail_left_is_one_purchase(self):
+        self.assertEqual(self.cod(self.PLAIN, 'look', 'TakeInboxItem(1, 1)', 'table.remove(_mail, 3)', 'look', 'TakeInboxItem(1, 2)', 'pay',
+                                  'TakeInboxItem(2, 1)', 'pay'), self.BOTH)
+
+    def test_a_paid_cod_mail_still_shown_with_its_price_is_not_bought_again(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', 'pay', 'look', 'TakeInboxItem(1, 2)', 'TakeInboxItem(2, 1)', 'pay'), self.BOTH)
+
+    def test_a_click_nobody_answered_is_forgotten(self):
+        self.assertEqual(self.cod('TakeInboxItem(1, 1)', '_t = _t + 60', 'TakeInboxItem(1, 1)', 'fail', 'TakeInboxItem(2, 1)', 'pay'), self.BOTH[1:])
+
+    def test_a_cod_mail_with_different_items_never_puts_its_price_on_one_of_them(self):
+        self.lua.execute('_mail = {{sender="B", subject="x", money=0, daysLeft=2, cod=700, atts={{2589, 20}, {2770, 5}}}}')
+        self.g.fire('MAIL_SHOW')
+        self.lua.execute('TakeInboxItem(1, 1)')
+        self.g.setmoney(self.lua.eval('_money - 700'))
+        (row,) = self.rows()
+        self.assertEqual((row[1], row[2], row[4], row[5]), ('cb', '0', '1', '700'))
+        self.assertIn(', ', row[3])                                             # both names, so it is no item's name
+
+    def test_an_unpaid_cod_mail_is_not_the_characters_property(self):
+        self.lua.execute('_mail = {%s, {sender="B", subject="x", money=0, daysLeft=2, att={2589, 20}}}' % self.COD)
+        self.g.fire('MAIL_SHOW')
+        mail = self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].mail') or self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].mail')
+        self.assertEqual(dict(mail), {2589: 20})
+
     def test_profession_and_class_trainers_are_told_apart(self):
         self.lua.execute('BuyTrainerService(1)')
         self.g.setmoney(self.lua.eval('_money - 500'))

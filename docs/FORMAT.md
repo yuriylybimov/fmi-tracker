@@ -75,6 +75,7 @@ craftsr = { [outputId] = { { made, { id, n, ... }, { id, n, id, n, ... }, { ... 
 | `ab` | auction purchase (buyer invoice) | units | price paid for all units | 0 | 0 |
 | `vs` | vendor sale | units | copper received | 0 | 0 |
 | `vb` | vendor purchase | units | copper paid | 0 | 0 |
+| `cb` (0.27.0) | purchase by mail, cash on delivery, written when the gold has gone. A mail with different items: item 0, the names joined by a comma, units 1 | units | copper paid | 0 | 0 |
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |

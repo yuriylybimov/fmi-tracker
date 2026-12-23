@@ -650,6 +650,58 @@ class Gold(unittest.TestCase):
                 self.look()
                 self.assertEqual(self.kinds(), ['as', 'as'])
 
+    def test_two_sales_of_one_item_at_two_prices_taken_one_by_one(self):
+        """24 Dec, Retail: a mail whose gold is taken stays a moment without it. The next one looked the same then, passed
+        for the first, and the first was logged again (45g that never came)."""
+        def bloom(bid, money):
+            return ('{sender="AH", subject="Auction successful: Bloom (5)", money=%d, daysLeft=29.5, invoice={type="seller",'
+                    'name="Bloom",player="",bid=%d,buyout=5,deposit=10,cut=5,count=5}}' % (money, bid))
+        a, b = bloom(1975, 1980), bloom(2160, 2165)
+        self.box(a, b)
+        self.open()
+        for left in ((bloom(1975, 0), b), (b,), (bloom(2160, 0),), ()):
+            if len(left) != 1 or left == (b,):
+                self.lua.execute('if _mail[1] then TakeInboxMoney(1) end')
+            self.box(*left)
+            self.look()
+        self.close()
+        self.assertEqual((self.kinds(), self.lines()), (['as', 'as'], [(0, 0, 0, 1)]))
+
+    BLOOM = ('{sender="AH", subject="Auction %s: Bloom (5)", money=%d, daysLeft=29.5, invoice={type="%s",name="%s",player="",'
+             'bid=%d,buyout=5,deposit=%d,cut=%d,count=%d}}')
+
+    def test_what_an_invoice_says_late_is_no_new_mail(self):
+        full = ('Bloom', 1975, 10, 5, 5)
+        for what, kind in ((('successful', 1980, 'seller'), 'as'), (('won', 0, 'buyer'), 'ab')):
+            for late in (('Bloom', 1975, 10, 5, 0), ('Bloom', 0, 10, 5, 5), ('Bloom', 1975, 0, 0, 5)):
+                for first, then in ((late, full), (full, late)):
+                    with self.subTest(kind=kind, first=first, then=then):
+                        self.setUp()
+                        self.box(self.BLOOM % (*what, *first))
+                        self.open()
+                        self.box(self.BLOOM % (*what, *then))
+                        self.look()
+                        self.assertEqual(self.kinds(), [kind])
+
+    def test_an_empty_mail_that_does_not_say_what_it_was_is_not_the_one_before_it(self):
+        a, b = (self.BLOOM % ('successful', bid + 5, 'seller', 'Bloom', bid, 10, 5, 5) for bid in (1975, 2160))
+        gone = self.BLOOM % ('successful', 0, 'seller', 'Bloom', 1975, 10, 5, 5)
+        silent = self.BLOOM % ('successful', 0, 'seller', '', 2160, 10, 5, 5)
+        for empty in (silent, silent.replace('invoice=', 'other=')):
+            with self.subTest(empty):
+                self.setUp()
+                self.box(a, b)
+                self.open()
+                for box in ((gone, b), (b,)):
+                    self.lua.execute('TakeInboxMoney(1)')
+                    self.box(*box)
+                    self.look()
+                self.lua.execute('TakeInboxMoney(1)')
+                for box in ((empty,), ()):
+                    self.box(*box)
+                    self.look()
+                self.assertEqual(self.kinds(), ['as', 'as'])
+
     def test_a_mail_with_neither_subject_nor_sender_is_not_loaded(self):
         self.box(SALE % 29.5)
         self.open()

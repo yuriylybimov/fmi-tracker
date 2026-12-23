@@ -619,6 +619,42 @@ class Gold(unittest.TestCase):
         self.look()
         self.assertEqual(self.kinds(), ['as', 'as'])
 
+    def test_a_refused_sale_pushed_past_the_mails_shown_is_logged_once(self):
+        for first, click, kinds in ((self.FRIEND, 'TakeInboxItem(1, 1)', ['as']), (BACK % ('expired', 28.5), 'TakeInboxItem(1, 1)', ['ae', 'as'])):
+            with self.subTest(first):
+                self.setUp()
+                self.box(first, SALE % 29.5)
+                self.open()
+                self.lua.execute(click + '; TakeInboxMoney(2)')
+                self.g.fire('MAIL_FAILED')
+                self.box(first, OTHER % 1)                       # a new mail came: the sale waits on the server
+                self.lua.execute('_mail_total = 3')
+                self.look()
+                self.box(first, SALE % 29.5)
+                self.lua.execute('_mail_total = nil')
+                self.look()
+                self.assertEqual(sorted(self.kinds()), kinds)
+
+    def test_a_mail_with_neither_subject_nor_sender_is_not_loaded(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.reload()
+        self.box('{sender=nil, subject="", money=714, daysLeft=29.5}')
+        self.open()
+        self.box(SALE % 29.5)
+        self.look()
+        self.assertEqual(self.kinds(), ['as'])
+
+    def test_a_mail_without_gold_that_is_not_loaded_leaves_the_gold_known(self):
+        self.box(SALE % 29.5, OTHER % 1)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.box('{sender=nil, subject="Retrieving data", money=0, daysLeft=20}')
+        self.look()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 0, 1)])
+
     def test_a_sale_known_by_its_subject_alone_is_not_known(self):
         self.box('{sender="AH", subject="Auction successful: ", money=714, daysLeft=29}')
         self.open()

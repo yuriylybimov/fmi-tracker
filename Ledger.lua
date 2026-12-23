@@ -383,10 +383,11 @@ end
 -- A click on a mail (its money, an item, delete): remembered until the mail has left the box or the answer is overdue.
 -- In the file, so a /reload right after the click does not lose it.
 local ScanMail
-local otherClick = nil                                      -- when a mail of no auction was clicked last: a refusal may be of it
+local otherClick, otherLast = nil, false                    -- when a mail of no auction was clicked, and whether it is the newest click
 local function clicked(i)
   if shown[i] and shown[i].waits then ScanMail() end        -- its name may have come since the look
   local mail = shown[i]
+  otherLast = not mail
   if not mail then otherClick = now(); return end
   if not mail.key then                                      -- without its name: there will be no other look. Its equals in
     for k = 1, GetInboxNumItems() or 0 do                   -- the box with it, else they would pass for this one
@@ -403,17 +404,18 @@ local function clicked(i)
 end
 
 -- The game refused a take (full bags). Its click is dropped only when it can be of one alone: one dropped wrongly was a mail
--- that was taken. Else the newest is in doubt: its mail gone from a box not shown whole may only wait on the server.
+-- that was taken. Else the newest click is in doubt: its mail gone from a box not shown whole may only wait on the server.
+-- A refusal that names an item is of no sale: its mail holds gold alone.
 local function refused(item)
   local takes, t, hit = DB.takes or {}, now(), nil
   local several = otherClick and t - otherClick <= TAKE_WAIT
   for k, c in ipairs(takes) do
-    if c.char == ns.char() and t - c.at <= TAKE_WAIT and (item == nil or c.item == nil or c.item == item) then
+    if c.char == ns.char() and t - c.at <= TAKE_WAIT and (item == nil or (c.item == nil or c.item == item) and tostring(c.base):sub(1, 7) ~= "seller:") then
       several, hit = several or hit ~= nil, k
     end
   end
   if not hit then return end
-  if several then takes[hit].doubt = true else table.remove(takes, hit) end
+  if not several then table.remove(takes, hit) elseif not otherLast then takes[hit].doubt = true end
 end
 
 -- The clicked mails that are gone leave the count. `unread`: subjects of auction mails that tell nothing at this look; one

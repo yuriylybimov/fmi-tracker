@@ -635,6 +635,21 @@ class Gold(unittest.TestCase):
                 self.look()
                 self.assertEqual(sorted(self.kinds()), kinds)
 
+    def test_a_sale_taken_before_a_friends_item_was_refused_leaves_the_count(self):
+        for said in ((), (2589,)):
+            with self.subTest(said):
+                self.setUp()
+                self.box(self.FRIEND, SALE % 29.5)
+                self.lua.execute('_mail_total = 60')
+                self.open()
+                self.lua.execute('TakeInboxMoney(2); TakeInboxItem(1, 1)')
+                self.g.fire('MAIL_FAILED', *said)
+                self.box(self.FRIEND)
+                self.look()
+                self.box(self.FRIEND, SALE % 29.5)               # an equal sale from the next load
+                self.look()
+                self.assertEqual(self.kinds(), ['as', 'as'])
+
     def test_a_mail_with_neither_subject_nor_sender_is_not_loaded(self):
         self.box(SALE % 29.5)
         self.open()

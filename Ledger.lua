@@ -460,10 +460,13 @@ function ScanMail(answered)
     order[sig0] = (order[sig0] or 0) + 1
     local sig = sig0 .. "#" .. order[sig0]
     local r = looked[sig]
+    local silent = false
     if type(r) == "table" and r.invoice then                 -- two lots of one item sold at two prices look the same once their
       local res = pack(invoiceFor(i))                        -- gold is taken, and the second comes to the first one's place
+      silent = r[1] == "seller" and money == 0 and (res[1] == nil or res[2] == "")     -- which of them this is, it does not say
       for k = 4, 8 do
-        if res[2] == r[2] and res[k] ~= r[k] then res.invoice = true; r, looked[sig] = res, res; break end
+        local was, is = r[k] or 0, res[k] or 0               -- a number that was not there yet is the same mail's
+        if res[2] == r[2] and was > 0 and is > 0 and was ~= is then res.invoice = true; r, looked[sig] = res, res; break end
       end
     end
     if type(r) ~= "table" and ((r or 0) < 3 or ofAuction(subject)) then
@@ -475,7 +478,7 @@ function ScanMail(answered)
       ns.DbgMail("mail " .. tostring(sender) .. " / " .. tostring(subject) .. " money=" .. tostring(money) .. " -> " .. tostring(res[1]))
       r = res
     end
-    if type(r) == "table" and r[1] and r[2] then
+    if type(r) == "table" and r[1] and r[2] and not silent then
       local invoiceType, itemName, playerName, bid, buyout, deposit, consignment, count = unpack(r, 1, 8)
       local price = (bid and bid > 0) and bid or (buyout or 0)
       -- 0.11.11: the buyer's name is not part of the key. The game can give a mail's invoice first without the name and

@@ -667,6 +667,41 @@ class Gold(unittest.TestCase):
         self.close()
         self.assertEqual((self.kinds(), self.lines()), (['as', 'as'], [(0, 0, 0, 1)]))
 
+    BLOOM = ('{sender="AH", subject="Auction %s: Bloom (5)", money=%d, daysLeft=29.5, invoice={type="%s",name="%s",player="",'
+             'bid=%d,buyout=5,deposit=%d,cut=%d,count=%d}}')
+
+    def test_what_an_invoice_says_late_is_no_new_mail(self):
+        full = ('Bloom', 1975, 10, 5, 5)
+        for what, kind in ((('successful', 1980, 'seller'), 'as'), (('won', 0, 'buyer'), 'ab')):
+            for late in (('Bloom', 1975, 10, 5, 0), ('Bloom', 0, 10, 5, 5), ('Bloom', 1975, 0, 0, 5)):
+                for first, then in ((late, full), (full, late)):
+                    with self.subTest(kind=kind, first=first, then=then):
+                        self.setUp()
+                        self.box(self.BLOOM % (*what, *first))
+                        self.open()
+                        self.box(self.BLOOM % (*what, *then))
+                        self.look()
+                        self.assertEqual(self.kinds(), [kind])
+
+    def test_an_empty_mail_that_does_not_say_what_it_was_is_not_the_one_before_it(self):
+        a, b = (self.BLOOM % ('successful', bid + 5, 'seller', 'Bloom', bid, 10, 5, 5) for bid in (1975, 2160))
+        gone = self.BLOOM % ('successful', 0, 'seller', 'Bloom', 1975, 10, 5, 5)
+        silent = self.BLOOM % ('successful', 0, 'seller', '', 2160, 10, 5, 5)
+        for empty in (silent, silent.replace('invoice=', 'other=')):
+            with self.subTest(empty):
+                self.setUp()
+                self.box(a, b)
+                self.open()
+                for box in ((gone, b), (b,)):
+                    self.lua.execute('TakeInboxMoney(1)')
+                    self.box(*box)
+                    self.look()
+                self.lua.execute('TakeInboxMoney(1)')
+                for box in ((empty,), ()):
+                    self.box(*box)
+                    self.look()
+                self.assertEqual(self.kinds(), ['as', 'as'])
+
     def test_a_mail_with_neither_subject_nor_sender_is_not_loaded(self):
         self.box(SALE % 29.5)
         self.open()

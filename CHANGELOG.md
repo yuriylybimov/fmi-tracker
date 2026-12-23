@@ -8,6 +8,8 @@
   says whether every mail was shown (0.25.0) was never written, and `/ph reminder popup` and `/ph autosync on` did
   nothing after the mailbox. (Whether the game lets autosync reload on its own is not checked yet.)
 - A sale is no longer logged twice when you take its gold and `/reload` before the server answers.
+- **Two sales of the same item at two prices are no longer logged a third time** when you take their gold one after the
+  other. For a moment such a mail is empty, and the second passed for the first.
 
 ## 0.31.1 (23 Dec 2026)
 - **AH profit in the profession window is now for the quality you would make.** It took the lowest quality of the result, so

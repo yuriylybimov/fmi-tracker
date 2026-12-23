@@ -650,6 +650,23 @@ class Gold(unittest.TestCase):
                 self.look()
                 self.assertEqual(self.kinds(), ['as', 'as'])
 
+    def test_two_sales_of_one_item_at_two_prices_taken_one_by_one(self):
+        """24 Dec, Retail: a mail whose gold is taken stays a moment without it. The next one looked the same then, passed
+        for the first, and the first was logged again (45g that never came)."""
+        def bloom(bid, money):
+            return ('{sender="AH", subject="Auction successful: Bloom (5)", money=%d, daysLeft=29.5, invoice={type="seller",'
+                    'name="Bloom",player="",bid=%d,buyout=5,deposit=10,cut=5,count=5}}' % (money, bid))
+        a, b = bloom(1975, 1980), bloom(2160, 2165)
+        self.box(a, b)
+        self.open()
+        for left in ((bloom(1975, 0), b), (b,), (bloom(2160, 0),), ()):
+            if len(left) != 1 or left == (b,):
+                self.lua.execute('if _mail[1] then TakeInboxMoney(1) end')
+            self.box(*left)
+            self.look()
+        self.close()
+        self.assertEqual((self.kinds(), self.lines()), (['as', 'as'], [(0, 0, 0, 1)]))
+
     def test_a_mail_with_neither_subject_nor_sender_is_not_loaded(self):
         self.box(SALE % 29.5)
         self.open()

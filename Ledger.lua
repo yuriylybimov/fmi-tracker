@@ -460,8 +460,15 @@ function ScanMail(answered)
     order[sig0] = (order[sig0] or 0) + 1
     local sig = sig0 .. "#" .. order[sig0]
     local r = looked[sig]
+    if type(r) == "table" and r.invoice then                 -- two lots of one item sold at two prices look the same once their
+      local res = pack(invoiceFor(i))                        -- gold is taken, and the second comes to the first one's place
+      for k = 4, 8 do
+        if res[2] == r[2] and res[k] ~= r[k] then res.invoice = true; r, looked[sig] = res, res; break end
+      end
+    end
     if type(r) ~= "table" and ((r or 0) < 3 or ofAuction(subject)) then
       local res = pack(invoiceFor(i))
+      res.invoice = res[1] ~= nil
       if res[1] == nil then res = pack(fromSubject(i, subject, money)) end
       stats.mails = stats.mails + 1
       if res[1] and res[2] ~= "" then stats.invoices = stats.invoices + 1; looked[sig] = res else looked[sig] = (r or 0) + 1 end

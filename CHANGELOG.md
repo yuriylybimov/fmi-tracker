@@ -6,7 +6,8 @@
   sales already logged, and says when it is not sure (the mails have not come yet, a click is not answered).
 - **Closing the mailbox is noticed again.** The game stopped sending the event the addon waited for, so the line that
   says whether every mail was shown (0.25.0) was never written, and `/ph reminder popup` and `/ph autosync on` did
-  nothing after the mailbox.
+  nothing after the mailbox. (Whether the game lets autosync reload on its own is not checked yet.)
+- A sale is no longer logged twice when you take its gold and `/reload` before the server answers.
 
 ## 0.31.1 (23 Dec 2026)
 - **AH profit in the profession window is now for the quality you would make.** It took the lowest quality of the result, so

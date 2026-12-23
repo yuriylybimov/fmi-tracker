@@ -48,7 +48,8 @@ not certain, nothing is written.
 * `mb` (0.25.0, written since 0.31.2): the mailbox when it closed: `ts|mb|0||shown|on the server|gold|known|character`. `gold` is
   the copper of the player's sales in the box (the returned deposit included), only of sales that have their `as` line;
   other mails' gold is not in it. `known` is 1 when the server had sent the box, every sale was counted and no click was
-  waiting for its answer; 0: do not use `gold`. With more on the server than shown it is the gold of the mails shown.
+  waiting for its answer; 0: do not use `gold`. When the gold of the last clicks comes just after the window closed, a
+  second line says what is left, certain: of two lines in one second the certain one is the later. With more on the server than shown it is the gold of the mails shown.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
 
@@ -126,7 +127,7 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |
-| `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | 0 | 0 |
+| `mb` (0.25.0) | the mailbox when it closed: item 0, no name | mails shown | mails on the server (shown + waiting; over 50 the game shows 50) | gold of the player's logged sales in it | 1: that gold is certain, 0: do not use it |
 
 * 0.29.0: gear, decor and the like (`PostItem`) are sold one by one, so a post of n pieces is n `ap` lines of one unit, each with its auction id (pieces that left the bags and whose id never came are one line without an id). Up to 0.28.2 it was one line with the first id, and the next post could carry the id of the second piece.
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.

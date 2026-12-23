@@ -5,7 +5,7 @@ import unittest
 import run_tracker as R
 
 BACK = '{sender="AH", subject="Auction %s: Linen Cloth (5)", money=0, daysLeft=%s, att={2589, 5}}'
-SALE = ('{sender="AH", subject="Auction successful: Rough Stone", money=614, daysLeft=%s, invoice={type="seller",'
+SALE = ('{sender="AH", subject="Auction successful: Rough Stone", money=714, daysLeft=%s, invoice={type="seller",'
         'name="Rough Stone",player="",bid=646,buyout=646,deposit=100,cut=32,count=38}}')
 OTHER = '{sender="Friend", subject="hi %d", money=0, daysLeft=20}'
 
@@ -397,6 +397,7 @@ class Gold(unittest.TestCase):
     """0.31.2: the gold of the player's sales still in the box, with its time: mb|0||shown|on the server|gold|known."""
 
     setUp, box, look, open, take = Mail.setUp, Mail.box, Mail.look, Mail.open, Mail.take
+    reload, kinds = Mail.reload, Mail.kinds
 
     def lines(self):
         return [tuple(int(x) for x in r.split('|')[4:8]) for r in R.log(self.lua) if r.split('|')[1] == 'mb']
@@ -412,7 +413,7 @@ class Gold(unittest.TestCase):
         self.close()
         self.close()
         self.g.fire('MAIL_CLOSED')                                   # a client that sends both
-        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+        self.assertEqual(self.lines(), [(1, 1, 714, 1)])
 
     def test_the_gold_taken_leaves(self):
         self.box(SALE % 29.5, SALE % 28.5, OTHER % 1)
@@ -424,7 +425,7 @@ class Gold(unittest.TestCase):
         self.open()
         self.take(1, call='TakeInboxMoney(%d)')
         self.close()
-        self.assertEqual(self.lines(), [(3, 3, 1228, 1), (2, 2, 614, 1), (1, 1, 0, 1)])
+        self.assertEqual(self.lines(), [(3, 3, 1428, 1), (2, 2, 714, 1), (1, 1, 0, 1)])
 
     def test_only_the_gold_of_sales_counts(self):
         gift = '{sender="Friend", subject="for you", money=5000, daysLeft=20}'
@@ -432,7 +433,7 @@ class Gold(unittest.TestCase):
         self.box(gift, outbid, SALE % 29.5)
         self.open()
         self.close()
-        self.assertEqual(self.lines(), [(3, 3, 614, 1)])
+        self.assertEqual(self.lines(), [(3, 3, 714, 1)])
 
     def test_a_box_the_server_has_not_sent_yet_is_not_known(self):
         self.box()
@@ -445,10 +446,10 @@ class Gold(unittest.TestCase):
         self.open()
         self.lua.execute('TakeInboxMoney(1)')
         self.close()
-        self.assertEqual(self.lines(), [(1, 1, 614, 0)])
+        self.assertEqual(self.lines(), [(1, 1, 714, 0)])
 
     def test_a_sale_the_game_says_nothing_of_is_not_known(self):
-        self.box('{sender="AH", subject="Auction successful: Rough Stone", money=614, daysLeft=29, invoice={type="seller",'
+        self.box('{sender="AH", subject="Auction successful: Rough Stone", money=714, daysLeft=29, invoice={type="seller",'
                  'name="",player="",bid=646,buyout=646,deposit=100,cut=32,count=38}}')
         self.open()
         self.close()
@@ -459,7 +460,7 @@ class Gold(unittest.TestCase):
         self.open()
         self.lua.execute('TakeInboxItem(1, 1)')
         self.close()
-        self.assertEqual(self.lines(), [(2, 2, 614, 1)])
+        self.assertEqual(self.lines(), [(2, 2, 714, 1)])
 
     def test_a_look_after_the_window_closed_says_nothing(self):
         self.box(SALE % 29.5)
@@ -468,7 +469,7 @@ class Gold(unittest.TestCase):
         self.box()
         self.look()
         self.g.fire('PLAYER_LOGOUT')
-        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+        self.assertEqual(self.lines(), [(1, 1, 714, 1)])
         self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW', 17)     # open again, also when MAIL_SHOW does not come
         self.look()
         self.close()
@@ -478,7 +479,105 @@ class Gold(unittest.TestCase):
         self.box(SALE % 29.5)
         self.open()
         self.g.fire('PLAYER_LOGOUT')
-        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+        self.assertEqual(self.lines(), [(1, 1, 714, 1)])
+
+    # ---------------------------------------------------- the review of 0.31.2
+    BLIND = '{sender=nil, subject="Retrieving data", money=714, daysLeft=%s}'      # as the client shows a mail after a login
+
+    def test_a_mail_the_game_has_not_loaded_is_not_known(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.close()
+        self.reload()
+        self.box(self.BLIND % 29.5)
+        self.open()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 714, 1), (1, 1, 0, 0)])
+
+    def test_an_empty_list_before_the_server_answers_is_not_known_later_in_the_session_either(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.close()
+        self.box()
+        self.g.fire('MAIL_SHOW')
+        self.close()
+        self.assertEqual(self.lines()[1:], [(0, 0, 0, 0)])
+
+    def test_a_click_is_not_settled_by_a_box_that_is_not_loaded(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.reload()
+        self.box(self.BLIND % 29.5)
+        self.open()
+        self.box(SALE % 29.5)
+        self.look()
+        self.assertEqual(self.kinds(), ['as'])
+
+    def test_the_gold_that_comes_after_the_window_closed_corrects_the_line(self):
+        self.box(SALE % 29.5, SALE % 28.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.close()
+        self.lua.execute('_t = _t + 1; _money = _money + 5')
+        self.g.fire('PLAYER_MONEY')
+        self.lua.execute('_money = _money + 709')
+        self.g.fire('PLAYER_MONEY')
+        self.g.fire('PLAYER_MONEY')
+        self.assertEqual(self.lines(), [(2, 2, 1428, 0), (2, 2, 714, 1)])
+
+    def test_other_gold_corrects_nothing(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.close()
+        self.lua.execute('_money = _money + 715')
+        self.g.fire('PLAYER_MONEY')
+        self.lua.execute('_money = _money - 1')
+        self.g.fire('PLAYER_MONEY')
+        self.assertEqual(self.lines(), [(1, 1, 714, 0)])
+
+    def test_a_mail_that_stays_without_its_gold_is_known(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.box((SALE % 29.5).replace('money=714', 'money=0'))
+        self.look()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 0, 1)])
+
+    def test_a_refusal_that_names_nothing_leaves_two_clicks_not_known(self):
+        self.box(BACK % ('expired', 29.5), SALE % 28.5)
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1); TakeInboxMoney(2)')
+        self.g.fire('MAIL_FAILED')
+        self.close()
+        self.assertEqual(self.lines(), [(2, 2, 714, 0)])
+
+    def test_an_old_click_and_another_characters_are_not_waited_for(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.lua.execute('_t = _t + 61')
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 714, 1)])
+        self.lua.execute('PriceHeadDB.takes = {{i=1, key="k", base="seller:Rough Stone::646:100:32:38", at=_t, char="Else"}}')
+        self.g.fire('MAIL_SHOW')
+        self.close()
+        self.assertEqual(self.lines()[1:], [(1, 1, 714, 1)])
+
+    def test_a_sale_known_by_its_subject_alone_is_not_known(self):
+        self.box('{sender="AH", subject="Auction successful: ", money=714, daysLeft=29}')
+        self.open()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 0, 0)])
+
+    def test_an_update_without_the_window_is_no_look(self):
+        self.box(SALE % 29.5)
+        self.look()
+        self.g.fire('PLAYER_LOGOUT')
+        self.assertEqual(self.lines(), [])
+
 
 if __name__ == '__main__':
     unittest.main()

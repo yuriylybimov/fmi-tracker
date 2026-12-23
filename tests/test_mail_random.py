@@ -15,6 +15,7 @@ class Box:
     def __init__(self, seed):
         self.rnd, (self.lua, self.g) = random.Random(seed), R.boot()
         self.t = self.lua.eval('_t')
+        self.lies = []                                           # gold said to be certain that is not in the box
         self.server, self.client, self.sent = [], [], 0          # [expires, kind]; (mail, its days left as last told)
 
     def arrive(self, n):
@@ -25,8 +26,8 @@ class Box:
     def answer(self):
         self.client = [(m, (m[0] - self.t) / DAY) for m in self.server[:SHOWN]]
 
-    def look(self, *events):
-        rows = [BACK % days if m[1] == 'e' else SOLD % (('successful', days, 'seller') if m[1] == 's' else ('won', days, 'buyer'))
+    def look(self, *events, blind=False):
+        rows = ['{subject="Retrieving data", money=%d, daysLeft=%r}' % (0 if m[1] == 'e' else 600, days) if blind else BACK % days if m[1] == 'e' else SOLD % (('successful', days, 'seller') if m[1] == 's' else ('won', days, 'buyer'))
                 for m, days in self.client]
         self.lua.execute('_mail = {%s}; _mail_total = %d; _t = %d' % (', '.join(rows), len(self.server), self.t))
         for event in events or ('MAIL_INBOX_UPDATE',):
@@ -44,6 +45,10 @@ class Box:
         rnd = self.rnd
         if rnd.random() < .6 or not self.client:                 # else the game still has its last list
             self.answer()
+        if rnd.random() < .3:                                    # after a login: the mails are there, what they say is not
+            self.look('MAIL_SHOW', 'MAIL_INBOX_UPDATE', blind=True)
+            if rnd.random() < .3:
+                return self.close(blind=True)
         self.look('MAIL_SHOW', 'MAIL_INBOX_UPDATE')
         for _ in range(rnd.randint(0, 12)):
             self.t += rnd.randint(1, 4)
@@ -59,7 +64,14 @@ class Box:
                 self.g.fire('ADDON_LOADED', 'PriceHead')
                 self.g.fire('PLAYER_LOGIN')
                 self.look('MAIL_SHOW', 'MAIL_INBOX_UPDATE')
+        self.close()
+
+    def close(self, blind=False):
         self.g.fire('MAIL_CLOSED')
+        said = [r.split('|') for r in R.log(self.lua) if r.split('|')[1] == 'mb'][-1]
+        true = 600 * sum(m[1] == 's' for m, _ in self.client)
+        if said[7] == '1' and int(said[6]) != true or blind and true and said[7] == '1':
+            self.lies.append((said[6], true))
 
     def empty(self):
         while self.server:
@@ -69,7 +81,7 @@ class Box:
             while self.client:
                 self.t += 1
                 self.click(0)
-            self.g.fire('MAIL_CLOSED')
+            self.close()
 
     def logged(self):
         return len([r for r in R.log(self.lua) if r.split('|')[1] != 'mb'])
@@ -86,8 +98,8 @@ class RandomMail(unittest.TestCase):
                 box.t += box.rnd.choice([20, 700, 5000])
                 box.arrive(box.rnd.randint(0, 5))
             box.empty()
-            if box.logged() != box.sent:
-                wrong[seed] = (box.sent, box.logged())
+            if box.logged() != box.sent or box.lies:
+                wrong[seed] = (box.sent, box.logged(), box.lies)
         self.assertEqual(wrong, {})
 
 

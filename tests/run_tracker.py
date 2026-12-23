@@ -277,7 +277,7 @@ LibStub = setmetatable({ libs = { ["LibAHTab-1-0"] = fakeTab } }, { __call = fun
   if not lib and not silent then error("Cannot find a library instance of " .. tostring(major)) end
   return lib
 end })
-Enum.PlayerInteractionType = { Auctioneer = 21, Merchant = 5 }
+Enum.PlayerInteractionType = { Auctioneer = 21, Merchant = 5, MailInfo = 17 }
 function hooksecurefunc(a, b, c)
   local t, name, fn = _G, a, b
   if type(a) == "table" then t, name, fn = a, b, c end

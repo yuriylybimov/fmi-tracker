@@ -162,7 +162,7 @@ ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton }
 -- follow it. The merchant opening is finished in Ledger.lua (it must write its Dbg line after the button).
 ns.On("MAIL_SHOW", function() safe(UpdateSaveButton) end)
 ns.On("MAIL_INBOX_UPDATE", function() safe(UpdateSaveButton) end)
-ns.On("MAIL_CLOSED", function()
+ns.OnMailClosed(function()
   safe(UpdateSaveButton)
   safe(OfferSave)
   safe(AutoSync)

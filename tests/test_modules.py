@@ -114,5 +114,15 @@ class Namespace(unittest.TestCase):
         self.assertEqual(lua.eval('_n'), 101)
 
 
+class Version(unittest.TestCase):
+    def test_ph_names_the_version_of_the_toc(self):
+        """0.31.0 (owner, in the game): the toc was raised, Core.lua was not, and /ph still said 0.30.4."""
+        import re
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent
+        toc = re.search(r'^## Version: (.+)$', (root / 'PriceHead.toc').read_text(encoding='utf-8'), re.M)[1].strip()
+        self.assertEqual(re.search(r'^local VERSION = "(.+)"$', (root / 'Core.lua').read_text(encoding='utf-8'), re.M)[1], toc)
+
+
 if __name__ == '__main__':
     unittest.main()

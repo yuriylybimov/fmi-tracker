@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.31.1 (23 Dec 2026)
+- **AH profit in the profession window is now for the quality you would make.** It took the lowest quality of the result, so
+  the window said +80g where the tooltip said +199g. It follows the reagents you put in and concentration, and changes
+  when they do. A potion's better quality, which is another item, has its own price.
+- Craft cost counts the reagents put into the recipe at their own prices, optional ones too. With nothing put in (or not
+  enough) it is still the cheapest rank of each.
+
 ## 0.31.0 (23 Dec 2026)
 - **A piece that is not on the auction house now shows its own last price** (owner: a cape "of the Bear" showed "Any suffix 1g 04s – 5g 21s"
   although that very suffix was listed that morning): `PH Last price (6 h ago)   1g 04s 94c`, for a random suffix on WoW Forever and

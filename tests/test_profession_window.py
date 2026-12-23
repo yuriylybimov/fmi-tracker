@@ -27,6 +27,7 @@ function open_window()
   form.OptionalReagents:Hide()
   form.GetRecipeInfo = function() return _recipe and { recipeID = _recipe } end
   form.Init = function() end
+  form.UpdateDetailsStats, form.UpdateOutputItem = function() end, function() end
   ProfessionsFrame = { CraftingPage = { SchematicForm = form } }
   fire("TRADE_SKILL_SHOW")
 end
@@ -144,6 +145,78 @@ class ProfessionWindow(unittest.TestCase):
         self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +44s 50c')
         tip = [plain(l[2]) for l in self.ev('PriceHead.tooltipLines(2770)').values() if plain(l[1]) == 'PH Craft cost']
         self.assertEqual(tip, ['3s (+44s 50c)'])
+
+    # a result of three qualities, as Courtly Shoulders on 23 Dec: the game names the lowest one unless it is told the
+    # reagents put in and the quality expected
+    QUALITIES = '''
+made, focus, noFocus, infos = 2, false, false, {}
+ns.Prices.variants = function(_, _, link)
+  return ({ q1 = {890000, 890000, 5}, q2 = {2140100, 2140100, 9}, q3 = {24999900, 24999900, 1} })[link], {}
+end
+C_TradeSkillUI.GetCraftingOperationInfo = function(id, reagents, guid, withFocus)
+  asked = { id, reagents == infos, guid }
+  if withFocus and noFocus then return nil end
+  return { craftingQuality = made + (withFocus and 1 or 0) }
+end
+C_TradeSkillUI.GetRecipeOutputItemData = function(id, reagents, guid, quality)
+  return { hyperlink = "q" .. ((quality or 11) - 10) }
+end
+WOW_PROJECT_ID = 1; PriceHeadAppData.versions = {}
+_recipe = 1; open_window()
+form.GetTransaction = function() return {
+  CreateCraftingReagentInfoTbl = function() return infos end, GetAllocationItemGUID = function() return "guid" end,
+  IsApplyingConcentration = function() return focus end,
+  SetApplyConcentration = function() error("the addon never changes the craft") end } end
+form.GetRecipeInfo = function() return { recipeID = _recipe, qualityIDs = { 11, 12, 13 } } end
+'''
+
+    def test_the_profit_is_of_the_quality_you_would_make(self):
+        """Owner, in the game: the tooltip said +199g (the expected quality, 214g), the window +80g (the lowest one, 89g)."""
+        self.run_(self.QUALITIES + 'pick(1)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +203g 27s 95c')
+        self.assertEqual(list(self.ev('asked').values()), [1, True, 'guid'])
+        self.run_('focus = true; pick(1)')                            # with concentration: one quality higher
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +2374g 96s 05c')
+        self.run_('noFocus = true; pick(1)')                          # not enough of it: as without it
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +203g 27s 95c')
+        self.run_('C_TradeSkillUI.GetCraftingOperationInfo = function() error("x") end; pick(1)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +84g 52s')      # the game does not say: its own answer
+
+    def test_a_change_in_the_window_changes_the_profit_without_another_click(self):
+        self.run_(self.QUALITIES + '_timers = {}; pick(1); made = 1; form:UpdateDetailsStats(); form:UpdateOutputItem()')
+        self.assertEqual(self.ev('#_timers'), 1)                      # once a frame, however often the game redraws
+        self.run_('_timers[1]()')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +84g 52s')
+        self.run_('form:UpdateDetailsStats()')
+        self.assertEqual(self.ev('#_timers'), 2)
+
+    def test_the_cost_is_of_the_reagents_put_in(self):
+        """A better quality comes from better reagents: its price never stands beside the cost of the cheapest ones."""
+        self.run_(self.QUALITIES + '''
+PriceHeadAppData.items[2590], PriceHeadAppData.items[50] = {1000, 1000, 5}, {20000, 20000, 5}
+_recipes[1].reagentSlotSchematics = {
+  { reagentType = 1, dataSlotIndex = 1, quantityRequired = 6, reagents = { { itemID = 2589 }, { itemID = 2590 } } },
+  { reagentType = 0, dataSlotIndex = 2, quantityRequired = 1, reagents = { { itemID = 50 }, { itemID = 51 } } } }
+pick(1)''')
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 3s')            # nothing put in: the cheapest rank
+        self.run_('infos = {{reagent = {itemID = 2590}, dataSlotIndex = 1, quantity = 4}, '
+                  '{reagent = {itemID = 2589}, dataSlotIndex = 1, quantity = 2}}; pick(1)')
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 41s')
+        self.run_('infos[1].quantity = 1; pick(1)')                                # not all of them: the cheapest rank
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 3s')
+        self.run_('infos = {{itemID = 50, dataSlotIndex = 2, quantity = 1}}; pick(1)')       # an optional one costs too
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 2g 03s')
+        self.run_('infos[1].itemID = 51; pick(1)')
+        self.assertEqual(self.shown(), 'No AH price for #51')
+        self.run_('C_Item.GetItemInfo = function() return "Spark", "", 1, 1, 1, "", "", 1, "", 0, 0, 0, 0, 1 end; pick(1)')
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 3s')            # a Spark: bound, it is never bought
+
+    def test_a_better_quality_that_is_another_item_has_its_own_price(self):
+        self.run_(self.QUALITIES + 'PriceHeadAppData.items[2771] = {50000, 50000, 5}; '
+                  'ns.Prices.variants = function() return nil, {} end; '
+                  'C_TradeSkillUI.GetRecipeOutputItemData = function(_, _, _, q) '
+                  'return {hyperlink = "|Hitem:" .. (q == 12 and 2771 or 2770) .. "::::::::70|h[X]|h"} end; pick(1)')
+        self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +4g 72s')
 
     def test_one_craft_of_several_is_the_whole_craft(self):           # the window lists the reagents of one craft
         self.run_('_recipes[1].quantityMin = 5; _recipe = 1; open_window()')

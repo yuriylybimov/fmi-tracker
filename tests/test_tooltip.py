@@ -737,6 +737,16 @@ class ItemTooltip(unittest.TestCase):
         for c in calls:
             self.assertEqual([round(x, 2) for x in c[2:5]], list(ORANGE))
 
+    def test_the_result_is_asked_for_as_the_game_asks_for_its_tooltip(self):
+        """0.31.1: with the reagents and the quality expected, else the game names the lowest quality."""
+        self.app_data()
+        self.run_('GameTooltip = {SetRecipeResultItem = function() end, AddDoubleLine = function() end, AddLine = function() end}; '
+                  '_G.GameTooltip = GameTooltip; C_TradeSkillUI = {GetRecipeSchematic = function(_, _, level) _level = level; '
+                  'return {outputItemID = 2770, quantityMin = 1, reagentSlotSchematics = {}} end, '
+                  'GetRecipeOutputItemData = function(...) _asked = {...} end}; fire("PLAYER_LOGIN"); _infos = {}; '
+                  'GameTooltip:SetRecipeResultItem(1, _infos, "guid", 3, 12)')
+        self.assertTrue(self.ev('_asked[1] == 1 and _asked[2] == _infos and _asked[3] == "guid" and _asked[4] == 12 and _level == 3'))
+
     def test_the_profession_window_takes_the_cheapest_rank_of_a_slot(self):
         self.app_data()                                          # the item's own craft line does so since 0.24.0
         got = [(plain(a), plain(b)) for a, b in (l.values() for l in self.ev('PriceHead.craftLines')(

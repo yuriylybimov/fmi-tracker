@@ -393,5 +393,92 @@ class Mail(unittest.TestCase):
         self.assertEqual(self.kinds(), ['as'] * 3)
 
 
+class Gold(unittest.TestCase):
+    """0.31.2: the gold of the player's sales still in the box, with its time: mb|0||shown|on the server|gold|known."""
+
+    setUp, box, look, open, take = Mail.setUp, Mail.box, Mail.look, Mail.open, Mail.take
+
+    def lines(self):
+        return [tuple(int(x) for x in r.split('|')[4:8]) for r in R.log(self.lua) if r.split('|')[1] == 'mb']
+
+    def close(self):
+        self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 17)
+
+    def test_the_window_that_closes_is_the_mailbox(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 5)      # a merchant
+        self.assertEqual(self.lines(), [])
+        self.close()
+        self.close()
+        self.g.fire('MAIL_CLOSED')                                   # a client that sends both
+        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+
+    def test_the_gold_taken_leaves(self):
+        self.box(SALE % 29.5, SALE % 28.5, OTHER % 1)
+        self.open()
+        self.close()
+        self.open()
+        self.take(1, call='TakeInboxMoney(%d)')
+        self.close()
+        self.open()
+        self.take(1, call='TakeInboxMoney(%d)')
+        self.close()
+        self.assertEqual(self.lines(), [(3, 3, 1228, 1), (2, 2, 614, 1), (1, 1, 0, 1)])
+
+    def test_only_the_gold_of_sales_counts(self):
+        gift = '{sender="Friend", subject="for you", money=5000, daysLeft=20}'
+        outbid = '{sender="AH", subject="Outbid on Linen Cloth", money=700, daysLeft=20}'
+        self.box(gift, outbid, SALE % 29.5)
+        self.open()
+        self.close()
+        self.assertEqual(self.lines(), [(3, 3, 614, 1)])
+
+    def test_a_box_the_server_has_not_sent_yet_is_not_known(self):
+        self.box()
+        self.g.fire('MAIL_SHOW')
+        self.close()
+        self.assertEqual(self.lines(), [(0, 0, 0, 0)])
+
+    def test_a_click_the_server_has_not_answered_is_not_known(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 614, 0)])
+
+    def test_a_sale_the_game_says_nothing_of_is_not_known(self):
+        self.box('{sender="AH", subject="Auction successful: Rough Stone", money=614, daysLeft=29, invoice={type="seller",'
+                 'name="",player="",bid=646,buyout=646,deposit=100,cut=32,count=38}}')
+        self.open()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 0, 0)])               # it waits for its name: not logged, so not counted
+
+    def test_a_click_on_an_item_leaves_the_gold_known(self):
+        self.box(BACK % ('expired', 29.5), SALE % 28.5)
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1)')
+        self.close()
+        self.assertEqual(self.lines(), [(2, 2, 614, 1)])
+
+    def test_a_look_after_the_window_closed_says_nothing(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.close()
+        self.box()
+        self.look()
+        self.g.fire('PLAYER_LOGOUT')
+        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+        self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_SHOW', 17)     # open again, also when MAIL_SHOW does not come
+        self.look()
+        self.close()
+        self.assertEqual(self.lines()[1:], [(0, 0, 0, 1)])
+
+    def test_a_reload_at_the_open_box_keeps_the_gold(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.g.fire('PLAYER_LOGOUT')
+        self.assertEqual(self.lines(), [(1, 1, 614, 1)])
+
 if __name__ == '__main__':
     unittest.main()

@@ -99,7 +99,11 @@ local function pack(...) return { n = select("#", ...), ... } end
 -- 0.25.0: what the last look at the box saw, shown and waiting on the server (over 50 mails the game shows 50); logged
 -- as one `mb` line when the box closes, so the app knows whether every mail could be read (21 Dec, Retail: 28 posts
 -- stayed unpaid because their mails were past the 50 shown)
-local box = nil
+-- 0.31.2: with it the gold of the player's sales that lies in the box. Only sales already logged: so what the log says was
+-- sold and what came to the character add up. `known`: the server has sent the box, every sale in it is counted and no
+-- click waits for its answer.
+local box = nil               -- {num, total, gold, known}
+local shut = false            -- the window closed: what the game says of the box now is no look at it
 
 -- 0.27.0: cash on delivery. What each mail of the box asks for, read at every look: once it is taken the mail answers
 -- nothing any more. Logged only when the gold really goes (codPaid), so a mail returned or refused is no purchase.
@@ -429,7 +433,7 @@ function ScanMail(answered)
   if not GetInboxNumItems then return end
   local num, total = GetInboxNumItems()
   num = num or 0
-  box = { num = num, total = math.max(total or num, num) }
+  box = { num = num, total = math.max(total or num, num), gold = 0, known = false }
   local t = now()
   local order, groups, unread, expiry = {}, {}, {}, expiryOf(t, num)
   DB.seenN = DB.seenN or {}
@@ -484,6 +488,31 @@ function ScanMail(answered)
       if not mail.key and not mail.waits then record(mail) end
     end
   end
+  if shut then box = nil; return end
+  box.known = loaded
+  local sold = prefixOf(AUCTION_SOLD_MAIL_SUBJECT)
+  for i = 1, num do
+    local _, _, _, subject, money = GetInboxHeaderInfo(i)
+    local mail = shown[i]
+    if type(money) == "number" and money > 0 then
+      if mail and mail.key and mail.r[1] == "seller" then
+        box.gold = box.gold + money
+      elseif (mail and mail.r[1] == "seller") or (not mail and sold and type(subject) == "string" and subject:sub(1, #sold) == sold) then
+        box.known = false                                        -- a sale not logged yet
+      end
+    end
+  end
+end
+
+-- mb|0||shown|on the server|gold of the sales in it|known: the box was read whole when the first two are equal
+local function boxClosed()
+  if not box then return end
+  for _, c in ipairs(DB.takes or {}) do
+    if c.char == ns.char() and now() - c.at <= TAKE_WAIT and tostring(c.base):sub(1, 7) == "seller:" then box.known = false end
+  end
+  local b = box
+  box = nil
+  ns.LogQuiet("mb", 0, "", b.num, b.total, b.gold, b.known and 1 or 0)
 end
 
 -- ---------------------------------------------------------------- vendors
@@ -663,16 +692,22 @@ local function mailOpened(answered)
   safe(ScanMail, answered)
   safe(ns.Holdings.mailItems)
 end
-ns.On("MAIL_SHOW", function() mailOpened(false) end)
+ns.On("MAIL_SHOW", function() shut = false; mailOpened(false) end)
 ns.On("MAIL_INBOX_UPDATE", function() mailOpened(true) end)
-ns.On("MAIL_CLOSED", function()
-  ns.host = nil
-  if box then
-    -- mb|0||shown|on the server: the box was read whole when the two are equal
-    safe(ns.LogQuiet, "mb", 0, "", box.num, box.total, 0, 0)
-    box = nil
-  end
+-- 0.31.2: MAIL_CLOSED does not come any more (since 10.0), so no `mb` line was ever written; the game says that a window
+-- closed with one event for all of them.
+local MAILBOX = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.MailInfo or 17
+function ns.OnMailClosed(fn)
+  ns.On("MAIL_CLOSED", fn)
+  ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(kind) if kind == MAILBOX then fn() end end)
+end
+ns.OnMailClosed(function()
+  if ns.host == "mail" then ns.host = nil end
+  safe(boxClosed)
+  shut = true
 end)
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(kind) if kind == MAILBOX then shut = false end end)
+ns.On("PLAYER_LOGOUT", function() safe(boxClosed) end)       -- a /reload at the open box
 ns.On("MERCHANT_SHOW", function()
   merchant, leaving = { bags = bagCounts(), money = GetMoney(), repair = repairCost(), repairing = GetTime() - early < 3 or nil }, nil
   lastMoney = GetMoney()

@@ -45,6 +45,10 @@ not certain, nothing is written.
 
 * `<character>`: `Name-Realm` on Retail, `Name Surname` in WoW Forever.
 * A holdings key is the item id, or the string `"v<itemId>"` for a variant (bonus ids, enchant, gems or suffix): never treat it as the plain item.
+* `mb` (0.25.0, written since 0.31.2): the mailbox when it closed: `ts|mb|0||shown|on the server|gold|known|character`. `gold` is
+  the copper of the player's sales in the box (the returned deposit included), only of sales that have their `as` line;
+  other mails' gold is not in it. `known` is 1 when the server had sent the box, every sale was counted and no click was
+  waiting for its answer; 0: do not use `gold`. With more on the server than shown it is the gold of the mails shown.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
 

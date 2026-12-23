@@ -565,6 +565,59 @@ class Gold(unittest.TestCase):
         self.g.fire('MAIL_SHOW')
         self.close()
         self.assertEqual(self.lines()[1:], [(1, 1, 714, 1)])
+    FRIEND = '{sender="Friend", subject="gear", money=0, daysLeft=20, att={2589, 5}}'
+
+    def test_a_click_made_before_the_name_came_is_waited_for(self):
+        self.box((SALE % 29.5).replace('name="Rough Stone"', 'name=""'))
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.box(SALE % 29.5)
+        self.look()
+        self.close()
+        self.assertEqual(self.lines(), [(1, 1, 714, 0)])
+        self.lua.execute('_t = _t + 1; _money = _money + 714')
+        self.g.fire('PLAYER_MONEY')
+        self.assertEqual(self.lines()[1:], [(1, 1, 0, 1)])
+
+    def test_a_refused_item_of_a_friend_leaves_the_sale_waited_for(self):
+        for said in ((), (2589,)):
+            with self.subTest(said):
+                self.setUp()
+                self.box(self.FRIEND, SALE % 29.5)
+                self.open()
+                self.lua.execute('TakeInboxMoney(2); TakeInboxItem(1, 1)')
+                self.g.fire('MAIL_FAILED', *said)
+                self.close()
+                self.assertEqual(self.lines(), [(2, 2, 714, 0)])
+
+    def test_a_sale_seen_after_closing_ends_the_wait_for_the_gold(self):
+        self.box(SALE % 29.5)
+        self.open()
+        self.lua.execute('TakeInboxMoney(1)')
+        self.close()
+        self.box((SALE % 29.9).replace('646', '900').replace('714', '968'))
+        self.look()
+        self.lua.execute('_t = _t + 1; _money = _money + 714')
+        self.g.fire('PLAYER_MONEY')
+        self.assertEqual((self.kinds().count('as'), self.lines()), (2, [(1, 1, 714, 0)]))
+
+    def test_a_refusal_is_forgotten_when_every_click_is_answered(self):
+        self.box(BACK % ('expired', 29.5), SALE % 28.5)
+        self.open()
+        self.lua.execute('TakeInboxItem(1, 1); TakeInboxMoney(2)')
+        self.g.fire('MAIL_FAILED')
+        self.box()
+        self.look()
+        self.close()
+        self.assertEqual(self.lines(), [(0, 0, 0, 1)])
+
+    def test_a_mail_without_a_subject_does_not_stop_the_log(self):
+        self.box(SALE % 29.5, '{sender="Friend", subject="", money=0, daysLeft=20}')
+        self.open()
+        self.take(1, call='TakeInboxMoney(%d)')
+        self.lua.execute('table.insert(_mail, %s)' % (SALE % '29.5 - 2 / 86400'))
+        self.look()
+        self.assertEqual(self.kinds(), ['as', 'as'])
 
     def test_a_sale_known_by_its_subject_alone_is_not_known(self):
         self.box('{sender="AH", subject="Auction successful: ", money=714, daysLeft=29}')

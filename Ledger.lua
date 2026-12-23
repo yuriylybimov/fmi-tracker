@@ -105,11 +105,10 @@ local function pack(...) return { n = select("#", ...), ... } end
 local box = nil               -- {num, total, gold, known}
 local shut = true             -- the window is closed: what the game says of the box now is no look at it
 local settling = nil          -- the line said "not certain" for a click alone: {num, total, gold, money, sum, at}, until its gold comes
-local doubt = nil             -- when the game refused one of several clicks and did not say which
 
 -- After a login or a /reload the game shows a mail before it knows what it says: its gold is there, its subject is this.
 local function notLoaded(subject)
-  return type(subject) ~= "string" or subject == "" or subject == "Retrieving data" or subject == RETRIEVING_DATA
+  return type(subject) ~= "string" or subject == "Retrieving data" or subject == RETRIEVING_DATA
 end
 
 -- 0.27.0: cash on delivery. What each mail of the box asks for, read at every look: once it is taken the mail answers
@@ -364,6 +363,7 @@ end
 -- One more equal mail than logged so far: a new sale, purchase or lot back.
 local function record(mail)
   local t, i = now(), mail.i
+  if shut then settling = nil end                           -- the box is not what it was at closing
   mail.key = mail.base .. ":" .. mail.minute .. "@" .. ns.char()
   DB.seenN[mail.key] = DB.seen[mail.key] and (DB.seenN[mail.key] or 1) + 1 or 1
   DB.seen[mail.key] = t
@@ -383,10 +383,11 @@ end
 -- A click on a mail (its money, an item, delete): remembered until the mail has left the box or the answer is overdue.
 -- In the file, so a /reload right after the click does not lose it.
 local ScanMail
+local otherClick = nil                                      -- when a mail of no auction was clicked last: a refusal may be of it
 local function clicked(i)
   if shown[i] and shown[i].waits then ScanMail() end        -- its name may have come since the look
   local mail = shown[i]
-  if not mail then return end
+  if not mail then otherClick = now(); return end
   if not mail.key then                                      -- without its name: there will be no other look. Its equals in
     for k = 1, GetInboxNumItems() or 0 do                   -- the box with it, else they would pass for this one
       local other = shown[k]
@@ -401,14 +402,17 @@ local function clicked(i)
   DB.takes[#DB.takes + 1] = { i = i, key = mail.key, base = mail.base, subject = mail.subject, item = item, at = now(), char = ns.char(), money = mail.money }
 end
 
--- The game refused a take (full bags): the newest click, on the item it names when one holds it.
+-- The game refused a take (full bags). Dropped only when it can be of one click alone: one kept too long does no harm (its
+-- mail is still in the box, so it is not taken), one dropped wrongly was a mail that was taken.
 local function refused(item)
-  local takes, t, hit, waiting = DB.takes or {}, now(), nil, 0
+  local takes, t, hit = DB.takes or {}, now(), nil
+  if otherClick and t - otherClick <= TAKE_WAIT then return end
   for k, c in ipairs(takes) do
-    if c.char == ns.char() and t - c.at <= TAKE_WAIT then waiting = waiting + 1 end
-    if c.char == ns.char() and t - c.at <= TAKE_WAIT and (not hit or item == nil or c.item == item or takes[hit].item ~= item) then hit = k end
+    if c.char == ns.char() and t - c.at <= TAKE_WAIT and (item == nil or c.item == nil or c.item == item) then
+      if hit then return end
+      hit = k
+    end
   end
-  if item == nil and waiting > 1 then doubt = t end
   if hit then table.remove(takes, hit) end
 end
 
@@ -508,7 +512,7 @@ function ScanMail(answered)
     if type(money) == "number" and money > 0 then
       if mail and mail.key and mail.r[1] == "seller" then
         box.gold = box.gold + money
-      elseif (mail and mail.r[1] == "seller") or (not mail and (notLoaded(subject) or (sold and subject:sub(1, #sold) == sold))) then
+      elseif (mail and mail.r[1] == "seller") or (not mail and (notLoaded(subject) or subject == "" or (sold and subject:sub(1, #sold) == sold))) then
         box.known = false                                        -- a sale not logged yet, or a mail that may be one
       end
     end
@@ -522,12 +526,16 @@ local function boxClosed()
   box = nil
   for _, c in ipairs(DB.takes or {}) do
     if c.char == ns.char() and t - c.at <= TAKE_WAIT and tostring(c.base):sub(1, 7) == "seller:" then
+      local found = false
       for _, mail in pairs(shown) do                         -- a mail that stays without its gold: the click was answered
-        if mail.base == c.base and (mail.money or 0) > 0 then sum = sum + mail.money; break end
+        if mail.base == c.base or mail.blank == c.base then
+          found = true
+          if (mail.money or 0) > 0 then sum = sum + mail.money; break end
+        end
       end
+      if not found then b.known = false end
     end
   end
-  if doubt and t - doubt <= TAKE_WAIT then b.known = false end
   if sum > 0 then
     if b.known then settling = { num = b.num, total = b.total, gold = b.gold, money = GetMoney(), sum = sum, at = t } end
     b.known = false

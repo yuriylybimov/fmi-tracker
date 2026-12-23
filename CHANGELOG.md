@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.31.0 (23 Dec 2026)
+- **A piece that is not on the auction house now shows its own last price** (owner: a cape "of the Bear" showed "Any suffix 1g 04s – 5g 21s"
+  although that very suffix was listed that morning): `PH Last price (6 h ago)   1g 04s 94c`, for a random suffix on WoW Forever and
+  an item level and suffix on Retail that was listed within a day before the prices. Shift adds the range of the others. After
+  a day it is **PH Any suffix** / **PH Any version** as before.
+- Why a day: over 9 days on two Forever houses, when a suffix came back its own last price was within 1.5x of the new one in
+  63-66 % of the cases and the cheapest other suffix in 47-53 %; after three days the others are as good. These are asks, not sales.
+- It needs the prices of app v1324 (`gone` in docs/FORMAT.md). Nothing else is weighed against that price.
+
 ## 0.30.4 (23 Dec 2026)
 - `/ph craft off` hides Craft cost and AH profit in the profession window, `/ph craft on` brings them back. The choice is
   kept. `/ph tooltip off` is now only about the tooltips.

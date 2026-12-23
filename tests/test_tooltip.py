@@ -702,7 +702,7 @@ class ItemTooltip(unittest.TestCase):
         self.assertIn('step 1, the in-game scan', self.ev('table.concat(_said, "\\n")'))
         self.full_scan(2000000 - 60, gear={14121: {'Lodestone Hoop of the Bear': (8000, 1, 1)}}, looked=[14121])
         self.run_('PriceHeadAppData["vn"] = {}; _said = {}; SlashCmdList["PRICEHEAD"]("why")')
-        self.assertIn('step 3, any suffix', self.ev('table.concat(_said, "\\n")'))
+        self.assertIn('step 4, any suffix', self.ev('table.concat(_said, "\\n")'))
 
     def test_the_command_is_ph_only(self):
         self.assertEqual(self.ev('SLASH_PRICEHEAD1'), '/ph')

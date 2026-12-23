@@ -111,7 +111,7 @@ local function data(house, goods)
   return {
     public = true, at = house.at, house = house.house, region = house.region, items = items, vn = {},
     crafts = shared.crafts, craftsr = shared.craftsr, taught = shared.taught,
-    suffixes = house.suffixes, versions = house.versions, pets = house.pets, bonus = shared.bonus or {},
+    suffixes = house.suffixes, versions = house.versions, pets = house.pets, gone = house.gone, bonus = shared.bonus or {},
   }
 end
 
@@ -136,14 +136,24 @@ local function split(line, number)
   return own, others
 end
 
+local function numberOf(A, link)
+  if not A.versions then return link and suffixIn(link, A.bonus or {}) end
+  if (tonumber(fields(link or "")[7]) or 0) ~= 0 then return nil end      -- a suffix of the old kind: not in the data
+  local level = levelOf(link)
+  return level and 1000 * (suffixIn(link, A.bonus or {}) or 0) + level
+end
+
 local function variants(A, itemId, link)
-  local number
-  if not A.versions then number = link and suffixIn(link, A.bonus or {})
-  elseif (tonumber(fields(link or "")[7]) or 0) == 0 then       -- else a suffix of the old kind: not in the data
-    local level = levelOf(link)
-    number = level and 1000 * (suffixIn(link, A.bonus or {}) or 0) + level
-  end
-  return split(lineOf(A.versions or A.suffixes or "\n", itemId), number)
+  return split(lineOf(A.versions or A.suffixes or "\n", itemId), numberOf(A, link))
+end
+
+-- 0.31.0: the piece of this link was on sale within a day before the prices, but not in them: {its last price, when}
+local function last(A, itemId, link)
+  local line = type(A.gone) == "string" and tonumber(A.at) and lineOf(A.gone, itemId)
+  local number = line and numberOf(A, link)
+  if not number then return nil end
+  local v = split(line, number)
+  return v and v[1] and v[2] and { v[1], A.at - v[2] * 60 } or nil
 end
 
 -- a caged battle pet: this species, quality (0 poor .. 5) and level, and the others of the species
@@ -207,4 +217,4 @@ local function elsewhere(A)
   return (home.faction and (faction == "Horde" or faction == "Alliance") and faction ~= home.faction) or false
 end
 
-ns.Prices = { recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, pet = pet }
+ns.Prices = { recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet }

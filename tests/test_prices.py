@@ -301,6 +301,43 @@ class Prices(unittest.TestCase):
         self.boot(SHARED % NOW, lone)
         self.assertEqual(self.lines(14121, OTHER)[0], ('PH Any suffix (2 h ago)', '4s · 3 listed'))
 
+    def gone(self, minutes, shift=False, bound=None, link=None, **scan):
+        """Forever: this suffix (3) is not on sale, the file has its last price; suffix 2 is on sale."""
+        house = HORDE.replace(';3:450:400:3', '').replace(' }', ',\ngone = [=[\n\n14121,3:470:%d\n]=] }' % minutes)
+        self.boot(SHARED % NOW, house, **scan)
+        import test_tooltip
+        got = self.lua.eval('ns.Tooltip.lines')(14121, link or GERMAN, bound, None, shift)
+        return [tuple(test_tooltip.plain(v) for v in line.values()) for line in got.values()]
+
+    def test_a_suffix_that_was_on_sale_within_a_day_shows_its_last_price(self):
+        """Owner, 23.12: 'Arachnidian Cape of the Bear', sold out that morning, showed only the range of the others."""
+        self.assertEqual(self.gone(240), [('PH Last price (6 h ago)', '4s 70c')])
+        self.assertEqual(self.gone(240, shift=True), [('PH Last price (6 h ago)', '4s 70c'), ('PH Any suffix (2 h ago)', '90c · 1 listed')])
+        self.assertEqual(self.gone(240, shift=True, bound=True), [('PH Last price (6 h ago)', '4s 70c')])
+        self.assertEqual(self.gone(240, link=OTHER), [('PH Price (2 h ago)', '90c · 1 listed')])
+
+    def test_the_last_price_is_measured_from_the_newest_look(self):
+        """A day before the look that did not find it (the scan's, when it is newer), not before now: the file is of once a day."""
+        scan = ('PriceHeadDB.scan = { at = %d, items = {}, gear = {}, gearIds = { [14121] = true }, faction = "Horde", '
+                'char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 60))
+        self.assertEqual(self.gone(1430)[0][0], 'PH Last price (25 h ago)')
+        self.assertEqual(self.gone(1430, after=scan), [('PH Any suffix (2 h ago)', '90c · 1 listed')])
+        self.assertEqual(self.gone(240, after=scan)[0][0], 'PH Last price (6 h ago)')
+
+    def test_the_last_price_of_the_apps_own_data(self):
+        app = ('PriceHeadAppData = { items = {}, at = %d, bonus = { [12718] = 3 }, vn = { ["Reif der Ausdauer"] = { 90, 90, 1 } }, '
+               'gone = "\\n14121,3:470:240\\n" }' % (NOW - 7200))
+        self.boot(before=app)
+        self.assertEqual(self.lines(14121, GERMAN), [('PH Last price (6 h ago)', '4s 70c')])
+        self.assertEqual(self.lua.eval('ns.Tooltip.step()'), 'last')
+        self.assertIsNotNone(self.lua.eval('ns.L.tip.why.last'))
+
+    def test_the_last_price_of_a_retail_level(self):
+        """Another level's last price is not this one's; it also answers where nothing of the item is on sale."""
+        for level, want in ((642, ('PH Last price (6 h ago)', '4s 70c')), (639, ('PH Not seen on the AH (2 h ago)',))):
+            self.retail(level, levels='\n]=],\ngone = [=[\n\n14121,3642:470:240\n')
+            self.assertEqual(self.lines(14121, GERMAN)[0], want)
+
     def test_old_prices_are_not_shown(self):
         self.boot(SHARED % NOW, prices('forever', '"pvp"', 'Horde #113', '\n2770,125,120,300,,,\n', 'Horde', at=NOW - 3 * 86400))
         self.assertEqual(self.lines(2770), [('PH Price (3 d ago)', '1s 25c')])

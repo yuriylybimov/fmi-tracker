@@ -319,7 +319,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   if retail and not variant then
     local own, rest = nil, {}
     if levels then own, rest = ns.Prices.variants(A, itemId, link) end
-    variant = own ~= nil or #rest > 0 or (not (A.items and A.items[itemId]) and scanHere(DAY) and next(ns.Scan.gear(itemId) or {}) ~= nil)
+    variant = own ~= nil or #rest > 0 or ns.Prices.last(A, itemId, link) ~= nil or (not (A.items and A.items[itemId]) and scanHere(DAY) and next(ns.Scan.gear(itemId) or {}) ~= nil)
   end
   local anyLabel = retail and T.anyVersion or T.anySuffix
   local out = {}
@@ -331,6 +331,7 @@ local function TooltipLines(itemId, link, bound, stack, shift)
   end
   -- the prices: each with its source {at = when}
   local minP, minSrc, realP, realSrc, others, othersSrc, change, it
+  local last                                    -- 0.31.0: {price, when} of a variant that is not on sale now
   local listed                                  -- 0.21.0: the units on the AH, from the same data as the price
   -- 0.15.1 (owner, 7.12): a bound piece (worn, soulbound) shows its price too: what it is worth, what a new one costs.
   -- It cannot be sold, so it gets no Sells line and no "not seen", and disenchanting is never green against that price.
@@ -353,12 +354,12 @@ local function TooltipLines(itemId, link, bound, stack, shift)
       local looked = not levels and at and ns.Scan.gearLooked(itemId)
       local r, from = othersOf(itemId, not retail and full or nil, looked, nil, link)
       if not r and levels and at then r, from = othersOf(itemId, nil, true, nil, link) end    -- the scan knows its name
-      if r then
-        lastStep = "others"
-        others, othersSrc = r, (from == "scan") and { at = at } or { at = A.at }
-      else
-        lastStep = "none"
-      end
+      if r then others, othersSrc = r, (from == "scan") and { at = at } or { at = A.at } end
+      -- 0.31.0: its own last price, when it was listed within a day before the newest look that did not find it. The
+      -- app's data has no older one; the scan may have looked later
+      last = ns.Prices.last(A, itemId, link)
+      if last and looked and at - last[2] > DAY then last = nil end
+      lastStep = last and "last" or r and "others" or "none"
     end
   else
     it = A.items and A.items[itemId]
@@ -426,6 +427,11 @@ local function TooltipLines(itemId, link, bound, stack, shift)
         row(label, anyValue(r))
       end
     end
+  elseif last then
+    -- 0.31.0 (owner, 23.12): "Last price (6 h ago)", nobody's ask any more: only to be read, so disenchanting, the vendor
+    -- and the craft are not weighed against it. The range of the others on Shift, as over a priced variant
+    row(aged(T.lastPrice, { at = last[2] }), coins(last[1], true))
+    if shift and others and not bound then row(aged(anyLabel, othersSrc), anyValue(others)) end
   elseif others then
     row(aged(anyLabel, othersSrc), anyValue(others))
   elseif not bound and sellable(itemId, link) then

@@ -14,6 +14,7 @@ L.tip = {
   anyVersion = "Any version",     -- 0.28.1: the same on Retail: a piece whose own item level and suffix are not on the AH or
                                   -- not known, or a battle pet of another level or quality
   anySuffix = "Any suffix",      -- 0.22.0 (owner, 15.12; was "Similar"): the range of a suffix item's suffixes
+  lastPrice = "Last price",      -- 0.31.0 (owner, 23.12): this suffix or level is not on the AH now, but was within a day
   notSeen = "Not seen on the AH",
   range = "%s – %s",
   sells = "Sells",
@@ -44,8 +45,9 @@ L.tip = {
   -- /ph why: which step of the variant order answered
   why = { scan = "variant price: step 1, the in-game scan of this house (at most 24 h old)",
           app = "variant price: step 2, the app's data or PriceHead Data",
-          others = "variant price: step 3, any suffix only (this one not listed)",
-          none = "variant price: none of the three steps has it",
+          last = "variant price: step 3, its last price (not listed now, listed within a day before)",
+          others = "variant price: step 4, any suffix only (this one not listed)",
+          none = "variant price: none of the four steps has it",
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 

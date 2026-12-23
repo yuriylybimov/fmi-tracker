@@ -104,7 +104,9 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
   ItemNameDescription id. App v1297 wrote `levels`, without the suffixes: 0.28.1 does not read it.
 * `pets` (Retail, 0.28.1): a line per species, `<species id>,<100 * quality + level>:<market>:<lowest>:<units>;...`; quality
   0 poor .. 5, as in a `battlepet` link.
-* `PriceHeadAppData` has the same `versions`, `pets` and `bonus` for the app's own house.
+* `gone` (0.31.0): the variants that were on sale within a day before `at` (the US: since the last build, at most 36 h) but not at
+  `at`: a line per item, `<id>,<the same number>:<last price>:<minutes before at>;...`. Older files have none.
+* `PriceHeadAppData` has the same `versions`, `pets`, `gone` (WoW Forever too, by the suffix no) and `bonus` for the app's own house.
 * The texts start with an empty line: Lua drops the line break right after `[=[`, and an item is found by the break
   before its id.
 

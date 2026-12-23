@@ -580,23 +580,21 @@ end
 -- prices (the in-game scan, else the app): over the item a recipe makes (craftLines) and in the window itself (CraftLine).
 
 -- What a reagent of one craft costs; nil without a price. The ranks put into the window (0.31.1) at their own prices: they
--- decide the quality made. Nothing put in: the cheapest rank, as the item's own craft line counts it (0.29.0)
+-- decide the quality made. What is not put in: the cheapest rank, as the item's own craft line counts it (0.29.0)
 local function reagentCost(r)
-  if r.chosen then
-    local sum = 0
-    for _, c in ipairs(r.chosen) do
-      local one = unitPrice(c.id)
-      if not one then return nil end
-      sum = sum + one * c.count
-    end
-    return sum
+  local sum, left = 0, r.count
+  for _, c in ipairs(r.chosen or {}) do
+    local one = unitPrice(c.id)
+    if not one then return nil end
+    sum, left = sum + one * c.count, left - c.count
   end
+  if left <= 0 and r.chosen then return sum end
   local p = r.id and unitPrice(r.id)
   for _, id in ipairs(r.ranks or {}) do
     local other = unitPrice(id)
     if other and (not p or other < p) then p = other end
   end
-  return p and p * r.count
+  return p and sum + p * left
 end
 -- 0.30.0: the reagents without a price are what the app leaves out of the cost (Lumber and Sparks: gathered, never
 -- bought): the app has this very recipe, with every priced reagent and nothing else, and no recipe of the item in the
@@ -697,21 +695,20 @@ local function tradeSkillReagents(skill)
   local outLink = GetTradeSkillItemLink and GetTradeSkillItemLink(skill)
   return list, itemIdOf(outLink), made
 end
--- The ranks put into one slot (`infos`: the game's list of the reagents chosen): { {id, count}, ... } and their number.
+-- The ranks put into one slot (`infos`: the game's list of the reagents chosen): { {id, count}, ... }.
 -- The reagent may be in a table of its own or be the info itself.
 local function chosenOf(slot, infos)
-  local list, n = {}, 0
+  local list = {}
   for _, info in ipairs(type(infos) == "table" and infos or {}) do
     local id = info.dataSlotIndex == slot.dataSlotIndex and (info.reagent or info).itemID
     for _, r in ipairs(id and slot.reagents or {}) do
       if r.itemID == id then
         list[#list + 1] = { id = id, count = info.quantity or 0 }
-        n = n + (info.quantity or 0)
         break
       end
     end
   end
-  return list, n
+  return list
 end
 -- a Spark and the like: bound, never bought, so it adds nothing to the cost (owner, 20 Dec 2026)
 local function neverSold(id)
@@ -724,18 +721,17 @@ end
 local function schematicReagents(recipeId, level, infos, guid, qualityId)
   local S = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic and C_TradeSkillUI.GetRecipeSchematic(recipeId, false, level)
   if not S then return {}, nil, 1 end
-  local list = {}
+  local list, basic = {}, false
   for _, slot in ipairs(S.reagentSlotSchematics or {}) do
     local r = slot.reagents and slot.reagents[1]
     if r and r.itemID and (slot.reagentType == nil or slot.reagentType == 1) then
       local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(r.itemID)
       local ranks = {}
       for i, rank in ipairs(slot.reagents) do ranks[i] = rank.itemID end
-      local need = slot.quantityRequired or 1
-      local chosen, n = chosenOf(slot, infos)
-      list[#list + 1] = { id = r.itemID, name = name, count = need, ranks = ranks, chosen = n == need and n > 0 and chosen or nil }
+      basic = true
+      list[#list + 1] = { id = r.itemID, name = name, count = slot.quantityRequired or 1, ranks = ranks, chosen = chosenOf(slot, infos) }
     elseif slot.reagentType and slot.reagentType ~= 1 then              -- an optional or finishing reagent put in
-      for _, c in ipairs((chosenOf(slot, infos))) do
+      for _, c in ipairs(chosenOf(slot, infos)) do
         local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(c.id)
         if unitPrice(c.id) or not neverSold(c.id) then
           list[#list + 1] = { id = c.id, name = name, count = c.count, extra = true }
@@ -743,6 +739,7 @@ local function schematicReagents(recipeId, level, infos, guid, qualityId)
       end
     end
   end
+  if not basic then list = {} end                                       -- milling and the like: the herbs are not listed here
   local link
   if S.outputItemID and C_TradeSkillUI.GetRecipeOutputItemData then
     local ok, out = pcall(C_TradeSkillUI.GetRecipeOutputItemData, recipeId, infos, guid, qualityId)
@@ -753,10 +750,15 @@ end
 local function AddCraft(tt, reagents, outId, made, link)
   local shown = craftShown[tt]
   craftShown[tt] = nil
-  if shown and outId and shown == outId then return end   -- the item's own lines already have its craft cost
+  if shown and (shown == outId or link and shown == tonumber(link:match("item:(%d+)"))) then return end   -- the item's own lines already have its craft cost
   local lines = craftLines(reagents, outId, made, link)
   draw(tt, lines)
   if #lines > 0 and tt.Show then tt:Show() end
+end
+local craftFrame, craftForm
+local function recrafting()                                             -- a piece you have already: its cost is another one
+  local deal = craftForm and craftForm.GetTransaction and craftForm:GetTransaction()
+  return deal and deal.IsRecraft and deal:IsRecraft() or false
 end
 local function HookCrafts()
   if not GameTooltip then return end
@@ -768,7 +770,7 @@ local function HookCrafts()
   end
   if GameTooltip.SetRecipeResultItem then
     hooksecurefunc(GameTooltip, "SetRecipeResultItem", function(tt, recipeId, infos, guid, level, qualityId)
-      safe(function() AddCraft(tt, schematicReagents(recipeId, level, infos, guid, qualityId)) end)
+      safe(function() if not recrafting() then AddCraft(tt, schematicReagents(recipeId, level, infos, guid, qualityId)) end end)
     end)
   end
 end
@@ -777,7 +779,6 @@ end
 -- the second line "AH profit: -4g 70s 54c", without "PH" (it is alone there, not among other addons' lines). ProfessionsFrame is the window of Forever and
 -- Retail both, loaded when it first opens; Retail's crafting orders are left alone.
 local CraftLine = {}
-local craftFrame, craftForm
 -- under the lowest block of the form, in line with the reagents; Auctionator puts its own cost there: under it
 local function placeCraft()
   local reagents = craftForm.Reagents
@@ -825,7 +826,7 @@ function CraftLine.update()
   local info = craftForm:GetRecipeInfo()
   local deal = craftForm.GetTransaction and craftForm:GetTransaction()
   local value, profit, missing
-  if info and not (deal and deal.IsRecraft and deal:IsRecraft()) then
+  if info and not recrafting() then
     local reagents, outId, made, link = schematicReagents(info.recipeID,
       craftForm.GetCurrentRecipeLevel and craftForm:GetCurrentRecipeLevel() or nil, planned(info, deal))
     value, profit, missing = craftValue(reagents, outId, made, link)

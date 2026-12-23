@@ -5,7 +5,7 @@ import unittest
 from test_tooltip import R, plain
 
 WINDOW = '''
-hooksecurefunc = function(t, k, fn) local old = t[k]; t[k] = function(...) old(...); fn(...) end end
+hooksecurefunc = function(t, k, fn) if not fn then t, k, fn = _G, t, k end; if not t[k] then return end; local old = t[k]; t[k] = function(...) old(...); fn(...) end end
 _recipes = {
   [1] = { outputItemID = 2770, quantityMin = 1, reagentSlotSchematics = {
     { reagentType = 1, quantityRequired = 6, reagents = { { itemID = 2589 } } } } },
@@ -202,14 +202,29 @@ pick(1)''')
         self.run_('infos = {{reagent = {itemID = 2590}, dataSlotIndex = 1, quantity = 4}, '
                   '{reagent = {itemID = 2589}, dataSlotIndex = 1, quantity = 2}}; pick(1)')
         self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 41s')
-        self.run_('infos[1].quantity = 1; pick(1)')                                # not all of them: the cheapest rank
-        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 3s')
+        self.run_('infos[1].quantity = 1; pick(1)')                                # 3 more to buy: of the cheapest rank
+        self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 12s 50c')
         self.run_('infos = {{itemID = 50, dataSlotIndex = 2, quantity = 1}}; pick(1)')       # an optional one costs too
         self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 2g 03s')
         self.run_('infos[1].itemID = 51; pick(1)')
         self.assertEqual(self.shown(), 'No AH price for #51')
         self.run_('C_Item.GetItemInfo = function() return "Spark", "", 1, 1, 1, "", "", 1, "", 0, 0, 0, 0, 1 end; pick(1)')
         self.assertEqual(self.shown().split('\n')[0], 'Craft cost: 3s')            # a Spark: bound, it is never bought
+
+    def test_a_recipe_that_works_on_an_item_has_no_cost_of_the_optional_reagent_alone(self):
+        self.run_(self.QUALITIES + 'PriceHeadAppData.items[50] = {20000, 20000, 5}; _recipes[1].reagentSlotSchematics = {'
+                  '{reagentType = 2, dataSlotIndex = 2, quantityRequired = 1, reagents = {{itemID = 50}}}}; '
+                  'infos = {{reagent = {itemID = 50}, dataSlotIndex = 2, quantity = 1}}; pick(1)')
+        self.assertIsNone(self.shown())                               # milling: the herbs are not in the recipe's list
+
+    def test_the_tooltip_of_a_recraft_has_no_craft_cost_as_the_window(self):
+        self.run_(self.QUALITIES + '_drawn = 0; GameTooltip = {SetRecipeResultItem = function() end, '
+                  'AddDoubleLine = function() _drawn = _drawn + 1 end, AddLine = function() end}; _G.GameTooltip = GameTooltip; '
+                  'fire("PLAYER_LOGIN"); GameTooltip:SetRecipeResultItem(1, infos)')
+        self.assertEqual(self.ev('_drawn'), 1)
+        self.run_('local plain = form.GetTransaction; form.GetTransaction = function() local d = plain(); '
+                  'd.IsRecraft = function() return true end; return d end; GameTooltip:SetRecipeResultItem(1, infos, "guid")')
+        self.assertEqual(self.ev('_drawn'), 1)
 
     def test_a_better_quality_that_is_another_item_has_its_own_price(self):
         self.run_(self.QUALITIES + 'PriceHeadAppData.items[2771] = {50000, 50000, 5}; '

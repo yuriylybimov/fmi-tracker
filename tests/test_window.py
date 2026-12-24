@@ -9,13 +9,7 @@ try:
 except ImportError:                                  # lupa is optional (pip install lupa)
     R = None
 
-ROOT = Path(__file__).resolve().parents[1]
 G = 10000
-
-
-def load(lua, ns, name):
-    run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("PriceHead", ns) end')
-    run((ROOT / name).read_text(encoding='utf-8'), name, ns)
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')
@@ -25,8 +19,6 @@ class Base(unittest.TestCase):
         self.lua.execute(R.PRELUDE)
         self.lua.execute('PriceHeadDB = nil')
         self.ns = self.lua.globals().ns = R.load_addon(self.lua)
-        if self.lua.eval('ns.GoldPage') is None:
-            load(self.lua, self.ns, 'UI/GoldPage.lua')
         self.lua.globals().fire('ADDON_LOADED', 'PriceHead')
         self.lua.globals().fire('PLAYER_LOGIN')
 
@@ -112,8 +104,8 @@ class Says(Base):
                       otherIn=22 * G, expenses=3 * G, purchases=0, repairs=1 * G, flights=2 * G, trainers=0, otherOut=0)
         self.assertEqual(self.card(v, 1)[2], 'Vendor 4 · other 22')
         self.assertEqual(self.card(v, 2)[2], 'Flights 2 · repairs 1')
-        self.assertEqual(self.card(v, 3), ('—', None, 'No auction sales yet'))
-        self.assertEqual(self.card(v, 4), ('—', None, 'Your first sale shows here'))
+        self.assertEqual(self.card(v, 3), (None, None, 'No auction sales yet'))
+        self.assertEqual(self.card(v, 4), (None, None, 'Your first sale shows here'))
         self.assertEqual((v.change, v.first), ('+23 today', True))
 
     def test_a_week_without_sales_does_not_say_there_were_never_any(self):
@@ -123,7 +115,7 @@ class Says(Base):
     def test_a_new_character_with_silver_is_not_all_zeros(self):
         v = self.view(now=4250, change=-1250, income=300, auction=0, vendor=250, otherIn=50, expenses=1550, purchases=0,
                       repairs=1500, flights=0, trainers=0, otherOut=50)
-        self.assertEqual((v.gold, v.unit, v.change, v.tone), ('42', 's', '-12s in 30 days', 'minus'))
+        self.assertEqual((v.gold, v.unit, v.change, v.tone), ('42', 's', '−12s in 30 days', 'minus'))
         self.assertEqual(self.card(v, 1), ('3', 's', 'Vendor 2 · other 1'))
         self.assertEqual(self.card(v, 2), ('15', 's', 'Repairs 15 · other <1'))
 
@@ -134,7 +126,7 @@ class Says(Base):
     def test_income_is_never_below_zero_while_the_sales_wait_in_the_mailbox(self):
         v = self.view(income=-3 * G, auction=-7 * G, vendor=4 * G, otherIn=0, mail=50 * G)
         self.assertEqual(self.card(v, 1), ('4', 'g', 'Vendor'))
-        self.assertEqual(v.why, '50 from your sales is still in the mailbox')
+        self.assertEqual(v.why, '50g from your sales is still in the mailbox')
 
     def test_nothing_earned_or_spent_is_said(self):
         v = self.view(income=0, auction=0, vendor=0, otherIn=0, expenses=0, purchases=0, repairs=0, flights=0, trainers=0,
@@ -149,13 +141,13 @@ class Says(Base):
         self.assertEqual(self.view(days=None, since=since).change, '+642 since 24 Dec')
 
     def test_why_income_less_expenses_is_not_the_change(self):
-        self.assertEqual(self.view(moved=100 * G).why, '100 from your other characters')
-        self.assertEqual(self.view(moved=-100 * G).why, '100 to your other characters')
-        self.assertEqual(self.view(mail=688 * G).why, '688 from your sales is still in the mailbox')
+        self.assertEqual(self.view(moved=100 * G).why, '100g from your other characters')
+        self.assertEqual(self.view(moved=-100 * G).why, '100g to your other characters')
+        self.assertEqual(self.view(mail=688 * G).why, '688g from your sales is still in the mailbox')
         self.assertIsNone(self.view(mail=-688 * G).why)                  # older sales were taken: they are in the income
         self.assertEqual(self.view(mailKnown=False, mail=None).why, 'Some sale gold may still be in the mailbox')
         self.assertEqual(self.view(moved=100 * G, mailKnown=False).why,
-                         '100 from your other characters · Some sale gold may still be in the mailbox')
+                         '100g from your other characters · Some sale gold may still be in the mailbox')
 
 
 class Age(Base):
@@ -171,6 +163,115 @@ class Age(Base):
         self.assertEqual(self.age(data % 3600), ('ok', now - 3600))
         self.assertEqual(self.age(data % 3601), ('old', now - 3601))
         self.assertEqual(self.age('nil'), ('none', None))
+
+
+class Window(Base):
+    def setUp(self):
+        super().setUp()
+        self.do('UIParent._width, UIParent._height = 1183, 768; _said = {}; setmoney(1284 * 10000)')
+
+    def do(self, code):
+        self.lua.execute(code)
+
+    def ev(self, code):
+        return self.lua.eval(code)
+
+    def ph(self, word=''):
+        self.do(f'SlashCmdList["PRICEHEAD"]("{word}")')
+        self.assertNotIn('shown once', self.said())                 # ns.safe's line
+        self.assertEqual(self.ev('PriceHeadDB.err and #PriceHeadDB.err or 0'), 0)
+
+    def said(self):
+        return self.ev('table.concat(_said, "\\n")')
+
+    def tick(self, seconds):
+        self.do(f'PriceHeadWindow._h.OnUpdate(PriceHeadWindow, {seconds})')
+
+    def texts(self):
+        """Every text on the open window."""
+        self.do("""function seen(w, out) for _, k in ipairs(w._kids or {}) do if k._shown then
+          if k._kind == "FontString" and (k._text or "") ~= "" then out[#out + 1] = k._text end; seen(k, out) end end return out end""")
+        return list(self.ev('seen(PriceHeadWindow, {})').values())
+
+    def test_ph_opens_and_closes_it_and_status_still_prints_the_state(self):
+        self.assertIsNone(self.ev('PriceHeadWindow'))               # nothing is built before it is asked for
+        self.ph()
+        self.assertIs(self.ev('PriceHeadWindow:IsShown()'), True)
+        self.assertEqual(self.said(), '')
+        self.ph()
+        self.assertIs(self.ev('PriceHeadWindow:IsShown()'), False)
+        self.ph('status')
+        self.assertIn('full scan: ready', self.said())
+        self.assertIn('entries', self.said())
+        self.assertIs(self.ev('PriceHeadWindow:IsShown()'), False)
+
+    def test_escape_knows_it_once(self):
+        for _ in range(3):
+            self.ph()
+        self.assertEqual(list(self.ev('UISpecialFrames').values()), ['PriceHeadWindow'])
+
+    def test_the_first_day_shows_the_gold_and_no_periods(self):
+        self.ph()
+        texts = self.texts()
+        for text in ("Orakh's gold", '1,284', 'Your first day. Each day you play adds a bar.', 'No auction sales yet',
+                     'Horde · WoW Forever', 'No prices yet'):
+            self.assertIn(text, texts)
+        self.assertNotIn('7 days', texts)
+        self.assertNotIn('Settings', texts)                         # a page is in the menu when it is ready
+
+    def test_a_month_has_periods_and_a_click_changes_them(self):
+        self.do("""local me = PriceHeadDB.chars[ns.char()]
+          me.gold = me.gold or {}; for i = 1, 40 do local ts = ns.now() - i * 86400; me.gold[ns.Gold.day(ts)] = { (1284 - i) * 10000, ts }; me.goldFrom = { (1284 - i) * 10000, ts } end""")
+        self.ph()
+        self.assertIn('+30 in 30 days', self.texts())
+        self.do("""function button(w, text) for _, k in ipairs(w._kids or {}) do
+          if k._kind == "Button" and type(k.label) == "table" and k.label._text == text then return k end; local b = button(k, text); if b then return b end end end
+          click(button(PriceHeadWindow, "7 days"))""")
+        self.assertIn('+7 in 7 days', self.texts())
+
+    def test_a_small_screen_shrinks_it_a_usual_one_does_not(self):
+        self.ph()
+        self.assertEqual(self.ev('PriceHeadWindow:GetScale()'), 1)
+        self.do('UIParent._width = 1024; fire("DISPLAY_SIZE_CHANGED")')
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.886, 3)
+
+    def test_the_place_is_remembered_and_brought_back_to_a_smaller_screen(self):
+        self.do('UIParent._width, UIParent._height = 1970, 1238')
+        self.ph()
+        self.do('PriceHeadWindow.onMoved(400, -200)')
+        self.assertEqual((self.ev('PriceHeadDB.opt.win.x'), self.ev('PriceHeadDB.opt.win.y')), (400, -200))
+        self.lua.globals().ns = self.ns = R.load_addon(self.lua)     # /reload
+        self.lua.globals().fire('ADDON_LOADED', 'PriceHead')
+        self.lua.globals().fire('PLAYER_LOGIN')
+        self.ph()
+        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (400, -200))
+        self.do('UIParent._width, UIParent._height = 1183, 768; fire("UI_SCALE_CHANGED")')
+        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (71.5, -56))
+
+    def test_it_follows_the_gold_once_a_second_and_closed_it_calculates_nothing(self):
+        self.ph()
+        self.do('_n = 0; local real = ns.Book.period; ns.Book.period = function(d) _n = _n + 1; return real(d) end')
+        self.tick(0.5)
+        self.do('setmoney(1300 * 10000); setmoney(1301 * 10000)')
+        self.assertEqual(self.ev('_n'), 0)
+        self.tick(0.6)
+        self.assertEqual(self.ev('_n'), 1)
+        self.assertIn('1,301', self.texts())
+        self.tick(0.5)
+        self.assertEqual(self.ev('_n'), 1)
+        self.ph()
+        self.do('setmoney(1400 * 10000)')
+        self.assertEqual(self.ev('_n'), 1)
+
+    def test_the_age_of_the_prices(self):
+        self.do('PriceHeadAppData = { at = ns.now() - 720, house = "H", region = "eu", items = { [1] = { 1 } } }')
+        self.ph()
+        self.assertIn('Prices 12 min ago', self.texts())
+        fresh = self.ev('PriceHeadWindow.dot._vertex[1]')
+        self.do('PriceHeadAppData.at = ns.now() - 7200')
+        self.tick(61)
+        self.assertIn('Prices 2 h ago', self.texts())
+        self.assertNotEqual(self.ev('PriceHeadWindow.dot._vertex[1]'), fresh)
 
 
 if __name__ == '__main__':

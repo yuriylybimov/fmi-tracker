@@ -26,12 +26,12 @@ class ScanLimit(unittest.TestCase):
         self.assertEqual((self.lua.eval('_asked'), self.said()), (1, ''))
 
     def test_status_shows_the_next_full_scan(self):
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("")')
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("status")')
         self.assertIn('full scan: ready', self.said())
         self.g.fire('AUCTION_HOUSE_SHOW')
-        self.lua.execute('_t = 3000000 + 600; _said = {}; SlashCmdList["PRICEHEAD"]("")')
+        self.lua.execute('_t = 3000000 + 600; _said = {}; SlashCmdList["PRICEHEAD"]("status")')
         self.assertIn('next full scan in 5 min', self.said())
-        self.lua.execute('_t = 3000000 + 901; _said = {}; SlashCmdList["PRICEHEAD"]("")')
+        self.lua.execute('_t = 3000000 + 901; _said = {}; SlashCmdList["PRICEHEAD"]("status")')
         self.assertIn('full scan: ready', self.said())
 
 

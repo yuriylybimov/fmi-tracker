@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **`/ph` opens a window.** Its first page, Gold ledger, shows what this character earned and spent in 7 days, 30 days or
+  since the record began, the best seller, and the gold of every day as a chart. Drag it by its header, Escape closes it.
+  The lines `/ph` used to print are in `/ph status`.
 - **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. 3g 28s auction". It is the most the whole
   stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known. The
   game's own line stays as it was. `/ph loot off` turns it off. **Restart the game after this update**: `/reload` does not

@@ -969,13 +969,13 @@ class Addon(unittest.TestCase):
     def said(self):
         return [str(self.lua.eval('_said[%d]' % (i + 1))) for i in range(int(self.lua.eval('#_said')))]
 
-    def ph(self, arg=''):
+    def ph(self, arg='status'):
         self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("%s")' % arg)
         return self.said()
 
-    def test_the_bare_command_is_the_state_in_three_lines(self):
+    def test_status_starts_with_the_state_in_three_lines(self):
         said = self.ph()
-        self.assertEqual(len(said), 3)
+        self.assertIn('entries', said[3])                            # then the details
         self.assertIn('Nothing new to save', said[0])
         self.assertIn('No prices yet', said[1])
         self.assertIn('full scan: ready', said[1])
@@ -998,10 +998,9 @@ class Addon(unittest.TestCase):
     def test_a_switch_away_from_its_default_is_named_with_the_way_back(self):
         self.ph('tooltip off')
         said = self.ph()
-        self.assertEqual(len(said), 4)
         self.assertIn('/ph tooltip on', said[2])
         self.ph('tooltip on')
-        self.assertEqual(len(self.ph()), 3)
+        self.assertNotIn('/ph tooltip on', '\n'.join(self.ph()))
 
     def test_help_is_every_command_by_group_with_its_state(self):
         self.ph('autosync on')

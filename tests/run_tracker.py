@@ -282,6 +282,7 @@ function CreateFrame(kind, name, parent, template)
   return w
 end
 UIParent = widget("Frame")
+UISpecialFrames = {}
 UIParent._width, UIParent._height, UIParent._cx, UIParent._cy = 1366, 768, 683, 384
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end

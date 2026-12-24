@@ -55,9 +55,12 @@ L.tip = {
 L.loot = { tail = " |cffffffff%s %s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
+-- 0.32.0: the window's header
+L.window = { place = "%s · %s", forever = "WoW Forever", retail = "World of Warcraft", prices = "Prices %s", noPrices = "No prices yet" }
+
 -- 0.32.0: the window's page "Gold ledger"
 L.gold = {
-  title = "Gold ledger",
+  title = "Gold ledger", days = "%d days", all = "All", whose = "%s's gold",
   months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
   day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
   income = "Income", expenses = "Expenses", sold = "Items sold", best = "Best seller",
@@ -71,10 +74,11 @@ L.gold = {
   movedIn = "%s from your other characters", movedOut = "%s to your other characters",
   mailWaits = "%s from your sales is still in the mailbox",
   mail = "Some sale gold may still be in the mailbox",
+  unread = "The game has not told your gold yet",
   firstDay = "Your first day. Each day you play adds a bar.",
 }
 
--- /ph and /ph help (0.19.3, owner 9 Dec 2026). /ph: the state in three lines (a fourth when a switch is away from its
+-- /ph status and /ph help (0.19.3, owner 9 Dec 2026; /ph itself opens the window since 0.32.0). The state in three lines (a fourth when a switch is away from its
 -- default); /ph help: every command by what it does, "%s" is the switch as it is now.
 L.state = {
   unsaved = "%d new since the last save. /ph save writes them (reloads the UI).",
@@ -116,7 +120,8 @@ L.help = {
   why = "  /ph why [itemId]: why an item has no PH lines.",
   scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
   scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",
-  status = " /ph status: the details and the last entries (for a bug report).",
+  window = " /ph: open or close the PriceHead window.",
+  status = " /ph status: what waits to be saved, the prices, the scan and the last entries (for a bug report).",
   on = "on",
   off = "off",
 }

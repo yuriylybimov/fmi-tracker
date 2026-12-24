@@ -22,3 +22,7 @@ Tooltip.lua
 Loot.lua
 Post.lua
 Slash.lua
+UI/Locale.lua
+UI/Kit.lua
+UI/Window.lua
+UI/GoldPage.lua

@@ -60,7 +60,7 @@ class Prices(unittest.TestCase):
         return [tuple(test_tooltip.plain(v) for v in line.values()) for line in got.values()]
 
     def ph(self):
-        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("")')
+        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("status")')
         return self.lua.eval('_said[2]')
 
     def test_the_players_own_house_and_never_another(self):

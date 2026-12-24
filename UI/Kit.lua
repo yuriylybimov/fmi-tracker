@@ -486,8 +486,6 @@ function K.Bars(parent)
   f.plot = plot
   f.first, f.middle, f.last = K.Label(f, 11, "muted"), K.Label(f, 11, "muted"), K.Label(f, 11, "muted")
   f.first:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, -14)
-  f.middle:SetPoint("CENTER", plot, "BOTTOM", 0, -14)
-  f.last:SetPoint("RIGHT", plot, "BOTTOMRIGHT", 0, -14)
   f.message = K.Label(plot, 13, "option")
   f.cursor = flat(plot, "BORDER", "cursor")
   f.cursor:SetWidth(1)
@@ -590,6 +588,11 @@ function K.Bars(parent)
     end
     for i = #bars + 1, #f.bars do f.bars[i]:Hide() end
     for _, side in ipairs({ "first", "middle", "last" }) do f[side]:SetText(d[side] or "") end
+    local across = round(#bars * step)                                -- a few bars end before the plot does: the days too
+    f.middle:ClearAllPoints()
+    f.middle:SetPoint("CENTER", plot, "BOTTOMLEFT", round(across / 2), -14)
+    f.last:ClearAllPoints()
+    f.last:SetPoint("RIGHT", plot, "BOTTOMLEFT", across, -14)
     f.message:SetText(d.message or "")
     f.message:ClearAllPoints()
     f.message:SetPoint("LEFT", plot, "BOTTOMLEFT", round(#bars * step) + 26, 31)

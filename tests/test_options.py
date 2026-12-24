@@ -67,7 +67,7 @@ class Options(unittest.TestCase):
         for word, key in (('tooltip', 'tooltip'), ('craft', 'craft'), ('scan', 'scan'), ('scanmsg', 'scanmsg'), ('loot', 'loot')):
             self.lua.execute(f'SlashCmdList["PRICEHEAD"]("{word} off")')
             self.assertIs(self.ev(f'ns.Options.get("{key}")'), False, word)
-            self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("")')
+            self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("status")')
             self.assertIn(f'/ph {word} on', self.ev('table.concat(_said, "\\n")'))
             self.lua.execute(f'SlashCmdList["PRICEHEAD"]("{word} on")')
             self.assertIs(self.ev(f'ns.Options.get("{key}")'), True, word)

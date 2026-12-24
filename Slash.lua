@@ -6,9 +6,9 @@ local safe, appData = ns.safe, ns.appData
 local agoText = ns.Tooltip.agoText
 
 SLASH_PRICEHEAD1 = "/ph"                         -- 0.15.0: PriceHead
--- 0.19.3 (owner, 9 Dec 2026): /ph is the state a player checks often, in three lines, what to do first (save, start
--- the app); a switch away from its default adds one line with the way back. /ph help (also ?, or a word it does not
--- know) lists every command by what it does, with each switch as it is now. /ph status has the details.
+-- 0.32.0: /ph opens the window (UI/Window.lua). /ph status is the state in three lines, what to do first (save, start the
+-- app), a fourth with the way back for each switch away from its default, then the details and the last entries. /ph help
+-- (also ?, or a word it does not know) lists every command by what it does, with each switch as it is now.
 local function scanText()
   local S, wait = ns.L.state, ns.Scan.nextIn()
   return wait and S.scanIn:format(wait) or S.scanReady
@@ -51,6 +51,7 @@ local function Help()
   local onoff = function(x) return x and H.on or H.off end
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r " .. H.title)
   for _, line in ipairs({
+    H.window,
     H.saving,
     H.save,
     H.reminder:format(o.save == "button" and o.save or H.off),
@@ -133,11 +134,9 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
-  if msg == "" then State() return end
+  if msg == "" then ns.Window.toggle() return end
   if msg ~= "status" then Help() return end
-  print("|cff66ccffPriceHead|r: " .. ns.unsaved() .. " new since the last save (/ph save writes them).")
-  print("  " .. appText() .. ".")
-  print("  " .. scanText() .. ".")
+  State()
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
   for i = math.max(1, n - 4), n do print("  " .. (DB.log[i]:gsub("|", "||"))) end    -- "|r" of "|rp|" is a code to the chat

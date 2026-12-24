@@ -13,6 +13,7 @@ Prices.lua
 Locale.lua
 Holdings.lua
 Gold.lua
+Book.lua
 Ledger.lua
 Save.lua
 Scan.lua

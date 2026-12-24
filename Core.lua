@@ -34,7 +34,7 @@
 -- 0.13.0: PriceHeadDB.de, every Disenchant you cast with what came out and whether the Arcane Salvager buff was on (the
 -- app checks its chances against your results); the disenchant value in tooltips from the app's data.
 -- 0.14.2: the addon is split into modules, one file per job, listed in PriceHead.toc in the order they load:
---   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Gold (each day's gold), Ledger (auction
+--   Core (the shared helpers, the one event frame and ns.On), Holdings (bags, bank, mail items, professions), Gold (each day's gold), Book (the sums of a period), Ledger (auction
 --   mail, vendors, repairs, flights, trainers), Save (the save button and the sync), Scan (the live prices and the full
 --   scan of the auction house), Disenchant, Tooltip (the item lines and the profession window), Slash (/ph).
 --   Every file starts "local _, ns = ..." (the game gives each file the addon's name and ONE table shared by all of them).

@@ -20,13 +20,21 @@ def toc_lua():
 
 
 class Toc(unittest.TestCase):
-    def test_toc_lists_every_lua_file_but_the_ui_kit_which_is_not_shipped(self):
+    def test_toc_lists_every_lua_file_but_the_preview_of_the_kit(self):
+        """UI/ is listed as a whole or not at all: until the window is in the .toc its files wait in the repository."""
         on_disk = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*.lua')
-                   if p.relative_to(ROOT).parts[0] not in ('tests', 'UI') and '.git' not in p.parts}
+                   if p.relative_to(ROOT).parts[0] not in ('tests', 'docs') and '.git' not in p.parts}
+        ui = {name for name in on_disk if name.startswith('UI/')}
         listed = toc_lua()
         self.assertEqual(len(listed), len(set(listed)), 'a file is listed twice')
-        self.assertEqual(on_disk, set(listed))
-        self.assertIn('  - UI\n', (ROOT / '.pkgmeta').read_text(encoding='utf-8'))
+        self.assertEqual({name for name in listed if not name.startswith('UI/')}, on_disk - ui)
+        self.assertIn({name for name in listed if name.startswith('UI/')}, (set(), ui - {'UI/KitPreview.lua'}))
+
+    def test_the_package_leaves_out_the_preview_and_nothing_else_of_the_window(self):
+        ignored = (ROOT / '.pkgmeta').read_text(encoding='utf-8').splitlines()
+        self.assertIn('  - UI/KitPreview.lua', ignored)
+        self.assertNotIn('  - UI', ignored)
+        self.assertNotIn('  - Media', ignored)
 
     def test_the_modules_load_in_the_order_the_handlers_rely_on(self):
         self.assertEqual(toc_lua(), MODULES)

@@ -3,7 +3,7 @@ package-as: PriceHead
 ignore:
   - tests
   - docs
-  - UI
+  - UI/KitPreview.lua
   - .github
   - requirements-dev.txt
   - CHANGELOG.md

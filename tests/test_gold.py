@@ -149,6 +149,23 @@ class Gold(unittest.TestCase):
             want = (5, self.at(23, 11)) if kept else (7, self.at(23, 10))
             self.assertEqual((self.gold('PriceHeadDB.chars.Alt'), self.first('PriceHeadDB.chars.Alt')), ({20261223: want}, (1, 2)))
 
+    def test_a_load_in_another_time_zone_changes_no_day(self):
+        """The saved reading is already there under the day of the old zone: its day here is another one."""
+        t, late = CLOCK % (25, 1, 0), CLOCK % (24, 23, 0)
+        for money, gold in ((90, '{ [20261226] = { 90, %s }, [20261225] = { 100, %s } }' % (t, late)),       # the same reading
+                            (90, '{ [20261224] = { 120, %s + 60 } }' % t)):                                  # a newer one
+            self.boot(saved='{ chars = { Alt = { money = %d, bagsAt = %s, goldFrom = { 1, 2 }, gold = %s } } }' % (money, t, gold))
+            self.assertEqual(self.gold('PriceHeadDB.chars.Alt'),
+                             {k: (v[1], v[2]) for k, v in self.lua.eval(gold).items()})
+
+    def test_a_damaged_day_does_not_keep_the_saved_gold_out(self):
+        t = CLOCK % (19, 9, 0)
+        for entry in ('5', 'true', '{}', '{ 5, "x" }'):
+            with self.subTest(entry):
+                self.boot(saved='{ chars = { Alt = { money = 7, bagsAt = %s, gold = { [20261219] = %s } } } }' % (t, entry))
+                self.assertEqual((self.first('PriceHeadDB.chars.Alt'), self.gold('PriceHeadDB.chars.Alt')),
+                                 ((7, self.at(19, 9)), {20261219: (7, self.at(19, 9))}))
+
     def test_the_bags_are_read_without_this_file(self):
         """The game loads a file new to the .toc only after a restart: after an update and a /reload it is not there."""
         self.boot()

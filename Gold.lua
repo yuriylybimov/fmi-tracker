@@ -40,8 +40,11 @@ ns.Gold = { day = day, note = note, still = still }
 local function fromSaved(who)
   if type(who) ~= "table" or type(who.money) ~= "number" or type(who.bagsAt) ~= "number" then return end
   if who.money == 0 and not (type(who.bags) == "table" and next(who.bags)) then return end
-  local known = type(who.gold) == "table" and who.gold[day(who.bagsAt)]
-  if not known or known[2] < who.bagsAt then keep(who, who.money, who.bagsAt) end
+  -- a reading as new as this one is there already, maybe under the day of another time zone: nothing to add
+  for _, e in pairs(type(who.gold) == "table" and who.gold or {}) do
+    if type(e) == "table" and type(e[2]) == "number" and e[2] >= who.bagsAt then return end
+  end
+  keep(who, who.money, who.bagsAt)
 end
 
 ns.On("ADDON_LOADED", function()

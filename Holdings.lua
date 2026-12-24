@@ -146,6 +146,7 @@ local function ScanHoldings()
   me.bags, me.boundBags, me.bagsAt = bags, bound, now()
   NoteSells(bags)
   me.money, me.level = money, UnitLevel("player")
+  safe(ns.Gold.note, money)
   if bankOpen then ScanBank() end
 end
 

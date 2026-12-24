@@ -27,6 +27,7 @@ _mail = {}          -- list of {sender, subject, money, daysLeft, invoice = {...
 _timers = {}
 function GetServerTime() return _t end
 function GetTime() return _t end
+function date(how, t) return os.date(how, math.floor(t)) end      -- a global in the game, in the computer's own time zone
 function UnitFullName() return "Orakh", "Gorehowl" end
 _npc = "Horde"      -- the auctioneer's side (UnitFactionGroup("npc")); nil = a neutral auction house
 function UnitFactionGroup(unit) if unit == "npc" then return _npc, _npc end return "Horde", "Horde" end

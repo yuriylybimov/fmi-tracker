@@ -9,6 +9,10 @@ PriceHeadDB = {
   chars = { ["<character>"] = { bags = {[itemId] = count}, bank = {...}, mail = {...},
                                  money = copper, level = n, class = "WARRIOR", bagsAt = ts, bankAt = ts, mailAt = ts, seen = ts,
                                  prof = {[skillLineId] = skillLevel}, profNames = {["English skill name"] = level}, profAt = ts } },
+  -- 0.31.3: chars[...].gold = { [yyyymmdd] = { copper, ts } }: the last gold of each day the character was played, by the
+  -- calendar of the player's computer, and when it was read; a missing day = not played (or an older addon), not zero.
+  -- 0.31.3: chars[...].goldFrom = { copper, ts }: the first gold known of the character; never changes. In a file an older
+  -- version wrote it is the money and bagsAt that were there.
   account = { [itemId] = count },       -- the shared (warband) bank, when it has been opened
   -- 0.15.0: chars[...].boundBags / boundBank and accountBound = { [key] = units }: of the units above, those the game
   -- says are bound (C_Container isBound: soulbound, warbound). Written with bags / bank / account; an empty table = none

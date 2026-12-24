@@ -81,10 +81,15 @@ local function split(total, name, part, rest)
   return L.parts:format(name, text(a), rest, text(b))
 end
 
+-- Deposits paid for sales whose gold is still in the mailbox can put the auction's part under zero: that is no income yet,
+-- not a negative one. `why` below tells how much waits.
+local function incomeOf(p) return p.income - math.min(p.auction, 0) end
+
 local function incomeNote(p)
-  if p.income <= 0 then return L.noIncome end
-  if p.auction > 0 then return split(p.income, L.auction, p.auction, L.other) end
-  if p.vendor > 0 then return split(p.income, L.vendor, p.vendor, L.other) end
+  local income = incomeOf(p)
+  if income <= 0 then return L.noIncome end
+  if p.auction > 0 then return split(income, L.auction, p.auction, L.other) end
+  if p.vendor > 0 then return split(income, L.vendor, p.vendor, L.other) end
   return L.onlyOther
 end
 
@@ -114,12 +119,13 @@ local function view(p, days)
   local none = days and not first and L.noSalesIn:format(days)
   local why = {}
   if p.moved ~= 0 then why[1] = (p.moved > 0 and L.movedIn or L.movedOut):format(short(p.moved)) end
-  if not p.mailKnown then why[#why + 1] = L.mail end
+  if not p.mailKnown then why[#why + 1] = L.mail
+  elseif p.mail > 0 then why[#why + 1] = L.mailWaits:format(short(p.mail)) end
   local size, letter = unitOf(p.now)
   local best = p.best
   return {
     cards = {
-      card(L.income, p.income, incomeNote(p)),
+      card(L.income, incomeOf(p), incomeNote(p)),
       card(L.expenses, p.expenses, expenseNote(p)),
       p.sold > 0 and { title = L.sold, value = thousands(p.sold), note = L.onAuction } or { title = L.sold, value = "—", note = none or L.noSales },
       best and { title = L.best, value = card("", best.copper).value, unit = card("", best.copper).unit, note = best.name, id = best.id }

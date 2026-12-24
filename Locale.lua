@@ -69,6 +69,7 @@ L.gold = {
   noSalesIn = "No auction sales in %d days",
   inDays = "in %d days", since = "since %s", noChange = "No change %s",
   movedIn = "%s from your other characters", movedOut = "%s to your other characters",
+  mailWaits = "%s from your sales is still in the mailbox",
   mail = "Some sale gold may still be in the mailbox",
   firstDay = "Your first day. Each day you play adds a bar.",
 }

@@ -131,6 +131,11 @@ class Says(Base):
         v = self.view(income=1019 * G + 2000, auction=861 * G + 6000, vendor=0, otherIn=157 * G + 6000)
         self.assertEqual(self.card(v, 1)[0::2], ('1,019', 'Auction 861 · other 158'))
 
+    def test_income_is_never_below_zero_while_the_sales_wait_in_the_mailbox(self):
+        v = self.view(income=-3 * G, auction=-7 * G, vendor=4 * G, otherIn=0, mail=50 * G)
+        self.assertEqual(self.card(v, 1), ('4', 'g', 'Vendor'))
+        self.assertEqual(v.why, '50 from your sales is still in the mailbox')
+
     def test_nothing_earned_or_spent_is_said(self):
         v = self.view(income=0, auction=0, vendor=0, otherIn=0, expenses=0, purchases=0, repairs=0, flights=0, trainers=0,
                       otherOut=0, change=0)
@@ -146,7 +151,9 @@ class Says(Base):
     def test_why_income_less_expenses_is_not_the_change(self):
         self.assertEqual(self.view(moved=100 * G).why, '100 from your other characters')
         self.assertEqual(self.view(moved=-100 * G).why, '100 to your other characters')
-        self.assertEqual(self.view(mailKnown=False).why, 'Some sale gold may still be in the mailbox')
+        self.assertEqual(self.view(mail=688 * G).why, '688 from your sales is still in the mailbox')
+        self.assertIsNone(self.view(mail=-688 * G).why)                  # older sales were taken: they are in the income
+        self.assertEqual(self.view(mailKnown=False, mail=None).why, 'Some sale gold may still be in the mailbox')
         self.assertEqual(self.view(moved=100 * G, mailKnown=False).why,
                          '100 from your other characters · Some sale gold may still be in the mailbox')
 

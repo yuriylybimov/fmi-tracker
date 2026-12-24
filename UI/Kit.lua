@@ -141,6 +141,12 @@ local function flat(parent, layer, color, sublevel)
   return t
 end
 
+-- A line one unit thick, but never thinner than a pixel of the screen: a small scale would drop it.
+local function thin(t, side)
+  local set = PixelUtil and PixelUtil["Set" .. side]
+  if set then set(t, 1, 1) else t["Set" .. side](t, 1) end
+end
+
 -- A white shape of Media/, coloured; its corners keep their size, whatever the size of the region.
 local function shape(parent, layer, file, corner, color, sublevel)
   local t = parent:CreateTexture(nil, layer, nil, sublevel)
@@ -186,11 +192,11 @@ function K.Window(name)
   local under = flat(f, "BORDER", "headEdge")
   under:SetPoint("TOPLEFT", 1, -HEAD)
   under:SetPoint("TOPRIGHT", -1, -HEAD)
-  under:SetHeight(1)
+  thin(under, "Height")
   local beside = flat(f, "BORDER", "sideEdge")
   beside:SetPoint("TOPLEFT", SIDE, -1 - HEAD)
   beside:SetPoint("BOTTOMLEFT", SIDE, 1)
-  beside:SetWidth(1)
+  thin(beside, "Width")
   local edge = shape(f, "BORDER", "Line8", 8, "windowEdge", 1)
   edge:SetAllPoints()
 
@@ -273,6 +279,7 @@ function K.Window(name)
 
   local function stop()
     f:StopMovingOrSizing()
+    f:SetUserPlaced(false)                                 -- the place is ours to remember, not the client's
     local scale, cx, cy = f:GetScale(), f:GetCenter()
     local sx, sy = UIParent:GetCenter()
     f:Place(round(cx * scale - sx), round(cy * scale - sy))
@@ -412,7 +419,7 @@ function K.Counter(parent, caption)
     self.note:SetTextColor(K.color(d.quality and "quality" or "muted", d.quality))
     self.note:ClearAllPoints()
     self.note:SetPoint("LEFT", self, "TOPLEFT", d.icon and 37 or 15, -64)
-    self.note:SetPoint("RIGHT", self, "TOPRIGHT", -15, -64)
+    self.note:SetPoint("RIGHT", self, "TOPRIGHT", -6, -64)
   end
   f:Set({})
   return f
@@ -488,7 +495,7 @@ function K.Bars(parent)
   f.first:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, -14)
   f.message = K.Label(plot, 13, "option")
   f.cursor = flat(plot, "BORDER", "cursor")
-  f.cursor:SetWidth(1)
+  thin(f.cursor, "Width")
   f.cursor:Hide()
 
   local card = CreateFrame("Frame", nil, plot)
@@ -541,6 +548,7 @@ function K.Bars(parent)
   end
 
   local function draw()
+    local hovered = f.over and f.over.index            -- fresh numbers under a still mouse: its card stays
     leave()
     local d, width, height = f.data or {}, plot:GetWidth(), plot:GetHeight()
     local bars, lines, max = d.bars or {}, d.lines or {}, d.max or 0
@@ -549,7 +557,7 @@ function K.Bars(parent)
       local line = f.lines[i]
       if not line then
         line = { rule = flat(plot, "BACKGROUND", "line"), label = K.Label(f, 11, "muted") }
-        line.rule:SetHeight(1)
+        thin(line.rule, "Height")
         f.lines[i] = line
       end
       local y = round(l.value / max * height)
@@ -569,7 +577,7 @@ function K.Bars(parent)
     local step = math.min(WIDEST, width / math.max(1, #bars))
     for i, b in ipairs(bars) do
       local bar = f.bars[i] or makeBar()
-      f.bars[i], bar.data = bar, b
+      f.bars[i], bar.data, bar.index = bar, b, i
       local from, to = round((i - 1) * step), round(i * step)          -- whole pixels: every gap is 2
       bar.center = (from + to) / 2
       bar:ClearAllPoints()
@@ -596,6 +604,7 @@ function K.Bars(parent)
     f.message:SetText(d.message or "")
     f.message:ClearAllPoints()
     f.message:SetPoint("LEFT", plot, "BOTTOMLEFT", round(#bars * step) + 26, 31)
+    if hovered and bars[hovered] and f.bars[hovered]:IsMouseOver() then enter(f.bars[hovered]) end
   end
 
   function f:SetData(d)

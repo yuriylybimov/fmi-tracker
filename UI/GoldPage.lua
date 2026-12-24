@@ -40,8 +40,10 @@ local function axis(copper)
   end
   local n = math.max(2, math.ceil(high / step))
   local ticks = {}
+  local millions = n * step >= 1000000                 -- the axis has room for six digits
   for i = 0, n do
-    ticks[i + 1] = { at = i / n, text = i == 0 and "0" or thousands(i * step) .. (letter == "g" and "" or letter) }
+    local text = millions and ("%gM"):format(i * step / 1000000) or thousands(i * step) .. (letter == "g" and "" or letter)
+    ticks[i + 1] = { at = i / n, text = i == 0 and "0" or text }
   end
   return { top = n * step * size, ticks = ticks }
 end
@@ -73,13 +75,20 @@ local function columns(bars)
   return out
 end
 
+-- Large sums are cut to what a card can hold: 5.9k, 12k, 1.5M. In gold: from which total, one step, its text.
+local BIG = { { 1000000, 100000, function(n) return ("%.1fM"):format(n / 10) end }, { 10000, 1000, function(n) return n .. "k" end },
+              { 2000, 100, function(n) return ("%.1fk"):format(n / 10) end } }
+
 -- "Auction 861 · other 157": the first part, then all the rest, so that the two make the number above them
 local function split(total, name, part, rest)
   if part >= total then return name end
-  local size = unitOf(total)
+  local size, write = unitOf(total), thousands
+  for _, big in ipairs(BIG) do
+    if total >= big[1] * 10000 then size, write = big[2] * 10000, big[3]; break end
+  end
   local a = math.floor(part / size)
   local b = math.floor(total / size) - a
-  local function text(n) return n > 0 and thousands(n) or "<1" end
+  local function text(n) return n > 0 and write(n) or "<" .. write(1) end
   return L.parts:format(name, text(a), rest, text(b))
 end
 

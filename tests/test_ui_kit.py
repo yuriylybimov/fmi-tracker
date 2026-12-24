@@ -232,6 +232,15 @@ class Bars(Base):
         self.chart([], ', max = 0')                                                   # nothing to draw is not an error
         self.assertEqual(self.ev('#_said'), 0)
 
+    def test_fresh_numbers_under_a_still_mouse_keep_its_card(self):
+        self.chart([50] * 30)
+        self.run_('_b.bars[7].IsMouseOver = function() return true end; _b.bars[7]._h.OnEnter(_b.bars[7])')
+        self.chart([50] * 6 + [60] * 24)
+        self.assertTrue(self.ev('_b.card:IsShown()') and self.ev('_b.cursor:IsShown()'))
+        self.run_('_b.bars[7].IsMouseOver = function() return false end')
+        self.chart([50] * 30)
+        self.assertFalse(self.ev('_b.card:IsShown()'))
+
     def test_it_draws_again_when_it_gets_its_size(self):
         self.run_('_b = K.Bars(P); _b:SetData({ max = 100, bars = { { value = 50 } } })')
         self.assertEqual(self.ev('#_b.bars'), 0)

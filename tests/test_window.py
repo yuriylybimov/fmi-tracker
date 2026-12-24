@@ -36,6 +36,9 @@ class Axis(Base):
             self.assertIn(len(ticks), (3, 4), copper)
             self.assertGreaterEqual(top, copper)
 
+    def test_millions_are_short_the_axis_has_no_room_for_seven_digits(self):
+        self.assertEqual(self.axis(1284000 * G)[0], ['0', '0.5M', '1M', '1.5M'])
+
     def test_under_one_gold_the_axis_is_in_silver_not_all_zeros(self):
         self.assertEqual(self.axis(4500)[0], ['0', '20s', '40s', '60s'])
         self.assertEqual(self.axis(45)[0], ['0', '20c', '40c', '60c'])
@@ -127,6 +130,12 @@ class Says(Base):
         v = self.view(income=-3 * G, auction=-7 * G, vendor=4 * G, otherIn=0, mail=50 * G)
         self.assertEqual(self.card(v, 1), ('4', 'g', 'Vendor'))
         self.assertEqual(v.why, '50g from your sales is still in the mailbox')
+
+    def test_large_parts_are_short_and_still_add_up(self):
+        for income, auction, note in ((5999, 3010, 'Auction 3.0k · other 2.9k'), (13579, 12345, 'Auction 12k · other 1k'),
+                                      (1500000, 1499999, 'Auction 1.4M · other 0.1M'), (13579, 13578, 'Auction 13k · other <1k')):
+            v = self.view(income=income * G, auction=auction * G, vendor=0, otherIn=(income - auction) * G)
+            self.assertEqual(self.card(v, 1)[2], note)
 
     def test_nothing_earned_or_spent_is_said(self):
         v = self.view(income=0, auction=0, vendor=0, otherIn=0, expenses=0, purchases=0, repairs=0, flights=0, trainers=0,

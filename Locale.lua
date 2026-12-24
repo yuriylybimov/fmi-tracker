@@ -55,6 +55,24 @@ L.tip = {
 L.loot = { tail = " |cffffffff%s %s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
+-- 0.32.0: the window's page "Gold ledger"
+L.gold = {
+  title = "Gold ledger",
+  months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
+  day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
+  income = "Income", expenses = "Expenses", sold = "Items sold", best = "Best seller",
+  parts = "%s %s · %s %s",       -- "Auction 861 · other 157"
+  auction = "Auction", vendor = "Vendor", purchases = "Purchases", repairs = "Repairs", flights = "Flights", trainers = "Trainers",
+  other = "other", onlyOther = "Other",
+  noIncome = "Nothing earned", noExpenses = "Nothing spent",
+  onAuction = "On the auction house", noSales = "No auction sales yet", firstSale = "Your first sale shows here",
+  noSalesIn = "No auction sales in %d days",
+  inDays = "in %d days", since = "since %s", noChange = "No change %s",
+  movedIn = "%s from your other characters", movedOut = "%s to your other characters",
+  mail = "Some sale gold may still be in the mailbox",
+  firstDay = "Your first day. Each day you play adds a bar.",
+}
+
 -- /ph and /ph help (0.19.3, owner 9 Dec 2026). /ph: the state in three lines (a fourth when a switch is away from its
 -- default); /ph help: every command by what it does, "%s" is the switch as it is now.
 L.state = {

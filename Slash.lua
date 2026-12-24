@@ -9,10 +9,6 @@ SLASH_PRICEHEAD1 = "/ph"                         -- 0.15.0: PriceHead
 -- 0.19.3 (owner, 9 Dec 2026): /ph is the state a player checks often, in three lines, what to do first (save, start
 -- the app); a switch away from its default adds one line with the way back. /ph help (also ?, or a word it does not
 -- know) lists every command by what it does, with each switch as it is now. /ph status has the details.
-local APP_OLD = 3600          -- app prices older than this: say to start the app and reload
-
-local DATA_OLD = 2 * 86400     -- PriceHead Data comes once a day: older than this, there is a newer one
-
 local function scanText()
   local S, wait = ns.L.state, ns.Scan.nextIn()
   return wait and S.scanIn:format(wait) or S.scanReady
@@ -27,12 +23,12 @@ local function appText()
     if state == "game" then return S.dataOtherGame end
     if state == "house" then return S.dataNoHouse .. (ns.Options.get("scan") and S.dataScan or "") end
     local text = S.data:format(p.house, p.region, agoText(p.at))
-    return (state == "old" or ns.now() - p.at > DATA_OLD) and text .. S.dataOld or text
+    return ns.Prices.age() == "old" and text .. S.dataOld or text
   end
   local n = 0
   for _ in pairs(A.items) do n = n + 1 end
   local house, region = tostring(A.house or "?"), tostring(A.region or ""):upper()
-  if ns.now() - (tonumber(A.at) or 0) > APP_OLD then return S.appOld:format(house, region, agoText(A.at or 0)) end
+  if ns.Prices.age() == "old" then return S.appOld:format(house, region, agoText(A.at or 0)) end
   return S.app:format(house, region, n, agoText(A.at or 0))
 end
 

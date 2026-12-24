@@ -217,4 +217,19 @@ local function elsewhere(A)
   return (home.faction and (faction == "Horde" or faction == "Alliance") and faction ~= home.faction) or false
 end
 
-ns.Prices = { recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet }
+-- How old the prices of this character's auction house are: "ok", "old" (there are newer ones to get) or "none"; and when
+-- they are from. The app writes them all the time, PriceHead Data comes once a day.
+local APP_OLD, DATA_OLD = 3600, 2 * 86400
+local function age()
+  local A = ns.appData()
+  if A.away then return "none" end
+  if A.items and not A.public then
+    local at = tonumber(A.at) or 0
+    return now() - at > APP_OLD and "old" or "ok", at
+  end
+  local s, house = state()
+  if not house then return "none" end
+  return (s == "old" or now() - house.at > DATA_OLD) and "old" or "ok", house.at
+end
+
+ns.Prices = { age = age, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet }

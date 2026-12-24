@@ -5,6 +5,7 @@ the game itself sets a line of text or smooths an edge is not known here, so the
     uv run --no-project --python 3.13 --with lupa --with pillow==12.0.0 tests/render_kit.py out.png [Lua to run first]
 
 The Lua may use `win` (the preview's window) and `K`: 'local b = win.chart.bars[13]; b._h.OnEnter(b)' shows the hover."""
+import os
 import sys
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import run_tracker as R  # noqa: E402
 
 MEDIA = Path(__file__).resolve().parents[1] / 'Media'
 ZOOM = 2
+ART = os.environ.get('GAME_ART') and Path(os.environ['GAME_ART'])      # a folder with the game's own .blp files, when there is one
 LAYERS = ('BACKGROUND', 'BORDER', 'ARTWORK', 'OVERLAY', 'HIGHLIGHT')
 
 # rect(w): left, bottom, right, top in the units of the window, from all the anchors of a region
@@ -153,6 +155,9 @@ def main(out, extra=''):
             if w._vertex:
                 tint = Image.new('RGBA', image.size, tuple(round(w._vertex[i] * 255) for i in (1, 2, 3)) + (255,))
                 image = ImageChops.multiply(image, tint)
+        elif ART and (ART / (str(w._tex).rsplit('\\', 1)[-1] + '.blp')).is_file():
+            icon = Image.open(ART / (str(w._tex).rsplit('\\', 1)[-1] + '.blp')).convert('RGBA')
+            image = icon.resize((x2 - x1, y2 - y1), Image.Resampling.BICUBIC)
         else:                                                                    # an icon of the game: a grey square
             image = Image.new('RGBA', (x2 - x1, y2 - y1), (90, 90, 90, 255))
         canvas.alpha_composite(image, (x1, y1))

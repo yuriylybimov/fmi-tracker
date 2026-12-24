@@ -100,6 +100,19 @@ class Book(unittest.TestCase):
         self.db.log[4] = mail
         self.assertEqual([r.get('id') for r in self.rows()], [502, None, None])
 
+    def test_a_cut_log_starts_the_record_at_its_oldest_line(self):
+        """The lines of the first months are gone: their sales would turn into "other", and their purchases into nothing."""
+        t = 1000000
+        self.boot(gold=[(t, 100), (t + 30 * DAY, 900100), (t + 60 * DAY, 900150)],
+                  log=[self.line(t + DAY, 'vs', 1, 900000)] + [self.line(t + 40 * DAY + i, 'vs', 1, 1) for i in range(20999)], now=t + 60 * DAY)
+        self.ns.Log('rp', 0, '', 1, 5)
+        self.assertLess(len(self.db.log), 20001)
+        p = self.period()
+        self.assertEqual((p['since'], p['change'], p['otherIn']), (t + 60 * DAY, 0, 0))
+        self.db.chars[ME].gold[self.ns.Gold.day(t + 41 * DAY)] = self.lua.table(900090, t + 41 * DAY)
+        self.assertEqual((self.period()['since'], self.period()['change']), (t + 41 * DAY, 60))
+        self.balanced(self.period())
+
     def test_a_long_log_is_read_once(self):
         """20,000 lines read at every refresh would stop the game for a moment each time."""
         self.boot(gold=[(1000000, 5)], log=[self.line(1000000 + i, 'vs', 1, 1) for i in range(20000)], now=1100000)

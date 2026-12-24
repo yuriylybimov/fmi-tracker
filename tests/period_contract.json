@@ -85,6 +85,84 @@
       "expect": {"change": 700, "ah_sales": 1140, "deposits": -100, "mail_known": true, "mail": 0, "vendor": 0,
                  "other_in": 0, "purchases": 30, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 310,
                  "unexplained": 0, "income": 1140, "expenses": 440, "since": 1797000000, "sold": 3, "best": 1140}
+    },
+    {
+      "name": "a line between the last gold before the period and its start belongs to the period",
+      "period": "7d",
+      "gold": [[1798380000, 1000], [1798990000, 1500]],
+      "log": [
+        "1798379000|vs|2589|Linen Cloth|1|70|0|0|Ann Example",
+        "1798390000|vs|2589|Linen Cloth|2|500|0|0|Ann Example"
+      ],
+      "expect": {"change": 500, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 500, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 500, "expenses": 0, "since": null}
+    },
+    {
+      "name": "the last look at the mailbox was not certain",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 5000]],
+      "log": [
+        "1798380000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|2|1000|50|20|Ann Example",
+        "1798900100|mb|0||1|1|970|0|Ann Example"
+      ],
+      "expect": {"change": 0, "ah_sales": 950, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": -950, "income": 950, "expenses": 0, "since": null}
+    },
+    {
+      "name": "the last look did not show every mail",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 5000]],
+      "log": [
+        "1798380000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|2|1000|50|20|Ann Example",
+        "1798900100|mb|0||50|60|970|1|Ann Example"
+      ],
+      "expect": {"change": 0, "ah_sales": 950, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": -950, "income": 950, "expenses": 0, "since": null}
+    },
+    {
+      "name": "a sale after the last look",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 5000]],
+      "log": [
+        "1798380000|mb|0||0|0|0|1|Ann Example",
+        "1798850000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|2|1000|50|20|Ann Example"
+      ],
+      "expect": {"change": 0, "ah_sales": 950, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": -950, "income": 950, "expenses": 0, "since": null}
+    },
+    {
+      "name": "a look and a sale older than the 30 days a mail is kept say nothing",
+      "period": "7d",
+      "gold": [[1795000000, 5000], [1798990000, 5100]],
+      "log": [
+        "1795000100|as|0|Linen Cloth|2|1000|50|20|Ann Example",
+        "1795000200|mb|0||1|1|970|0|Ann Example",
+        "1798900000|vs|2589|Linen Cloth|1|100|0|0|Ann Example",
+        "1798900100|mb|0||0|0|0|1|Ann Example"
+      ],
+      "expect": {"change": 100, "ah_sales": 950, "deposits": 20, "mail_known": true, "mail": 0, "vendor": 100, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 970, "unexplained": 0, "income": 1070, "expenses": 970, "since": null}
+    },
+    {
+      "name": "a sale whose units the mail did not say",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 5900]],
+      "log": [
+        "1798380000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|0|1000|50|20|Ann Example",
+        "1798900100|mb|0||0|0|0|1|Ann Example"
+      ],
+      "expect": {"change": 900, "ah_sales": 0, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0, "other_in": 900, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 900, "expenses": 0, "since": null}
+    },
+    {
+      "name": "an empty box the server had not sent is no look",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 5970]],
+      "log": [
+        "1798380000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|2|1000|50|20|Ann Example",
+        "1798900100|mb|0||0|0|0|1|Ann Example",
+        "1798950000|mb|0||0|0|0|0|Ann Example"
+      ],
+      "expect": {"change": 970, "ah_sales": 950, "deposits": 20, "mail_known": true, "mail": 0, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 970, "expenses": 0, "since": null}
     }
   ]
 }

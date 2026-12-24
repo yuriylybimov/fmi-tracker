@@ -159,7 +159,8 @@ local function depositsOf(b, since, mailKnown)
 end
 
 -- ---------------------------------------------------------------- the gold
--- Every reading, oldest first: { ts, copper }.
+-- Every reading, oldest first: { ts, copper }. Of a log that was cut (Core.lua) only those since its oldest line: the
+-- sales and purchases before it are gone, and their gold would be taken for something else.
 local function readings(me)
   local out = {}
   local function add(e)
@@ -172,6 +173,8 @@ local function readings(me)
     add(first)
     table.insert(out, 1, table.remove(out))
   end
+  local cut = tonumber(DB.logFrom) or 0
+  while #out > 1 and out[1].ts < cut do table.remove(out, 1) end
   return out
 end
 
@@ -231,15 +234,15 @@ local function since(begins)
   local first = gold[1].ts
   local p = { from = begins or first, now = held, ahSales = 0, vendor = 0, purchases = 0, repairs = 0, flights = 0, trainers = 0 }
 
-  -- The gold at the start is the last reading before it. A record that starts later starts at its first gold, and a line
-  -- of that second is in it already.
-  local start, counted = nil, begins
+  -- The gold at the start is the last reading before it, and what was logged since that reading is not in it yet: such a
+  -- line counts, a line of the reading's own second does not. A record that starts later starts at its first gold.
+  local start, counted
   if not begins or first >= begins then
     start, counted, p.since = gold[1].copper, first + 0.5, first
   else
     for _, e in ipairs(gold) do
       if e.ts >= begins then break end
-      start = e.copper
+      start, counted = e.copper, e.ts + 0.5
     end
   end
   p.change = held - start

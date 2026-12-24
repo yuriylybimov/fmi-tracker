@@ -23,11 +23,13 @@ same bytes):
     uv run --no-project --python 3.13 --with fonttools==4.60.1 --with pillow==12.0.0 docs/media/build.py
 
 - **Fonts:** Onest 2.001 (SIL Open Font License, `Media/OFL.txt`; no reserved name) from Google Fonts, commit `4c1db3ae`. Regular and
-  Medium: Latin and Cyrillic, digits of one width, the mock-up's letter spacing (0.025 em) added to every letter, because the game has
-  neither font features nor letter spacing. Mark: Bold, only the letters of "PriceHead". Korean and Chinese letters come from the game's fonts.
+  Medium: Latin and Cyrillic, the mock-up's letter spacing (0.025 em) added to every letter, because the game has neither font
+  features nor letter spacing. Sum: the large sums, digits only, with no added spacing. Table: digits of one width, for the axis and the
+  table. Mark: Bold, only the letters of "PriceHead". Korean and Chinese letters come from the game's fonts.
   Onest has no ▴ ▾: a sort arrow needs a texture.
 - **Textures:** TGA, 32 bit, not compressed, sides a power of two. Shapes are white and get their colour from `K.color`; `Fill8`, `Line8` and the
   like are a rounded panel and its 1 px border, the number is the radius, the corners are kept by `SetTextureSliceMargins`.
+- **Coins** are the game's own (`Interface\MoneyFrame\UI-GoldIcon` and its silver and copper), as high as the digits beside them.
 - A new or changed file is seen only after the game is restarted, not after `/reload`.
 
 ## Preview

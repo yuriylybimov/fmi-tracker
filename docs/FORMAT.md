@@ -6,6 +6,7 @@ WoW writes it to `WTF/Account/<account>/SavedVariables/PriceHead.lua` on `/reloa
 PriceHeadDB = {
   version = "0.1.0",
   log   = { "ts|kind|itemId|name|qty|a|b|c|character", ... },        -- oldest first, at most 20,000 lines
+  logFrom = ts,                                                       -- 0.32.0: only when old lines were cut off: the time of the oldest one kept
   chars = { ["<character>"] = { bags = {[itemId] = count}, bank = {...}, mail = {...},
                                  money = copper, level = n, class = "WARRIOR", bagsAt = ts, bankAt = ts, mailAt = ts, seen = ts,
                                  prof = {[skillLineId] = skillLevel}, profNames = {["English skill name"] = level}, profAt = ts } },

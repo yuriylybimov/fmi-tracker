@@ -84,7 +84,7 @@ local function trim()
   if #log <= MAX_LOG then return end
   local keep, from = {}, #log - MAX_LOG + 1000
   for i = from, #log do keep[#keep + 1] = log[i] end
-  DB.log = keep
+  DB.log, DB.logFrom = keep, tonumber((keep[1]:match("^%d+")))      -- 0.32.0: before it there is gold but no trades
 end
 
 local newN = 0                 -- entries logged since the game last wrote the file (this session)

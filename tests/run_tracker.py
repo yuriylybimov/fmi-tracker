@@ -2,7 +2,7 @@
 Not a replacement for the game: it checks the logic of the addon (mail invoices, vendor diffs, expenses, dedupe)."""
 import sys
 from pathlib import Path
-from lupa import LuaRuntime
+from lupa.lua51 import LuaRuntime          # the game's version of Lua
 
 ROOT = Path(__file__).resolve().parents[1]
 

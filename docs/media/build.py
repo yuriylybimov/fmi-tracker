@@ -23,6 +23,7 @@ SHA = {'Onest%5Bwght%5D.ttf': '966c5c29b4755da84b6854d5c21dd4eaa2420225d0e9874de
 TEXT = [*range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x400, 0x460), 0x490, 0x491,           # Latin, Cyrillic
         *range(0x2010, 0x2016), *range(0x2018, 0x201F), 0x2022, 0x2026, 0x2039, 0x203A, 0x2116, 0x2212]
 DIGITS = ('zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine')
+SUMS = [ord(c) for c in '0123456789 ,.+-gsckM<\u2212\u2013\u2014']
 TRACKING = 25              # of 1000: the mock-up's letter-spacing .025em, which the game cannot set itself
 SMOOTH = 8                 # shapes are drawn this many times larger
 
@@ -34,9 +35,10 @@ def fetch(name):
     return data
 
 
-def font(data, weight, name, letters):
+def font(data, weight, name, letters, tracking=TRACKING, columns=False):
+    """columns: digits of one width, for numbers under each other."""
     f = instancer.instantiateVariableFont(TTFont(BytesIO(data), recalcTimestamp=False), {'wght': weight})
-    for table in f['cmap'].tables:                       # digits of one width, for good: the game knows no font features
+    for table in f['cmap'].tables if columns else ():    # for good: the game knows no font features
         for i, digit in enumerate(DIGITS):
             if 0x30 + i in table.cmap:
                 table.cmap[0x30 + i] = f'{digit}.tf'
@@ -46,7 +48,7 @@ def font(data, weight, name, letters):
     s.subset(f)
     for glyph, (width, left) in f['hmtx'].metrics.items():
         if width:
-            f['hmtx'].metrics[glyph] = (width + TRACKING, left)
+            f['hmtx'].metrics[glyph] = (width + tracking, left)
     family = name.replace('-', ' ')
     for record in list(f['name'].names):
         text = {1: family, 2: 'Regular', 3: f'PriceHead {name}', 4: family, 6: name}.get(record.nameID)
@@ -84,14 +86,6 @@ def rounded(size, radius, corners=(True, True, True, True), line=False):
     return shape(size, draw)
 
 
-def coin(fill, ring):
-    big = Image.new('RGBA', (32 * SMOOTH,) * 2, (*ring, 0))
-    d, end, edge = ImageDraw.Draw(big), 32 * SMOOTH - 1, 5 * SMOOTH                 # the ring: 2 of 13
-    d.ellipse((0, 0, end, end), fill=(*ring, 255))
-    d.ellipse((edge, edge, end - edge, end - edge), fill=(*fill, 255))
-    return big.resize((32, 32), Image.Resampling.BOX)
-
-
 def cross(d):
     k, a, b, r = 32 * SMOOTH / 24, 6, 18, 32 * SMOOTH / 24
     for line in ((a, a, b, b), (b, a, a, b)):
@@ -104,6 +98,8 @@ def main():
     data = fetch('Onest%5Bwght%5D.ttf')
     font(data, 400, 'Onest-Regular', TEXT)
     font(data, 500, 'Onest-Medium', TEXT)
+    font(data, 400, 'Onest-Sum', SUMS, tracking=0)                                   # the large sums
+    font(data, 400, 'Onest-Table', SUMS, columns=True)                               # the axis and the table
     font(data, 700, 'Onest-Mark', [ord(c) for c in 'PriceHead'])
     (MEDIA / 'OFL.txt').write_bytes(fetch('OFL.txt'))
     for radius, size in ((8, 32), (6, 16), (5, 16), (4, 16)):
@@ -115,9 +111,6 @@ def main():
     tga(Image.new('RGBA', (8, 8), (255, 255, 255, 255)), 'Block')                    # a bar too small for corners
     tga(rounded(8, 2), 'Dot')
     tga(shape(32, cross), 'Close')
-    tga(coin((0xF0, 0xC2, 0x7A), (0xB9, 0x7F, 0x34)), 'Gold')
-    tga(coin((0xB9, 0xC0, 0xCA), (0x7C, 0x84, 0x90)), 'Silver')
-    tga(coin((0xD4, 0x8A, 0x5C), (0x94, 0x58, 0x34)), 'Copper')
     tga(Image.open(HERE / 'sign.png').convert('RGBA').resize((64, 64), Image.Resampling.LANCZOS), 'Sign')
     for path in sorted(MEDIA.iterdir()):
         print(f'{path.stat().st_size:7} {path.name}')

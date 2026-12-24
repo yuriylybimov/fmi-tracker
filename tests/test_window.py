@@ -177,7 +177,8 @@ class Age(Base):
 class Window(Base):
     def setUp(self):
         super().setUp()
-        self.do('UIParent._width, UIParent._height = 1183, 768; _said = {}; setmoney(1284 * 10000)')
+        self.do('UIParent._width, UIParent._height = 1183, 768; _said = {}; _t = 1798000000; '
+                'PriceHeadDB.chars[ns.char()].gold, PriceHeadDB.chars[ns.char()].goldFrom = nil, nil; setmoney(1284 * 10000)')
 
     def do(self, code):
         self.lua.execute(code)

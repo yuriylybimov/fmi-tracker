@@ -3,7 +3,8 @@
 -- methods added and .kitKind set to its name; the texts are the caller's. A callback is a field the caller sets.
 --
 --   K.color(name[, quality]) -> r, g, b   a name of COLORS below, or "quality" with an item's quality
---   K.font(size[, weight]) -> font object   weight "regular" | "medium" | "mark" (only the letters of "PriceHead")
+--   K.font(size[, weight]) -> font object   weight "regular" | "medium"; for numbers alone "sum" (large) and "table"
+--                                         (digits of one width, for a column); "mark": only the letters of "PriceHead"
 --   K.money(copper[, letters]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
 --                                         nil. letters: g, s and c in their colours
 --   K.Label(parent, size, color[, text, weight]) -> font string, one line, aligned left
@@ -65,7 +66,7 @@ end
 
 -- ---------------------------------------------------------------- type
 
-local FILES = { regular = "Onest-Regular.ttf", medium = "Onest-Medium.ttf", mark = "Onest-Mark.ttf" }
+local FILES = { regular = "Onest-Regular.ttf", medium = "Onest-Medium.ttf", sum = "Onest-Sum.ttf", table = "Onest-Table.ttf", mark = "Onest-Mark.ttf" }
 -- Onest has no Korean nor Chinese: there the letters are the game's
 local OTHERS = { korean = "Fonts\\2002.ttf", simplifiedchinese = "Fonts\\ARKai_T.ttf",
                  traditionalchinese = "Fonts\\blei00d.TTF" }
@@ -164,7 +165,15 @@ local function panel(f, radius, fill, edge)
   f.edge:SetAllPoints()
 end
 
-local COINS = { gold = "Gold", silver = "Silver", copper = "Copper" }
+-- The game's own coins, as high as the digits beside them: a digit is 0.707 of the font's size, a coin 14 of its 16 pixels.
+local COINS = { gold = "Interface\\MoneyFrame\\UI-GoldIcon", silver = "Interface\\MoneyFrame\\UI-SilverIcon",
+                copper = "Interface\\MoneyFrame\\UI-CopperIcon" }
+local function coinOf(f, label, size)
+  local t = f:CreateTexture(nil, "ARTWORK")
+  t:SetSize(round(size * 0.808), round(size * 0.808))
+  t:SetPoint("LEFT", label, "RIGHT", 5, 0)
+  return t
+end
 
 -- ---------------------------------------------------------------- window
 
@@ -228,7 +237,7 @@ function K.Window(name)
   gold:SetSize(1, 28)
   gold:SetPoint("RIGHT", close, "LEFT", -10, 0)
   panel(gold, 4, "chip", "chipEdge")
-  gold.text = K.Label(gold, 13, "white")
+  gold.text = K.Label(gold, 13, "white", "", "sum")
   gold.text:SetPoint("CENTER")
   gold:Hide()
   local prices = K.Label(head, 12, "soft")
@@ -399,11 +408,9 @@ function K.Counter(parent, caption)
   f:SetHeight(88)
   f.caption = K.Label(f, 12, "soft", caption)
   f.caption:SetPoint("LEFT", f, "TOPLEFT", 15, -19)
-  f.value = K.Label(f, 20, "gold")
+  f.value = K.Label(f, 20, "gold", "", "sum")
   f.value:SetPoint("LEFT", f, "TOPLEFT", 15, -42)
-  f.coin = f:CreateTexture(nil, "ARTWORK")
-  f.coin:SetSize(13, 13)
-  f.coin:SetPoint("LEFT", f.value, "RIGHT", 6, 0)
+  f.coin = coinOf(f, f.value, 20)
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(16, 16)
   f.icon:SetPoint("LEFT", f, "TOPLEFT", 15, -64)
@@ -412,7 +419,7 @@ function K.Counter(parent, caption)
     self.value:SetText(d.value or DASH)
     self.value:SetTextColor(K.color(d.value and (d.color or "gold") or "muted"))
     self.coin:SetShown(d.value ~= nil and d.coin ~= nil)
-    if d.coin then self.coin:SetTexture(MEDIA .. COINS[d.coin] .. ".tga") end
+    if d.coin then self.coin:SetTexture(COINS[d.coin]) end
     self.icon:SetShown(d.icon ~= nil)
     if d.icon then self.icon:SetTexture(d.icon) end
     self.note:SetText(d.note or "")
@@ -430,14 +437,12 @@ function K.Sum(parent)
   local f = CreateFrame("Frame", nil, parent)
   f.kitKind = "Sum"
   f:SetSize(1, 34)
-  f.value = K.Label(f, 26, "gold")
+  f.value = K.Label(f, 26, "gold", "", "sum")
   f.value:SetPoint("LEFT")
-  f.coin = f:CreateTexture(nil, "ARTWORK")
-  f.coin:SetSize(17, 17)
-  f.coin:SetPoint("LEFT", f.value, "RIGHT", 7, 0)
+  f.coin = coinOf(f, f.value, 26)
   function f:Set(text, coin)
     self.value:SetText(text)
-    self.coin:SetTexture(MEDIA .. COINS[coin or "gold"] .. ".tga")
+    self.coin:SetTexture(COINS[coin or "gold"])
   end
   return f
 end
@@ -503,7 +508,7 @@ function K.Bars(parent)
   panel(card, 6, "tip", "windowEdge")
   card.title = K.Label(card, 12, "soft")
   card.title:SetPoint("LEFT", card, "TOPLEFT", 13, -17)
-  card.text = K.Label(card, 15, "gold")
+  card.text = K.Label(card, 15, "gold", "", "sum")
   card.text:SetPoint("LEFT", card, "TOPLEFT", 13, -36)
   card.note = K.Label(card, 12, "muted")
   card.note:SetPoint("LEFT", card, "TOPLEFT", 13, -55)
@@ -556,7 +561,7 @@ function K.Bars(parent)
     for i, l in ipairs(lines) do
       local line = f.lines[i]
       if not line then
-        line = { rule = flat(plot, "BACKGROUND", "line"), label = K.Label(f, 11, "muted") }
+        line = { rule = flat(plot, "BACKGROUND", "line"), label = K.Label(f, 11, "muted", "", "table") }
         thin(line.rule, "Height")
         f.lines[i] = line
       end

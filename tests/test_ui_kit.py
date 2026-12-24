@@ -178,7 +178,7 @@ class Elements(Base):
 
 
 def R_error():
-    from lupa import LuaError
+    from lupa.lua51 import LuaError
     return LuaError
 
 

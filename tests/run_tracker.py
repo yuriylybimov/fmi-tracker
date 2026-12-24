@@ -98,7 +98,6 @@ _reloads, _combat, _instance = 0, false, false
 function ReloadUI() _reloads = _reloads + 1 end
 function InCombatLockdown() return _combat end
 function IsInInstance() return _instance, _instance and "party" or "none" end
-UIParent = {}
 -- A widget remembers what the screen tests read: text (every text ever set is also in _texts), shown, enabled, focus,
 -- highlight lock, text and vertex colour, its scripts (in _h; OnEvent of the addon frame goes to _scripts) and its
 -- parent. Show/Hide run OnShow/OnHide when the state changes. Any other method does nothing.
@@ -253,7 +252,37 @@ function M.SetValue(self, v)
   self._value = v
   if was ~= v and self._h.OnValueChanged then self._h.OnValueChanged(self, v) end
 end
-function CreateFrame(kind, name, parent, template) return widget(kind, parent, template) end
+-- what the UI kit needs: scale, layers over each other, sliced textures, a scroll frame and fonts of its own
+function M.GetSize(self) return self:GetWidth(), self:GetHeight() end
+function M.SetScale(self, s) self._scale = s end
+function M.GetScale(self) return self._scale or 1 end
+function M.GetCenter(self) return self._cx, self._cy end              -- tests set where a dragged window was left
+function M.SetFrameLevel(self, n) self._level = n end
+function M.GetFrameLevel(self) return self._level or 1 end
+function M.SetTextureSliceMargins(self, ...) self._slice = { ... } end
+function M.ClearTextureSlice(self) self._slice = nil end
+function M.SetScrollChild(self, c) self._child = c end
+function M.SetVerticalScroll(self, y) self._scrolled = y end
+function M.GetVerticalScroll(self) return self._scrolled or 0 end
+_locale = "enUS"
+function GetLocale() return _locale end
+local function newfont(name, members)
+  local f = widget("Font")
+  f._members = members
+  if name then _G[name] = f end                                       -- as in the game: a font's name is global
+  return f
+end
+function CreateFontFamily(name, members) return newfont(name, members) end
+function CreateFont(name) return newfont(name) end
+function M.SetFont(self, file, size, flags) self._file, self._size = file, size end
+function M.GetFont(self) return self._file, self._size, "" end
+function CreateFrame(kind, name, parent, template)
+  local w = widget(kind, parent, template)
+  if name then _G[name] = w end
+  return w
+end
+UIParent = widget("Frame")
+UIParent._width, UIParent._height, UIParent._cx, UIParent._cy = 1366, 768, 683, 384
 -- a click, a key or a typed text the way the game delivers them to a widget's scripts
 function click(w, ...) assert(w._enabled, "the widget is disabled"); return w._h.OnClick(w, ...) end
 function type_in(box, text) M.SetFocus(box); box._text = text; if box._h.OnTextChanged then box._h.OnTextChanged(box, true) end end
@@ -361,14 +390,15 @@ function ah_ready() _ah.ready = true; fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY
 function setmoney(m) _money = m; fire("PLAYER_MONEY"); run_timers() end
 '''
 
-UI_KIT = ('UI/Locale.lua', 'UI/Kit.lua', 'UI/KitPreview.lua')        # kept in the repository, not in the addon (0.29.0)
+UI_KIT = ('UI/Locale.lua', 'UI/Kit.lua', 'UI/KitPreview.lua')        # the preview is never in the addon
 
 
 def load_kit(lua, ns):
     """The UI kit on top of a loaded addon, as its files would load at the end of the .toc."""
     run = lua.eval('function(src, name, ns) return assert((loadstring or load)(src, "@" .. name))("PriceHead", ns) end')
     for name in UI_KIT:
-        run((Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8'), name, ns)
+        if name not in SOURCES:                                       # once in the .toc, load_addon has run it
+            run((Path(__file__).resolve().parents[1] / name).read_text(encoding='utf-8'), name, ns)
 
 
 def load_addon(lua):

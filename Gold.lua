@@ -24,6 +24,7 @@ local function note(copper)
   local me = DB.chars[ns.char()]
   if not me then return end
   last = copper
+  me.money = copper                                  -- the site reads this one; the bags' reading may come much later (25 Dec)
   keep(me, copper, now())
 end
 

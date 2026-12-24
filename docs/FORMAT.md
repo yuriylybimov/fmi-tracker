@@ -28,7 +28,8 @@ PriceHeadDB = {
   seen = { [dedupe key] = ts }, seenN = { [dedupe key] = n },   -- the addon's own bookkeeping, ignore: auction mails logged and not taken yet
   takes = {...}, inbox = {...},   -- 0.28.2, ignore too: mails just clicked, and since when each has shown its days left
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
-  opt = { save = "button" | "off", tooltip = true, craft = true },   -- 0.7.0 / 0.5.0 / 0.30.4: how saving is offered; the tooltip lines; the profession window's lines
+  opt = { save = "button" | "off", loot = false, lootMin = 5000 },   -- how saving is offered; the settings away from their
+  -- defaults only (0.32.0; the list is in Options.lua). `scan` was "on" | "off" before 0.32.0, now false when off
   live = { [itemId] = { copper, quantity, ts, house } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
   -- 0.29.0: house = where it was seen: the realm on Retail ("region" for goods with one market in the region), on Forever
   -- the side and the server type ("Horde-pvp"). Missing in older entries: not used any more.

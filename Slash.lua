@@ -25,7 +25,7 @@ local function appText()
     local state, p = ns.Prices.state()
     if state == "none" then return S.noApp end
     if state == "game" then return S.dataOtherGame end
-    if state == "house" then return S.dataNoHouse .. (DB.opt.scan == "off" and "" or S.dataScan) end
+    if state == "house" then return S.dataNoHouse .. (ns.Options.get("scan") and S.dataScan or "") end
     local text = S.data:format(p.house, p.region, agoText(p.at))
     return (state == "old" or ns.now() - p.at > DATA_OLD) and text .. S.dataOld or text
   end
@@ -41,10 +41,9 @@ local function State()
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. (n > 0 and S.unsaved:format(n) or S.nothing))
   print("  " .. appText() .. " · " .. scanText() .. ".")
   local changed = {}
-  if o.tooltip == false then changed[#changed + 1] = S.tooltip end
-  if o.craft == false then changed[#changed + 1] = S.craft end
-  if o.scan == "off" then changed[#changed + 1] = S.scan end
-  if o.scanmsg == false then changed[#changed + 1] = S.scanmsg end
+  for _, key in ipairs({ "loot", "tooltip", "craft", "scan", "scanmsg" }) do
+    if not ns.Options.get(key) then changed[#changed + 1] = S[key] end
+  end
   if o.autosync == true then changed[#changed + 1] = S.autosync end
   if o.save == "button" then changed[#changed + 1] = S.reminder:format(o.save) end
   if #changed > 0 then print("  " .. S.changed:format(table.concat(changed, "; "))) end
@@ -61,12 +60,13 @@ local function Help()
     H.reminder:format(o.save == "button" and o.save or H.off),
     H.autosync:format(onoff(o.autosync == true)),
     H.tooltips,
-    H.tooltip:format(onoff(o.tooltip ~= false)),
-    H.craft:format(onoff(o.craft ~= false)),
+    H.loot:format(onoff(ns.Options.get("loot"))),
+    H.tooltip:format(onoff(ns.Options.get("tooltip"))),
+    H.craft:format(onoff(ns.Options.get("craft"))),
     H.why,
     H.ah,
-    H.scan:format(onoff(o.scan ~= "off")),
-    H.scanmsg:format(onoff(o.scanmsg ~= false)),
+    H.scan:format(onoff(ns.Options.get("scan"))),
+    H.scanmsg:format(onoff(ns.Options.get("scanmsg"))),
     H.status,
   }) do print(line) end
 end
@@ -76,14 +76,18 @@ SlashCmdList["PRICEHEAD"] = function(msg)
   msg = tostring(msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
   if msg == "save" then ns.Save.now(); return end
   if msg == "tooltip off" or msg == "tooltip on" then
-    DB.opt.tooltip = (msg == "tooltip on")
-    print("|cff66ccffPriceHead|r: the tooltip lines are " .. (DB.opt.tooltip and "on" or "off") .. ".")
+    ns.Options.set("tooltip", msg == "tooltip on")
+    print("|cff66ccffPriceHead|r: the tooltip lines are " .. (ns.Options.get("tooltip") and "on" or "off") .. ".")
+    return
+  end
+  if msg == "loot off" or msg == "loot on" then
+    ns.Options.set("loot", msg == "loot on")
+    print("|cff66ccffPriceHead|r: the price of your loot in the chat is " .. (ns.Options.get("loot") and "on" or "off") .. ".")
     return
   end
   if msg == "craft off" or msg == "craft on" then                 -- 0.30.4 (owner, 23 Dec): the profession window's lines
-    DB.opt.craft = (msg == "craft on")
-    safe(ns.CraftLine.update)
-    print("|cff66ccffPriceHead|r: the craft cost in the profession window is " .. (DB.opt.craft and "on" or "off") .. ".")
+    ns.Options.set("craft", msg == "craft on")
+    print("|cff66ccffPriceHead|r: the craft cost in the profession window is " .. (ns.Options.get("craft") and "on" or "off") .. ".")
     return
   end
   if msg == "sync" then ns.Save.now(); return end
@@ -105,18 +109,17 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     local out = ns.Tooltip.lines(id, link, (not msg:match("%d")) and last and last.bound or nil)
     local step = ns.Tooltip.step()
     if step and ns.L.tip.why[step] then say(ns.L.tip.why[step]) end
-    say(#out .. " PH lines" .. (DB.opt.tooltip == false and " (tooltip lines are off: /ph tooltip on)" or "") .. ".")
+    say(#out .. " PH lines" .. (not ns.Options.get("tooltip") and " (tooltip lines are off: /ph tooltip on)" or "") .. ".")
     return
   end
   if msg == "scanmsg off" or msg == "scanmsg on" then
-    DB.opt.scanmsg = (msg == "scanmsg on")
-    print("|cff66ccffPriceHead|r: the line after an auction house scan is " .. (DB.opt.scanmsg and "on" or "off") .. ".")
+    ns.Options.set("scanmsg", msg == "scanmsg on")
+    print("|cff66ccffPriceHead|r: the line after an auction house scan is " .. (ns.Options.get("scanmsg") and "on" or "off") .. ".")
     return
   end
   local sm = msg:match("^scan (%a+)$")
   if sm == "on" or sm == "off" then
-    DB.opt.scan = sm
-    if sm == "off" then ns.Scan.stop() end   -- stops a read that is running
+    ns.Options.set("scan", sm == "on")
     print("|cff66ccffPriceHead|r: auction house scan " .. sm .. ".")
     return
   end
@@ -141,7 +144,7 @@ SlashCmdList["PRICEHEAD"] = function(msg)
   print("  " .. scanText() .. ".")
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")
-  for i = math.max(1, n - 4), n do print("  " .. DB.log[i]) end
+  for i = math.max(1, n - 4), n do print("  " .. (DB.log[i]:gsub("|", "||"))) end    -- "|r" of "|rp|" is a code to the chat
   local last = DB.err and DB.err[#DB.err]
   if last then print("  " .. ns.L.state.lastError:format(last.version, last.n, agoText(last.last), last.text)) end
 end

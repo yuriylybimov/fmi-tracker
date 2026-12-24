@@ -51,6 +51,10 @@ L.tip = {
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 
+-- 0.32.0: the price of loot after the game's own chat line: " 3g 28s auction", in white
+L.loot = { tail = " |cffffffff%s %s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
+           auction = "auction", vendor = "vendor", disenchant = "disenchant" }
+
 -- /ph and /ph help (0.19.3, owner 9 Dec 2026). /ph: the state in three lines (a fourth when a switch is away from its
 -- default); /ph help: every command by what it does, "%s" is the switch as it is now.
 L.state = {
@@ -71,6 +75,7 @@ L.state = {
   lastError = "Last error (%s, %d times, %s): %s",
   helpHint = "/ph help: all commands and settings.",
   changed = "Changed: %s.",
+  loot = "loot prices in chat off (/ph loot on)",
   tooltip = "PH lines in tooltips off (/ph tooltip on)",
   craft = "craft cost in the profession window off (/ph craft on)",
   scan = "full scan off (/ph scan on)",
@@ -88,6 +93,7 @@ L.help = {
   autosync = "  /ph autosync on|off: reload by itself after the mailbox, a merchant or the AH (now: %s).",
   tooltip = "  /ph tooltip on|off: the PH lines in item tooltips (now: %s).",
   craft = "  /ph craft on|off: Craft cost and AH profit in the profession window (now: %s).",
+  loot = "  /ph loot on|off: what your loot is worth, after its chat line (now: %s).",
   why = "  /ph why [itemId]: why an item has no PH lines.",
   scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
   scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",

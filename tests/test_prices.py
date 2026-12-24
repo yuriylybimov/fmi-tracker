@@ -107,7 +107,7 @@ class Prices(unittest.TestCase):
         self.assertIn(('PH Craft cost', '2s'), self.lines(3928))
         self.assertEqual(self.lines(2770)[0][1], '1s')
         self.assertIn('open the auction house', self.ph())
-        self.lua.execute('PriceHeadDB.opt.scan = "off"')                         # no promise of a scan that will not come
+        self.lua.execute('PriceHeadDB.opt.scan = false')                         # no promise of a scan that will not come
         self.assertNotIn('open the auction house', self.ph())
 
     RETAIL = 'WOW_PROJECT_ID = 1; GetRealmID = function() return %s end'

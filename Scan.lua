@@ -147,7 +147,7 @@ local function ahdbLoaded()
   local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
   return fn and fn("AuctionDB") and true or false
 end
-local function scanOn() return not (DB and DB.opt and DB.opt.scan == "off") end
+local function scanOn() return ns.Options.get("scan") end
 local classOf = {}
 local function gearItem(itemId)
   local c = classOf[itemId]
@@ -198,7 +198,7 @@ local function ReadReplicate()
   local linkOf = AH.GetReplicateItemLink
   local function cut()
     scanState = nil
-    if not (DB and DB.opt and DB.opt.scanmsg == false) then
+    if ns.Options.get("scanmsg") then
       print("|cff66ccffPriceHead|r: the auction house list went away before the scan was read (" .. math.floor(100 * i / n) ..
             "%): not saved. Keep the auction house open until PriceHead says it is done.")
     end
@@ -263,7 +263,7 @@ local function ReadReplicate()
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
     if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, house = houseKey(scanHouse), gear = GEAR, gearIds = GEAR_IDS } end
     ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
-    if not (DB and DB.opt and DB.opt.scanmsg == false) then
+    if ns.Options.get("scanmsg") then
       local items = 0
       for _ in pairs(SCAN) do items = items + 1 end
       print(string.format("|cff66ccffPriceHead|r: |cff40ff40scan done, you can close the auction house|r (%d items).", items))
@@ -291,7 +291,7 @@ local function AskScan()
   AH.ReplicateItems()
   -- One line at once (owner, 7.12: the game takes up to a minute to hand the lots over, and drops them when the window
   -- closes) and one when it is done or cut: no more (0.29.0)
-  if DB.opt.scanmsg ~= false then
+  if ns.Options.get("scanmsg") then
     print("|cff66ccffPriceHead|r: scanning. Keep the auction house open, it can take a minute.")
   end
 end
@@ -327,6 +327,7 @@ ns.Scan = {
   here = here,
   isHere = isHere,                                                    -- (house of a kept price) -> it is the one here
 }
+ns.Options.onChange(function() if not scanOn() then ns.Scan.stop() end end)
 
 ns.On("ADDON_LOADED", function()
   LoadScan()

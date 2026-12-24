@@ -1020,11 +1020,16 @@ class Addon(unittest.TestCase):
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
         import re
         words = {m.group(1) for l in self.ph('help') for m in [re.search(r'/ph (\w+)', l)] if m}
-        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'tooltip', 'craft', 'why', 'status'})
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'loot', 'tooltip', 'craft', 'why', 'status'})
         for w in words - {'save'}:                                  # save reloads the interface
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
-                   'tooltip': 'tooltip on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status'}[w]
+                   'tooltip': 'tooltip on', 'loot': 'loot on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status'}[w]
             self.assertFalse(any('commands:' in l for l in self.ph(arg)), w)            # not the list again
+
+    def test_status_shows_an_entry_as_it_is_in_the_file(self):
+        """25 Dec, in the game: the chat read "|rp|", "|tx|" and "|as|" of an entry as its own codes and ate them."""
+        self.lua.execute('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798145943|rp|0||1|46539|0|0|Orakh"')
+        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Orakh', self.ph('status'))
 
     def test_status_shows_the_entries(self):
         self.assertTrue(any('entries (written to the file' in l for l in self.ph('status')))

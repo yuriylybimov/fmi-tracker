@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. 3g 28s auction". It is the most the whole
+  stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known. The
+  game's own line stays as it was. `/ph loot off` turns it off. **Restart the game after this update**: `/reload` does not
+  load new files.
+- **Gold taken from the mail is saved at once.** Until now the saved amount waited for a change in the bags, so the app
+  could show less gold than the character had.
+- `/ph status` shows the last entries whole: the chat took parts of them for its own codes.
+
 ## 0.31.3 (24 Dec 2026)
 - **The addon now remembers how much gold each character had on every day you played.** Until now it kept only the latest
   amount. A gold chart in the game will be built on it. Days before this version cannot be restored: the record starts

@@ -45,6 +45,19 @@ class Gold(unittest.TestCase):
         self.assertEqual(self.gold(), {20261224: (120000, self.at(24, 13))})
         self.assertEqual(self.first(), (100000, self.at(24, 12)))
 
+    def test_gold_from_the_mail_is_the_characters_gold_at_once(self):
+        """The site reads `money`; it waited for a change of the bags (25 Dec: 818g of sales were missing after a logout)."""
+        self.boot()
+        bags_at = self.lua.eval(ME + '.bagsAt')
+        self.clock(24, 13)
+        self.g.setmoney(120000)
+        self.lua.execute('_bags = {}; _money = 0; fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.lua.eval(ME + '.money'), 120000)
+        self.assertEqual(self.lua.eval(ME + '.bagsAt'), bags_at)      # the bags were not read again
+        self.login()                                                  # and the next login adds no day or first gold of its own
+        self.assertEqual(self.first(), (100000, self.at(24, 12)))
+        self.assertEqual(sorted(self.gold()), [20261224])
+
     def test_midnight_starts_a_new_day_and_leaves_the_old_one(self):
         self.boot(hour=23, minute=0)
         self.clock(24, 23, 59)

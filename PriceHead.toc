@@ -8,6 +8,7 @@
 ## SavedVariables: PriceHeadDB
 
 Core.lua
+Options.lua
 Prices.lua
 Locale.lua
 Holdings.lua
@@ -17,5 +18,6 @@ Save.lua
 Scan.lua
 Disenchant.lua
 Tooltip.lua
+Loot.lua
 Post.lua
 Slash.lua

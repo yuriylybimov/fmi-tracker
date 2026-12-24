@@ -1,23 +1,17 @@
--- PriceHead: saving for the app: the save button, the plate and the sync. Part of the 0.14.2 module split.
+-- PriceHead: saving for the app: the save button and the sync. Part of the 0.14.2 module split.
 local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
 local now, safe = ns.now, ns.safe
 
 -- ---------------------------------------------------------------- saving for the app
--- The game writes PriceHead.lua only on /reload, logout or exit; an addon cannot write it in any other way. So after a
--- mailbox or a merchant closes with new entries, a small plate offers a one-click save: its button calls ReloadUI() (a
--- click is the player's own action). Never in combat or in an instance (it waits and comes back after); "Later" waits
--- until there is something new again; the plate hides by itself after 45 s. /ph prompt off switches it off.
-local prompt, promptShown, snoozedAt, pending = nil, false, 0, false
+-- The game writes PriceHead.lua only on /reload, logout or exit; an addon cannot write it in any other way. So nothing
+-- is asked of the player: logging out saves everything, /ph save saves now. The plate that offered it after a mailbox or
+-- a merchant is gone (owner, 24 Dec 2026).
 local function quietPlace()
   if InCombatLockdown and InCombatLockdown() then return true end
   if IsInInstance then local inside = IsInInstance(); if inside then return true end end
   return false
-end
-local function HidePrompt()
-  promptShown = false
-  if prompt then prompt:Hide() end
 end
 -- 0.11.0: the app's prices in the game are older than an hour (the game reads them only on a reload). Not when the last
 -- sync reload brought nothing newer (the app is not running): then not again for 2 h.
@@ -56,52 +50,7 @@ local function AutoSync()
   end
   if C_Timer and C_Timer.After then C_Timer.After(1, go) else SaveNow() end
 end
-local function SavePrompt()
-  if prompt then return prompt end
-  local p = CreateFrame("Frame", "PriceHeadSavePrompt", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-  p:SetSize(320, 78)
-  p:SetPoint("TOP", UIParent, "TOP", 0, -110)
-  p:SetFrameStrata("DIALOG")
-  if p.SetBackdrop then
-    p:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-                    tile = true, tileSize = 16, edgeSize = 14, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-    p:SetBackdropColor(0.06, 0.05, 0.04, 0.95)
-    p:SetBackdropBorderColor(0.80, 0.50, 0.20, 0.9)
-  end
-  p.text = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  p.text:SetPoint("TOPLEFT", 12, -10)
-  p.text:SetPoint("TOPRIGHT", -12, -10)
-  p.text:SetJustifyH("LEFT")
-  local save = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-  save:SetSize(150, 22)
-  save:SetPoint("BOTTOMLEFT", 12, 10)
-  save:SetText("Save for the app")
-  save:SetScript("OnClick", SaveNow)
-  local later = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
-  later:SetSize(80, 22)
-  later:SetPoint("LEFT", save, "RIGHT", 8, 0)
-  later:SetText("Later")
-  later:SetScript("OnClick", function() PriceHead.later() end)
-  p:Hide()
-  prompt = p
-  return p
-end
-local snoozeUntil = 0
 local function saveMode() return (DB and DB.opt and DB.opt.save) or "off" end        -- 0.14.4: off by default
-local function OfferSave()
-  if not DB or saveMode() ~= "popup" then return end
-  if ns.unsaved() < 1 or ns.unsaved() <= snoozedAt or now() < snoozeUntil then return end
-  if quietPlace() then pending = true; return end
-  pending = false
-  local p = SavePrompt()
-  p.text:SetText(("|cff66ccffPriceHead|r: %d new %s not saved for the app yet. Saving reloads the interface (a few seconds).")
-    :format(ns.unsaved(), ns.unsaved() == 1 and "entry" or "entries"))
-  p:Show()
-  promptShown = true
-  local shownAt = ns.unsaved()
-  if C_Timer and C_Timer.After then C_Timer.After(45, function() if promptShown and ns.unsaved() == shownAt then HidePrompt() end end) end
-end
--- for other addons and the tests: how many entries wait for the next write, and whether the plate is up
 -- /ph reminder button: a small button inside the mailbox, merchant or auction house window, above its bottom-right
 -- corner (a child of the window: it hides with it and covers none of the tabs under it), only while one is open and
 -- something is unsaved. Nothing pops up. Off by default since 0.14.4.
@@ -150,13 +99,11 @@ local function UpdateSaveButton()
   btnShown = true
 end
 ns.afterLog = function() if ns.host then UpdateSaveButton() end end
-local function later() snoozedAt = ns.unsaved(); snoozeUntil = now() + 1800; HidePrompt() end
 PriceHead.unsaved = ns.unsaved
-PriceHead.promptShown = function() return promptShown end
 PriceHead.buttonShown = function() return btnShown end
 PriceHead.saveButton = function() return saveBtn end
-PriceHead.offer, PriceHead.save, PriceHead.later = OfferSave, SaveNow, later
-ns.Save = { now = SaveNow, hidePrompt = HidePrompt, update = UpdateSaveButton }
+PriceHead.save = SaveNow
+ns.Save = { now = SaveNow, update = UpdateSaveButton }
 
 -- Ledger.lua has already set ns.host for the mailbox and the merchant and runs the merchant's own steps; the steps here
 -- follow it. The merchant opening is finished in Ledger.lua (it must write its Dbg line after the button).
@@ -164,12 +111,10 @@ ns.On("MAIL_SHOW", function() safe(UpdateSaveButton) end)
 ns.On("MAIL_INBOX_UPDATE", function() safe(UpdateSaveButton) end)
 ns.OnMailClosed(function()
   safe(UpdateSaveButton)
-  safe(OfferSave)
   safe(AutoSync)
 end)
 ns.On("MERCHANT_CLOSED", function()
   safe(UpdateSaveButton)
-  safe(OfferSave)
   safe(AutoSync)
 end)
 ns.On("AUCTION_HOUSE_SHOW", function()
@@ -184,5 +129,3 @@ ns.On("AUCTION_HOUSE_CLOSED", function()
 end)
 -- a window closed: the button goes with it (it is the window's child; this also clears ns.host)
 ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function() safe(UpdateSaveButton) end)
-ns.On("PLAYER_REGEN_ENABLED", function() if pending then safe(OfferSave) end end)
-ns.On("PLAYER_ENTERING_WORLD", function() if pending then safe(OfferSave) end end)

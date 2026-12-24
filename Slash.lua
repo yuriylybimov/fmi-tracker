@@ -46,7 +46,7 @@ local function State()
   if o.scan == "off" then changed[#changed + 1] = S.scan end
   if o.scanmsg == false then changed[#changed + 1] = S.scanmsg end
   if o.autosync == true then changed[#changed + 1] = S.autosync end
-  if o.save == "button" or o.save == "popup" then changed[#changed + 1] = S.reminder:format(o.save) end
+  if o.save == "button" then changed[#changed + 1] = S.reminder:format(o.save) end
   if #changed > 0 then print("  " .. S.changed:format(table.concat(changed, "; "))) end
   print("  " .. S.helpHint)
 end
@@ -58,7 +58,7 @@ local function Help()
   for _, line in ipairs({
     H.saving,
     H.save,
-    H.reminder:format((o.save == "button" or o.save == "popup") and o.save or H.off),
+    H.reminder:format(o.save == "button" and o.save or H.off),
     H.autosync:format(onoff(o.autosync == true)),
     H.tooltips,
     H.tooltip:format(onoff(o.tooltip ~= false)),
@@ -126,13 +126,12 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     print("|cff66ccffPriceHead|r: automatic sync when a mailbox, merchant or the auction house closes is " .. au .. ".")
     return
   end
-  local m = msg:match("^reminder (%a+)$") or ({ ["prompt off"] = "off", ["prompt on"] = "popup" })[msg]
-  if m == "button" or m == "popup" or m == "off" then
+  local m = msg:match("^reminder (%a+)$")
+  if m == "button" or m == "off" then
     DB.opt.save = m
     DB.opt.m0144 = true                              -- a choice: never turned off by the 0.14.4 default change
-    if m ~= "popup" then ns.Save.hidePrompt() end
     safe(ns.Save.update)
-    print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", popup = "a plate after the mailbox or a merchant (at most every 30 min)", off = "off (logout and /ph save still save)" })[m] .. ".")
+    print("|cff66ccffPriceHead|r: save reminder: " .. ({ button = "a button under the mailbox and merchant windows", off = "off (logout and /ph save still save)" })[m] .. ".")
     return
   end
   if msg == "" then State() return end

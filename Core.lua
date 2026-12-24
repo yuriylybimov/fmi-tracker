@@ -17,13 +17,13 @@
 --   rp / tx / tr / tp: a = copper paid (tr before 0.3.0 is any trainer)
 -- The file is written by the game on /reload or logout. Money is in copper, time is server time (UTC epoch).
 -- 0.4.0: after a mailbox or a merchant closes with new entries, a small plate offers to save them for the app; its button
--- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /ph save, /ph prompt.
+-- reloads the interface (the only way the game writes the file). Never in combat or in an instance. /ph save. The plate is gone since 0.31.2.
 -- 0.5.0: reads PriceHeadAppData (the addon PriceHead_App, written by the Market Intelligence app into the AddOns folder)
 -- and adds market price, demand, your last sale / purchase and the Watch mark to item tooltips. /ph tooltip off|on.
 -- 0.6.0: remembers the auction prices the game shows you while the auction house is open (search results and an item's
 -- lots; it never searches by itself) and puts them in the tooltip at once, no /reload needed.
 -- 0.7.0: quieter saving: by default no plate pops up; a small "Save for the app (N)" button sits under the mailbox or the
--- merchant window while something is unsaved. /ph reminder button|popup|off (popup at most every 30 min).
+-- merchant window while something is unsaved. /ph reminder button|off.
 -- 0.14.4: off by default, as is the autosync: no automatic reloads; the game writes the file on logout (/ph save
 -- still saves now).
 -- 0.12.0: PriceHeadDB.sell[itemId] = {copper, since, checked}: the vendor price the client itself knows (GetItemInfo
@@ -333,6 +333,9 @@ ns.On("ADDON_LOADED", function()
     if DB.opt.save == "button" then DB.opt.save = nil end
     DB.opt.m0144 = true
   end
+  -- 0.31.2: the plate is gone; whoever had it is not reminded at all. "prompt" was its switch before 0.7.0
+  if DB.opt.save == "popup" then DB.opt.save = nil end
+  DB.opt.prompt = nil
   DB.live = DB.live or {}
 end)
 

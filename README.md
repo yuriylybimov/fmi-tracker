@@ -29,7 +29,7 @@ Get PriceHead from [CurseForge](https://www.curseforge.com/wow/addons/pricehead-
 
 The download holds two folders, `PriceHead` and `PriceHead_Data` (the prices of your game). Copy both into `World of Warcraft/_retail_/Interface/AddOns/` (or `_forever_`), from the download made for that game. Enable them on the character select screen. In the game `/ph` shows how many entries are recorded, in three lines what waits to be saved, how old the app's prices are and when the next full scan comes (a fourth line names a switch away from its default and the way back); `/ph help` lists every command by what it does, with each switch as it is now; `/ph status` has the details and the last entries.
 
-The game writes the file only on `/reload`, logout or exit; that is a client rule, not a choice of the addon. Since 0.14.4 nothing reloads by itself and nothing sits under the windows: logging out saves everything, and the app shows how old the game's data is. To save now, type `/ph save` (it reloads the interface). `/ph reminder button` puts a save button inside the mailbox, merchant and auction house windows while something is unsaved, `/ph reminder popup` brings back a plate after the mailbox or a merchant (at most every 30 minutes), `/ph reminder off` hides both.
+The game writes the file only on `/reload`, logout or exit; that is a client rule, not a choice of the addon. Since 0.14.4 nothing reloads by itself and nothing sits under the windows: logging out saves everything, and the app shows how old the game's data is. To save now, type `/ph save` (it reloads the interface). `/ph reminder button` puts a save button inside the mailbox, merchant and auction house windows while something is unsaved, `/ph reminder off` hides it.
 
 
 ## Prices in the game

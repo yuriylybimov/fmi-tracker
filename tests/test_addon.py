@@ -454,65 +454,10 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.rows(), [])
 
 
-    # ------------------------------------------------------------ the save reminder (0.4.0)
+    # ------------------------------------------------------------ a sale to save
     def sale(self):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice={type="seller",name="Copper Ore",player="B",bid=8000,buyout=8000,deposit=300,cut=400,count=20}}}')
         self.g.fire('MAIL_SHOW')
-
-    def shown(self):
-        return bool(self.lua.eval('PriceHead.promptShown()'))
-
-    def popup(self):
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder popup")')
-
-    def test_closing_the_mailbox_with_new_entries_offers_a_save_and_the_button_reloads(self):
-        self.popup()
-        self.g.fire('MAIL_SHOW')
-        self.g.fire('MAIL_CLOSED')
-        self.assertFalse(self.shown())                                  # nothing new: no plate
-        self.sale()
-        self.g.fire('MAIL_CLOSED')
-        self.assertTrue(self.shown())
-        self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 1)
-        self.lua.execute('PriceHead.save()')
-        self.assertEqual(self.lua.eval('_reloads'), 1)
-
-    def test_never_in_combat_or_an_instance_it_comes_back_after(self):
-        self.popup()
-        self.lua.execute('_combat = true')
-        self.sale()
-        self.g.fire('MAIL_CLOSED')
-        self.assertFalse(self.shown())
-        self.lua.execute('_combat = false')
-        self.g.fire('PLAYER_REGEN_ENABLED')
-        self.assertTrue(self.shown())
-        self.lua.execute('PriceHead.later(); _instance = true; _t = _t + 1801')
-        self.lua.execute('_bags = {[2770]=30}')
-        self.g.fire('MERCHANT_SHOW')
-        self.lua.execute('_bags = {[2770]=10}')
-        self.g.setmoney(self.lua.eval('_money') + 2000)
-        self.g.fire('MERCHANT_CLOSED')
-        self.assertFalse(self.shown())                                  # in an instance
-        self.lua.execute('_instance = false')
-        self.g.fire('PLAYER_ENTERING_WORLD')
-        self.assertTrue(self.shown())
-
-    def test_later_waits_for_something_new_and_the_reminder_can_be_switched_off(self):
-        self.popup()
-        self.sale()
-        self.g.fire('MAIL_CLOSED')
-        self.lua.execute('PriceHead.later()')
-        self.assertFalse(self.shown())
-        self.g.fire('MAIL_CLOSED')
-        self.assertFalse(self.shown())                                  # nothing new since "Later"
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("prompt off")')
-        self.lua.execute('_mail[2] = {sender="AH", subject="s2", money=500, daysLeft=29.4, invoice={type="seller",name="Copper Ore",player="C",bid=600,buyout=600,deposit=10,cut=30,count=1}}')
-        self.g.fire('MAIL_SHOW')
-        self.g.fire('MAIL_CLOSED')
-        self.assertFalse(self.shown())
-        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'off')
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("save")')
-        self.assertEqual(self.lua.eval('_reloads'), 1)
 
     def test_the_time_of_the_write_is_kept(self):
         self.lua.execute('_t = 1234567')
@@ -1066,7 +1011,7 @@ class Addon(unittest.TestCase):
             text = '\n'.join(said)
             for head in (' Saving', ' Tooltips and the profession window', ' Auction house'):
                 self.assertIn(head, said)
-            for cmd in ('/ph save', '/ph reminder button|popup|off', '/ph autosync on|off', '/ph tooltip on|off', '/ph craft on|off',
+            for cmd in ('/ph save', '/ph reminder button|off', '/ph autosync on|off', '/ph tooltip on|off', '/ph craft on|off',
                         '/ph why', '/ph scan on|off', '/ph scanmsg on|off', '/ph status'):
                 self.assertIn(cmd, text)
             self.assertIn('now: on', next(l for l in said if '/ph autosync' in l))
@@ -1158,7 +1103,7 @@ class Addon(unittest.TestCase):
     def btn(self):
         return bool(self.lua.eval('PriceHead.buttonShown()'))
 
-    def test_the_reminder_button_under_the_open_window_and_no_plate(self):
+    def test_the_reminder_button_under_the_open_window(self):
         self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder button")')
         self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'button')
         self.g.fire('MAIL_SHOW')
@@ -1167,30 +1112,10 @@ class Addon(unittest.TestCase):
         self.assertTrue(self.btn())
         self.g.fire('MAIL_CLOSED')
         self.assertFalse(self.btn())
-        self.assertFalse(self.shown())                                  # no plate pops up
         self.lua.execute('_bags = {[2770]=30}')
         self.g.fire('MERCHANT_SHOW')
         self.assertTrue(self.btn())                                     # the mail entry is still unsaved
         self.g.fire('MERCHANT_CLOSED')
-        self.assertFalse(self.btn())
-
-    def test_the_popup_after_later_waits_30_minutes_and_off_shows_nothing(self):
-        self.popup()
-        self.sale()
-        self.g.fire('MAIL_CLOSED')
-        self.assertTrue(self.shown())
-        self.lua.execute('PriceHead.later()')
-        self.lua.execute('_mail[2] = {sender="AH", subject="s2", money=500, daysLeft=29.4, invoice={type="seller",name="Copper Ore",player="C",bid=600,buyout=600,deposit=10,cut=30,count=1}}')
-        self.g.fire('MAIL_SHOW')
-        self.g.fire('MAIL_CLOSED')
-        self.assertFalse(self.shown())                                  # something new, but within 30 min
-        self.lua.execute('_t = _t + 1801')
-        self.g.fire('MAIL_SHOW')
-        self.g.fire('MAIL_CLOSED')
-        self.assertTrue(self.shown())
-        self.lua.execute('SlashCmdList["PRICEHEAD"]("reminder off")')
-        self.assertFalse(self.shown())
-        self.g.fire('MAIL_SHOW')
         self.assertFalse(self.btn())
 
     # ------------------------------------------------------------ no automatic reloads by default (0.14.4)
@@ -1202,7 +1127,6 @@ class Addon(unittest.TestCase):
         self.g.fire('MAIL_CLOSED'); self.g.run_timers()
         self.g.fire('AUCTION_HOUSE_SHOW'); self.g.fire('AUCTION_HOUSE_CLOSED'); self.g.run_timers()
         self.assertEqual(self.lua.eval('_reloads'), 0)
-        self.assertFalse(self.shown())
         self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 1)
 
     def test_an_old_default_button_turns_off_once_and_a_new_choice_stays(self):
@@ -1217,6 +1141,19 @@ class Addon(unittest.TestCase):
         self.lua.execute('PriceHeadDB.opt = {autosync = true}')        # an explicit autosync on stays
         self.g.fire('ADDON_LOADED', 'PriceHead')
         self.assertEqual(self.lua.eval('PriceHeadDB.opt.autosync'), True)
+
+    def test_no_window_ever_asks_to_save_also_for_who_had_the_plate_on(self):
+        self.lua.execute('PriceHeadDB.opt = {prompt = true, save = "popup", m0144 = true}')     # the owner's, 24 Dec 2026
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.sale()
+        self.g.fire('MAIL_CLOSED'); self.g.run_timers()
+        self.assertEqual(self.lua.eval('PriceHead.unsaved()'), 1)       # recorded: logging out writes it
+        self.assertIsNone(self.lua.eval('PriceHeadSavePrompt'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.opt.save'))
+        self.assertFalse(self.btn())
+        self.assertEqual(self.lua.eval('_reloads'), 0)
+        self.lua.execute('SlashCmdList["PRICEHEAD"]("save")')
+        self.assertEqual(self.lua.eval('_reloads'), 1)
 
     def test_reminder_button_is_a_child_of_its_window_and_covers_no_tabs(self):
         self.lua.execute('MailFrame = CreateFrame("Frame"); SlashCmdList["PRICEHEAD"]("reminder button")')
@@ -1234,11 +1171,6 @@ class Addon(unittest.TestCase):
         self.lua.execute('MailFrame:Hide()')
         self.g.fire('PLAYER_INTERACTION_MANAGER_FRAME_HIDE', 17)
         self.assertFalse(self.btn())
-
-    def test_an_old_switch_off_stays_off(self):
-        self.lua.execute('PriceHeadDB.opt = {prompt = false}; PriceHeadDB.opt.save = nil')
-        self.g.fire('ADDON_LOADED', 'PriceHead')
-        self.assertEqual(self.lua.eval('PriceHeadDB.opt.save'), 'off')
 
 
 if __name__ == '__main__':

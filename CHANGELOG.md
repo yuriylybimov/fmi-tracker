@@ -5,8 +5,10 @@
   a sale you have not collected from money that is gone. The `mb` line of a closed mailbox carries it; it counts only
   sales already logged, and says when it is not sure (the mails have not come yet, a click is not answered).
 - **Closing the mailbox is noticed again.** The game stopped sending the event the addon waited for, so the line that
-  says whether every mail was shown (0.25.0) was never written, and `/ph reminder popup` and `/ph autosync on` did
-  nothing after the mailbox. (Whether the game lets autosync reload on its own is not checked yet.)
+  says whether every mail was shown (0.25.0) was never written, and `/ph autosync on` did nothing after the
+  mailbox. (Whether the game lets autosync reload on its own is not checked yet.)
+- **No window asks you to save any more.** The plate "N new entries not saved for the app yet" and `/ph reminder popup` are
+  gone, also for those who had it on. Everything is saved when you log out or `/reload`; `/ph save` saves at once.
 - A sale is no longer logged twice when you take its gold and `/reload` before the server answers.
 - **Two sales of the same item at two prices are no longer logged a third time** when you take their gold one after the
   other. For a moment such a mail is empty, and the second passed for the first.

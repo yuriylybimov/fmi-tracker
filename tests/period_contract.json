@@ -1,0 +1,90 @@
+{
+  "about": "Invented data. PriceHead (Book.lua) and the site (fmi/player/ledger_pages.py) must give the same numbers for a period with the same bounds. The same file is in both repositories (tests/period_contract.json): change both. gold: [moment, copper]; period 7d starts 7 * 86400 s before now, all: at the first gold. unexplained: what a period without a known mailbox lacks; the site has it in other_out.",
+  "now": 1799000000,
+  "char": "Ann Example",
+  "cases": [
+    {
+      "name": "every kind of line, a deposit returned, a sale taken from the mail, another character in the log",
+      "period": "7d",
+      "gold": [[1797000000, 100000], [1798390000, 150000], [1798700000, 171860], [1798990000, 160540]],
+      "log": [
+        "1797000100|vs|2589|Linen Cloth|10|50000|0|0|Ann Example",
+        "1798380000|ap|2589|Linen Cloth|20|1000|60|24|Ann Example|Horde|77",
+        "1798380500|mb|0||0|0|0|1|Ann Example",
+        "1798500000|as|0|Linen Cloth|20|20000|1000|60|Ann Example",
+        "1798500010|mb|0||0|0|0|1|Ann Example",
+        "1798500020|as|2589|Linen Cloth|5|900000|0|0|Bob Example",
+        "1798500100|vs|2589|Linen Cloth|3|300|0|0|Ann Example",
+        "1798600000|ab|2589|Linen Cloth|4|2000|0|0|Ann Example",
+        "1798600010|vb|2589|Linen Cloth|1|400|0|0|Ann Example",
+        "1798600020|cb|2589|Linen Cloth|1|700|0|0|Ann Example",
+        "1798600100|ab|2589|Linen Cloth|1|0|0|0|Ann Example",
+        "1798600110|vs|2589|Linen Cloth|0|999|0|0|Ann Example",
+        "1798700100|rp|0||1|1500|0|0|Ann Example",
+        "1798700200|tx|0||1|110|0|0|Ann Example",
+        "1798700300|tr|0||1|5000|0|0|Ann Example",
+        "1798700400|tp|0||1|7000|0|0|Ann Example",
+        "1798700500|ae|2589|Linen Cloth|2|0|0|1798600000|Ann Example",
+        "a damaged line",
+        "1798700600|vs|2589|Linen Cloth|-1|300|0|0|Ann Example",
+        "1798800000|ap|2589|Linen Cloth|20|1000|30|24|Ann Example"
+      ],
+      "expect": {"change": 10540, "ah_sales": 19000, "deposits": 30, "mail_known": true, "mail": 0, "vendor": 300,
+                 "other_in": 7920, "purchases": 3100, "repairs": 1500, "flights": 110, "trainers": 12000, "other_out": 0,
+                 "unexplained": 0, "income": 27250, "expenses": 16710, "since": null}
+    },
+    {
+      "name": "sold and still in the mailbox: neither income nor a loss",
+      "period": "7d",
+      "gold": [[1798300000, 5000], [1798990000, 5000]],
+      "log": [
+        "1798300000|mb|0||0|0|0|1|Ann Example",
+        "1798900000|as|0|Linen Cloth|2|1000|50|20|Ann Example",
+        "1798900100|mb|0||1|1|970|1|Ann Example"
+      ],
+      "expect": {"change": 0, "ah_sales": 950, "deposits": 20, "mail_known": true, "mail": 970, "vendor": 0,
+                 "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0,
+                 "unexplained": 0, "income": 0, "expenses": 0, "since": null, "sold": 2, "best": 950}
+    },
+    {
+      "name": "a sale nobody saw the mailbox of",
+      "period": "7d",
+      "gold": [[1798300000, 5000], [1798990000, 4900]],
+      "log": [
+        "1798900000|as|2589|Linen Cloth|2|1000|50|20|Ann Example",
+        "1798900100|rp|0||1|100|0|0|Ann Example"
+      ],
+      "expect": {"change": -100, "ah_sales": 950, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0,
+                 "other_in": 0, "purchases": 0, "repairs": 100, "flights": 0, "trainers": 0, "other_out": 0,
+                 "unexplained": -950, "income": 950, "expenses": 100, "since": null, "sold": 2, "best": 950}
+    },
+    {
+      "name": "recorded for two days of the seven: what the character had is no income",
+      "period": "7d",
+      "gold": [[1798800000, 700000], [1798990000, 700250]],
+      "log": [
+        "1798799000|vs|2589|Linen Cloth|9|90000|0|0|Ann Example",
+        "1798900000|vs|2589|Linen Cloth|1|50|0|0|Ann Example"
+      ],
+      "expect": {"change": 250, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 50,
+                 "other_in": 200, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0,
+                 "unexplained": 0, "income": 250, "expenses": 0, "since": 1798800000}
+    },
+    {
+      "name": "all: from the first gold, more deposits paid than returned",
+      "period": "all",
+      "gold": [[1797000000, 1000], [1797900000, 1870], [1798990000, 1700]],
+      "log": [
+        "1797000100|mb|0||0|0|0|1|Ann Example",
+        "1797800000|ap|2589|Linen Cloth|3|400|100|24|Ann Example",
+        "1797800100|ap|2589|Linen Cloth|3|400|100|24|Ann Example",
+        "1797890000|as|0|Linen Cloth|3|1200|60|100|Ann Example",
+        "1797890100|mb|0||0|0|0|1|Ann Example",
+        "1798980000|vb|2589|Linen Cloth|1|30|0|0|Ann Example"
+      ],
+      "expect": {"change": 700, "ah_sales": 1140, "deposits": -100, "mail_known": true, "mail": 0, "vendor": 0,
+                 "other_in": 0, "purchases": 30, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 310,
+                 "unexplained": 0, "income": 1140, "expenses": 440, "since": 1797000000, "sold": 3, "best": 1140}
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+"""Book.lua (0.32.0): the character's trades and what a period brought, by the rules of the site's ledger."""
+import json
+import random
+import unittest
+from pathlib import Path
+
+import run_tracker as R
+
+ME = 'Orakh Gorehowl'
+NOON = 'os.time({ year = 2026, month = 12, day = %d, hour = 12 })'
+CONTRACT = Path(__file__).with_name('period_contract.json')
+DAY = 86400
+
+
+class Book(unittest.TestCase):
+    def boot(self, gold=(), log=(), now=None, who=ME):
+        """The addon with these readings of gold [(moment, copper)] and this log, at `now`."""
+        self.lua = R.LuaRuntime(unpack_returned_tuples=True)
+        self.lua.execute(R.PRELUDE)
+        self.lua.execute('PriceHeadDB = nil')
+        # every use of a pattern, to see what is read again
+        self.lua.execute('_matches = 0; local match = string.match; string.match = function(...) _matches = _matches + 1; return match(...) end')
+        self.ns = R.load_addon(self.lua)
+        self.g = self.lua.globals()
+        self.g.fire('ADDON_LOADED', 'PriceHead')
+        self.g.fire('PLAYER_LOGIN')
+        self.db = self.g.PriceHeadDB
+        first = who.split(' ')
+        self.lua.execute('function UnitFullName() return "%s", "%s" end' % tuple(first))
+        self.g.fire('PLAYER_LOGIN')
+        me = self.db.chars[who]
+        me.gold, me.goldFrom = self.lua.table(), None
+        for ts, copper in gold:
+            me.gold[self.ns.Gold.day(ts)] = self.lua.table(copper, ts)
+        if gold:
+            me.goldFrom = self.lua.table(gold[0][1], gold[0][0])
+        self.db.log = self.lua.table(*log)
+        self.g._t = now if now is not None else self.noon(24)
+
+    def noon(self, day):
+        return self.lua.eval(NOON % day)
+
+    def clock(self):
+        """The noon of a day of December 2026, before any boot."""
+        lua = R.LuaRuntime()
+        return lambda day, hour=12, minute=0: lua.eval('os.time({ year = 2026, month = 12, day = %d, hour = %d, min = %d })' % (day, hour, minute))
+
+    def line(self, ts, kind, qty=1, a=0, b=0, c=0, item=2589, name='Linen Cloth', who=ME):
+        return '%d|%s|%d|%s|%d|%d|%d|%d|%s' % (ts, kind, item, name, qty, a, b, c, who)
+
+    def rows(self):
+        return [dict(r.items()) for r in self.ns.Book.rows().values()]
+
+    def period(self, days=None):
+        p = dict(self.ns.Book.period(days).items())
+        p['bars'] = [tuple(b[k] for k in ('day', 'copper', 'diff')) for b in p['bars'].values()]
+        p['best'] = p.get('best') and dict(p['best'].items())
+        return p
+
+    def balanced(self, p):
+        self.assertEqual(p['income'] - p['expenses'] + p['moved'] + p['unexplained'], p['change'])
+        self.assertEqual(p['income'], p['auction'] + p['vendor'] + p['otherIn'])
+        self.assertEqual(p['expenses'], p['purchases'] + p['repairs'] + p['flights'] + p['trainers'] + p['otherOut'])
+        self.assertEqual(sum(b[2] for b in p['bars']), p['change'])
+
+    # ------------------------------------------------------------ the rows
+    def test_rows_are_the_characters_trades_newest_first(self):
+        """A sale before the cut, or a purchase with no minus, would not add up to the gold."""
+        self.boot(log=[
+            self.line(100, 'as', 4, 1000, 50, 20), self.line(110, 'vb', 2, 30), self.line(120, 'rp', 1, 70, item=0, name=''),
+            self.line(125, 'as', 4, 1000, 50, 20, who='Bob Example'), self.line(130, 'ap', 4, 9, 5, 24), self.line(140, 'mb', 0, 0, 0, 1, item=0, name=''),
+            self.line(150, 'mv', 1, 500, 0, 0, item=0, name='Bob Example')])
+        self.assertEqual(self.rows(), [
+            dict(ts=120, kind='rp', name='', qty=1, total=-70),
+            dict(ts=110, kind='vb', id=2589, name='Linen Cloth', qty=2, each=15, total=-30),
+            dict(ts=100, kind='as', id=2589, name='Linen Cloth', qty=4, each=237.5, total=950)])
+
+    def test_a_line_without_units_or_price_is_no_trade(self):
+        """The site skips them: a free purchase would be an invention."""
+        self.boot(log=[self.line(1, 'as', 0, 100), self.line(2, 'ab', 5, 0), self.line(3, 'vb', 1, 0), self.line(4, 'cb', 1, 0)])
+        self.assertEqual(self.rows(), [])
+
+    def test_a_damaged_line_is_skipped(self):
+        """One broken line in the file must not hide the rest or stop the window."""
+        good = self.line(100, 'vs', 1, 5)
+        bad = ['', '|||', good + '|more', good.replace('|vs|', '|zz|'), good.replace('100', '-1'), good.replace('100', '0'), good.rsplit('|', 1)[0], good.rsplit('|', 1)[0] + '|',
+               good.replace('|5|', '|5.5|'), good.replace('|vs|', '|ap|') + '|Nowhere', 7, True]
+        self.boot(log=[good, *bad, good.replace('100', '200')])
+        self.assertEqual([r['ts'] for r in self.rows()], [200, 100])
+
+    def test_a_sale_mail_without_an_id_is_known_by_its_name_only_when_one_item_has_it(self):
+        """A picture and a colour of another item would be wrong."""
+        mail = self.line(100, 'as', 1, 10, item=0, name='Example Blade')
+        self.boot(log=[mail])
+        self.assertIsNone(self.rows()[0].get('id'))
+        self.db.log[2] = self.line(110, 'ap', 1, 10, item=501, name='Example Blade', who='Bob Example') + '|Horde|9'
+        self.assertEqual(self.rows()[0]['id'], 501)
+        self.db.log[3] = self.line(120, 'ab', 1, 10, item=502, name='Example Blade')
+        self.assertEqual([r.get('id') for r in self.rows()], [502, None])
+        self.db.log[4] = mail
+        self.assertEqual([r.get('id') for r in self.rows()], [502, None, None])
+
+    def test_a_long_log_is_read_once(self):
+        """20,000 lines read at every refresh would stop the game for a moment each time."""
+        self.boot(gold=[(1000000, 5)], log=[self.line(1000000 + i, 'vs', 1, 1) for i in range(20000)], now=1100000)
+        self.g._matches = 0
+        self.assertEqual(len(self.ns.Book.rows()), 20000)
+        read = self.g._matches
+        self.assertGreaterEqual(read, 20000)
+        self.ns.Book.rows(), self.ns.Book.period(None), self.ns.Book.period(7)
+        self.assertEqual(self.g._matches, read)
+        self.db.log[20001] = self.line(1100000, 'vs', 1, 1)
+        self.assertEqual(self.ns.Book.rows()[1].ts, 1100000)
+        self.assertLessEqual(self.g._matches - read, 5)
+
+    def test_the_log_cut_to_its_newest_lines_is_read_again(self):
+        """Core.lua puts a new table in DB.log: the lines written after it went unseen, or were counted twice."""
+        self.boot(log=[self.line(1000000 + i, 'vs', 1, 1) for i in range(20999)])
+        self.assertEqual(len(self.ns.Book.rows()), 20999)
+        self.g._t = 2000000
+        for _ in range(3):
+            self.ns.Log('vs', 2589, 'Linen Cloth', 1, 7)
+        rows, log = self.ns.Book.rows(), self.db.log
+        self.assertEqual(len(rows), len(log))
+        self.assertLess(len(log), 20000)
+        self.assertEqual([rows[i].total for i in (1, 2, 3, 4)], [7, 7, 7, 1])
+
+    def test_another_character_has_a_book_of_its_own(self):
+        """The rows are kept in memory: the character of the last call must not show for this one."""
+        self.boot(log=[self.line(1, 'vs', 1, 5), self.line(2, 'vs', 1, 9, who='Bob Example')])
+        self.assertEqual([r['total'] for r in self.rows()], [5])
+        self.lua.execute('function UnitFullName() return "Bob", "Example" end')
+        self.g.fire('PLAYER_LOGIN')
+        self.assertEqual([r['total'] for r in self.rows()], [9])
+
+    # ------------------------------------------------------------ a period
+    def test_income_minus_expenses_is_the_change(self):
+        """Whatever the log holds, the parts add up to what the gold did, and an unknown mailbox is no expense."""
+        at, seen = self.clock(), set()
+        for seed in range(150):
+            rnd = random.Random(seed)
+            start = at(1)
+            gold = sorted((rnd.randrange(start, at(24)), rnd.randrange(0, 10 ** rnd.randrange(2, 8))) for _ in range(rnd.randrange(1, 9)))
+            log = []
+            for ts in sorted(rnd.randrange(start - 3 * DAY, at(24)) for _ in range(rnd.randrange(0, 40))):
+                kind = rnd.choice(('as', 'as', 'mb', 'mb', 'ap', 'vs', 'ab', 'vb', 'cb', 'rp', 'tx', 'tr', 'tp', 'mv', 'ae'))
+                n = [rnd.randrange(0, 5000) for _ in range(3)]
+                if kind == 'mb':
+                    n = [0, rnd.randrange(0, 5000), rnd.random() < 0.9]
+                log.append(self.line(ts, kind, rnd.choice((0, 1, 1, 2, 3)), *n))
+            self.boot(gold, log, now=at(24))
+            for days in (None, 1, 7, 30):
+                with self.subTest(seed=seed, days=days):
+                    p = self.period(days)
+                    self.balanced(p)
+                    self.assertGreaterEqual(min(p['otherIn'], p['otherOut'], -p['unexplained']), 0)
+                    if p['mailKnown']:
+                        self.assertEqual(p['unexplained'], 0)
+                    seen.add((p['mailKnown'], p['unexplained'] < 0))
+        self.assertEqual(seen, {(True, False), (False, False), (False, True)})
+
+    def test_an_unknown_mailbox_is_said_and_the_missing_gold_is_no_expense(self):
+        at = self.clock()
+        self.boot([(at(10), 5000), (at(24, 11), 4900)], [self.line(at(23), 'as', 2, 1000, 50, 20), self.line(at(24, 10), 'rp', 1, 100)])
+        p = self.period(7)
+        self.assertIs(p['mailKnown'], False)
+        self.assertIsNone(p.get('mail'))
+        self.assertEqual((p['unexplained'], p['expenses'], p['otherOut'], p['income']), (-950, 100, 0, 950))
+        self.balanced(p)
+
+    def test_gold_between_own_characters_is_neither_income_nor_an_expense(self):
+        at = self.clock()
+        self.boot([(at(10), 5000), (at(24, 11), 5300)], [self.line(at(22), 'mv', 1, 500, 0, item=0, name='Bob Example'),
+                                                          self.line(at(23), 'mv', 1, 0, 200, item=0, name='warband')])
+        p = self.period(7)
+        self.assertEqual((p['moved'], p['income'], p['expenses'], p['change']), (300, 0, 0, 300))
+
+    def test_a_character_with_a_few_silver(self):
+        """Whole gold would make all of it 0."""
+        at = self.clock()
+        self.boot([(at(24, 9), 250), (at(24, 11), 415)], [self.line(at(24, 10), 'vs', 3, 120)])
+        p = self.period(7)
+        self.assertEqual((p['now'], p['change'], p['vendor'], p['otherIn']), (415, 165, 120, 45))
+
+    def test_a_period_is_calendar_days_and_a_day_off_keeps_the_gold(self):
+        """Today and the six days before it, one bar each: a hole would look like a day at 0."""
+        at = self.clock()
+        self.boot([(at(15), 1000), (at(17, 23, 59), 1500), (at(20), 1200), (at(24, 11), 1900)],
+                  [self.line(at(17, 23, 58), 'vs', 1, 500), self.line(at(18, 0, 0), 'rp', 1, 300)])
+        p = self.period(7)
+        self.assertEqual(p['from'], at(18, 0))
+        self.assertIsNone(p.get('since'))
+        self.assertEqual((p['change'], p['vendor'], p['repairs']), (400, 0, 300))
+        self.assertEqual(p['bars'], [(20261218, 1500, 0), (20261219, 1500, 0), (20261220, 1200, -300), (20261221, 1200, 0),
+                                     (20261222, 1200, 0), (20261223, 1200, 0), (20261224, 1900, 700)])
+
+    def test_play_past_midnight_belongs_to_the_day_it_happened(self):
+        at = self.clock()
+        self.boot([(at(22), 1000), (at(23, 23, 59), 1400), (at(24, 0, 1), 1300)],
+                  [self.line(at(23, 23, 59), 'vs', 1, 400), self.line(at(24, 0, 1), 'tx', 1, 100)], now=at(24, 0, 5))
+        p = self.period(1)
+        self.assertEqual((p['change'], p['vendor'], p['flights'], p['bars']), (-100, 0, 100, [(20261224, 1300, -100)]))
+        self.assertEqual(self.period(2)['change'], 300)
+
+    def test_a_record_younger_than_the_period_starts_at_the_first_gold(self):
+        """What the character had already is no income; a line of that very second is in the gold."""
+        at = self.clock()
+        self.boot([(at(22), 700000), (at(24, 11), 700250)], [self.line(at(21), 'vs', 1, 9000), self.line(at(22), 'vs', 1, 800), self.line(at(23), 'vs', 1, 50)])
+        for days in (7, 30, None):
+            p = self.period(days)
+            self.assertEqual((p['since'], p['change'], p['vendor'], p['otherIn']), (at(22), 250, 50, 200), days)
+            self.assertEqual([b[0] for b in p['bars']], [20261222, 20261223, 20261224])
+        self.assertEqual(self.period()['from'], at(22))
+        self.assertEqual(self.period(7)['from'], at(18, 0))
+
+    def test_no_auction_sale_has_no_best_seller(self):
+        at = self.clock()
+        self.boot([(at(22), 100)], [self.line(at(23), 'vs', 5, 50)])
+        p = self.period(7)
+        self.assertEqual((p['sold'], p['best']), (0, None))
+
+    def test_the_best_seller_is_the_item_that_brought_the_most(self):
+        """Sales of one item with and without its id are one item; one dear sale does not beat many that add up to more."""
+        at = self.clock()
+        self.boot([(at(10), 100)], [
+            self.line(at(20), 'as', 2, 600, 30, item=0), self.line(at(21), 'as', 1, 600, 30),
+            self.line(at(22), 'as', 1, 900, 45, item=77, name='Example Blade'), self.line(at(23), 'vs', 9, 9000, item=78, name='Example Bar')])
+        p = self.period(7)
+        self.assertEqual((p['sold'], p['best']), (4, dict(id=2589, name='Linen Cloth', copper=1140)))
+
+    def test_no_gold_read_yet_has_no_period(self):
+        """The seconds after the first login: zeros would say that the character earned nothing."""
+        self.boot(log=[self.line(1, 'vs', 1, 5)])
+        self.assertIsNone(self.ns.Book.period(7))
+
+    def test_a_broken_moment_of_the_first_gold_does_not_draw_a_bar_for_every_day_since_1970(self):
+        self.boot([(5, 100), (self.clock()(23), 300)])
+        p = self.period()
+        self.assertLessEqual(len(p['bars']), 1100)
+        self.assertEqual(p['bars'][-1], (20261224, 300, 0))
+
+    # ------------------------------------------------------------ the site
+    def test_the_same_log_as_the_site(self):
+        """The site's tests read the same file: a rule changed on one side only fails here or there."""
+        contract = json.loads(CONTRACT.read_text(encoding='utf-8'))
+        for case in contract['cases']:
+            with self.subTest(case['name']):
+                self.boot(case['gold'], case['log'], contract['now'], contract['char'])
+                p = dict(self.ns.Book.since(contract['now'] - 7 * DAY if case['period'] == '7d' else None).items())
+                want = dict(case['expect'])
+                best = want.pop('best', None)
+                if best is not None:
+                    self.assertEqual(p['best'].copper, best)
+                got = {'ah_sales': p['ahSales'], 'deposits': p['deposits'], 'mail_known': p['mailKnown'], 'mail': p.get('mail'),
+                       'other_in': p['otherIn'], 'other_out': p['otherOut'] - max(-p['deposits'], 0), 'since': p.get('since'),
+                       **{k: p[k] for k in ('change', 'vendor', 'purchases', 'repairs', 'flights', 'trainers', 'unexplained', 'income', 'expenses', 'sold')}}
+                self.assertEqual({k: got[k] for k in want}, want)
+
+
+if __name__ == '__main__':
+    unittest.main()

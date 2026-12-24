@@ -1,5 +1,11 @@
 # PriceHead UI kit
 
+> **Changed 24 Dec 2026 (owner): the look moves to our own dark style.** It replaces the native Blizzard look approved on
+> 22 Nov, which the text below and `UI/Kit.lua` still describe. The new look reminds of the site (dark surfaces, bronze accent) without copying it one to one,
+> and copies no other addon. Known cost: skins such as EllesmereUI no longer restyle our windows. Unchanged: item names in quality
+> colours, white money with coins, green / red only for signed changes, one primary button per screen, explanations in tooltips.
+> The mock-up is approved (24 Dec; `docs/design/pricehead-window/SPEC.md` in the app's repository): the kit and the rest of this file change with the code. Decisions: `docs/decisions.md` of the app, 24 Dec.
+
 One set of elements for every screen of the addon (the Watchlist window, what comes later; the auction-house sell tab that used it first is parked on the git tag `parked/sell-tab-2026-11-22`). Built once
 in `UI/Kit.lua` on native Blizzard templates and font objects, so skins (EllesmereUI and others) restyle them with the
 rest of the game. Screens compose these elements; a screen never styles a frame by hand. Owner-approved 22 Nov 2026.

@@ -10,7 +10,9 @@ PriceHeadDB = {
                                  money = copper, level = n, class = "WARRIOR", bagsAt = ts, bankAt = ts, mailAt = ts, seen = ts,
                                  prof = {[skillLineId] = skillLevel}, profNames = {["English skill name"] = level}, profAt = ts } },
   -- 0.31.3: chars[...].gold = { [yyyymmdd] = { copper, ts } }: the last gold of each day the character was played, by the
-  -- calendar of the player's computer, and when it was read; a missing day = not played (or an older addon), not zero.
+  -- calendar of the player's computer, and when it was read; a missing day = no reading (not played, or an older addon), never zero.
+  -- Order the entries by ts, not by the day: a player who travels west can write an earlier day later. Not seen: a character
+  -- with empty bags who gives away the last copper keeps the amount before it (the client answers the same at a logout).
   -- 0.31.3: chars[...].goldFrom = { copper, ts }: the first gold known of the character; never changes. In a file an older
   -- version wrote it is the money and bagsAt that were there.
   account = { [itemId] = count },       -- the shared (warband) bank, when it has been opened

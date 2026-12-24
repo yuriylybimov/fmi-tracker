@@ -17,7 +17,7 @@ class Gold(unittest.TestCase):
         self.login()
 
     def login(self):
-        R.load_addon(self.lua)
+        self.ns = R.load_addon(self.lua)
         self.g.fire('ADDON_LOADED', 'PriceHead')
         self.g.fire('PLAYER_LOGIN')
         self.g.fire('PLAYER_ENTERING_WORLD')
@@ -89,6 +89,73 @@ class Gold(unittest.TestCase):
         self.login()
         self.assertEqual(self.first(), (100000, self.at(24, 12)))
         self.assertEqual(sorted(self.gold()), [20261224, 20261226])
+
+
+    def test_a_logout_before_the_first_reading_is_no_first_gold(self):
+        """A new install: the client's zero would have been the first gold for good."""
+        for money_first in (False, True):
+            with self.subTest(money_first):
+                self.lua = R.LuaRuntime(unpack_returned_tuples=True)
+                self.lua.execute(R.PRELUDE)
+                self.g = self.lua.globals()
+                self.clock(24, 12)
+                self.lua.execute('PriceHeadDB = nil; _bags = { [2589] = 1 }')
+                R.load_addon(self.lua)
+                for event in (('ADDON_LOADED', 'PriceHead'), ('PLAYER_LOGIN',), ('PLAYER_ENTERING_WORLD',)):
+                    self.g.fire(*event)
+                if money_first:
+                    self.g.fire('PLAYER_MONEY')
+                self.lua.execute('_bags = {}; _money = 0; fire("PLAYER_LOGOUT")')
+                seen = (100000, self.at(24, 12)) if money_first else None
+                self.assertEqual(self.first(), seen)
+                self.assertEqual(self.gold(), {20261224: seen} if seen else {})
+
+    def test_a_saved_zero_with_empty_bags_is_no_first_gold(self):
+        """0.1.0 could save the zero of a logout (a level 90 with 93,000 gold in the owner's archive)."""
+        for bags in ('{}', 'nil'):
+            self.boot(saved='{ chars = { ["Bank Alt"] = { money = 0, bags = %s, bagsAt = %s } } }' % (bags, CLOCK % (19, 9, 0)))
+            self.assertIsNone(self.first('PriceHeadDB.chars["Bank Alt"]'))
+        self.boot(saved='{ chars = { ["New Alt"] = { money = 0, bags = { [6948] = 1 }, bagsAt = %s } } }' % (CLOCK % (19, 9, 0)))
+        self.assertEqual(self.first('PriceHeadDB.chars["New Alt"]'), (0, self.at(19, 9)))
+
+    def test_a_night_past_midnight_without_a_change_has_the_new_day(self):
+        self.boot(hour=23)
+        self.clock(25, 1)
+        self.lua.execute('_bags = {}; _money = 0; fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.gold(), {20261224: (100000, self.at(24, 23)), 20261225: (100000, self.at(25, 1))})
+
+    def test_a_zero_that_cannot_be_told_from_a_logout_does_not_confirm_the_old_gold(self):
+        """Empty bags and the last copper sent away: not known, so the old gold keeps its own moment."""
+        self.boot(hour=23)
+        self.clock(25, 1)
+        self.lua.execute('_bags = {}; setmoney(0); fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.gold(), {20261224: (100000, self.at(24, 23))})
+
+    def test_a_damaged_character_does_not_stop_the_others(self):
+        t = CLOCK % (19, 9, 0)
+        alts = ', '.join('["Alt %d"] = { money = %d, bagsAt = %s }' % (i, i, t) for i in range(1, 9))
+        self.boot(saved='{ chars = { %s, bad = 5, huge = { money = 1, bagsAt = 1e300 }, text = { money = 1, bagsAt = %s, gold = "x" }, '
+                        'words = { money = "a", bagsAt = "b" } } }' % (alts, t))
+        for i in range(1, 9):
+            self.assertEqual(self.first('PriceHeadDB.chars["Alt %d"]' % i), (i, self.at(19, 9)))
+        self.assertIsNone(self.first('PriceHeadDB.chars.huge'))
+        self.assertEqual(self.gold('PriceHeadDB.chars.text'), {20261219: (1, self.at(19, 9))})
+
+    def test_the_days_of_an_older_version_in_between_are_added(self):
+        """0.31.3, then an older version, then this one; a newer amount of the day is not replaced by an older one."""
+        for kept in (True, False):
+            self.boot(saved='{ chars = { Alt = { money = 7, bagsAt = %s, goldFrom = { 1, 2 }, gold = { [20261223] = { 5, %s } } } } }'
+                      % (CLOCK % (23, 10, 0), CLOCK % (23, 11 if kept else 9, 0)))
+            want = (5, self.at(23, 11)) if kept else (7, self.at(23, 10))
+            self.assertEqual((self.gold('PriceHeadDB.chars.Alt'), self.first('PriceHeadDB.chars.Alt')), ({20261223: want}, (1, 2)))
+
+    def test_the_bags_are_read_without_this_file(self):
+        """The game loads a file new to the .toc only after a restart: after an update and a /reload it is not there."""
+        self.boot()
+        self.ns['Gold'] = None
+        self.lua.execute('_bags = { [2770] = 3 }; setmoney(5); fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.lua.eval(ME + '.bags[2770]'), 3)
+        self.assertIsNone(self.lua.eval('PriceHeadDB.err'))
 
 
 if __name__ == '__main__':

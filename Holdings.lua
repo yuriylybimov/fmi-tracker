@@ -141,12 +141,17 @@ local function ScanHoldings()
   local g = bagGroups()
   local bags, _, bound = countBags(g.bags)
   local money = GetMoney() or 0
-  -- During logout and reload the client answers with empty bags and 0 money: keep the last real reading instead.
-  if not next(bags) and money == 0 and me.bagsAt then return end
+  -- During logout and reload the client answers with empty bags and 0 money: keep the last real reading instead, and
+  -- write nothing when there was none (0.31.3).
+  local Gold = ns.Gold                               -- nil after an update without a restart of the game: the file is new
+  if not next(bags) and money == 0 then
+    if Gold then safe(Gold.still) end
+    return
+  end
   me.bags, me.boundBags, me.bagsAt = bags, bound, now()
   NoteSells(bags)
   me.money, me.level = money, UnitLevel("player")
-  safe(ns.Gold.note, money)
+  if Gold then safe(Gold.note, money) end
   if bankOpen then ScanBank() end
 end
 

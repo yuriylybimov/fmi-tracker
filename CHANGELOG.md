@@ -3,7 +3,7 @@
 ## 0.31.3 (24 Dec 2026)
 - **The addon now remembers how much gold each character had on every day you played.** Until now it kept only the latest
   amount. A gold chart in the game will be built on it. Days before this version cannot be restored: the record starts
-  with the last amount already saved.
+  with the last amount already saved. **Restart the game after this update**: `/reload` does not load a new file.
 
 ## 0.31.2 (23 Dec 2026)
 - **The log now says how much gold of your sales still lies in the mailbox**, and when it was seen. The app can then tell

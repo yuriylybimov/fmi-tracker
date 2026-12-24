@@ -5,6 +5,7 @@ local _, ns = ...
 local DB
 ns.bindDB(function(d) DB = d end)
 local now, safe = ns.now, ns.safe
+local last                 -- the last gold read in this session; nil after a zero nobody could confirm
 
 local function day(ts)
   local d = date("*t", ts)
@@ -12,31 +13,46 @@ local function day(ts)
 end
 
 local function keep(who, copper, ts)
+  local key = day(ts)
+  if type(who.gold) ~= "table" then who.gold = {} end
+  who.gold[key] = { copper, ts }
   who.goldFrom = who.goldFrom or { copper, ts }
-  who.gold = who.gold or {}
-  who.gold[day(ts)] = { copper, ts }
 end
 
 -- The caller knows the reading is real: the client answers 0 while it logs out (Holdings.lua tells that by the empty bags).
 local function note(copper)
   local me = DB.chars[ns.char()]
-  if me then keep(me, copper, now()) end
+  if not me then return end
+  last = copper
+  keep(me, copper, now())
 end
 
-ns.Gold = { day = day, note = note }
+-- The client gave no reading (a logout): every change of gold is an event, so the last one read still holds. Without this
+-- a night played past midnight with no change has no entry for the new day.
+local function still()
+  if last then note(last) end
+end
 
--- The gold an older version saved is the first one known, for every character of the file.
+ns.Gold = { day = day, note = note, still = still }
+
+-- What an older version saved: the first gold known, or a day this version was not there for. The zero with empty bags
+-- is a logout's, not the character's.
+local function fromSaved(who)
+  if type(who) ~= "table" or type(who.money) ~= "number" or type(who.bagsAt) ~= "number" then return end
+  if who.money == 0 and not (type(who.bags) == "table" and next(who.bags)) then return end
+  local known = type(who.gold) == "table" and who.gold[day(who.bagsAt)]
+  if not known or known[2] < who.bagsAt then keep(who, who.money, who.bagsAt) end
+end
+
 ns.On("ADDON_LOADED", function()
-  safe(function()
-    for _, who in pairs(DB.chars) do
-      if not who.goldFrom and type(who.money) == "number" and type(who.bagsAt) == "number" then keep(who, who.money, who.bagsAt) end
-    end
-  end)
+  for _, who in pairs(DB.chars) do safe(fromSaved, who) end
 end)
 
 ns.On("PLAYER_MONEY", function()
   safe(function()
     local copper = GetMoney() or 0
-    if copper > 0 then note(copper) else ns.Holdings.schedule() end      -- 0: spent to the last copper, or no answer
+    if copper > 0 then return note(copper) end
+    last = nil                                       -- spent to the last copper, or no answer: the bags will tell
+    ns.Holdings.schedule()
   end)
 end)

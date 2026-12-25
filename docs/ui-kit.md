@@ -24,7 +24,7 @@ It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no 
   unit is left out (`87g`): the third argument of `K.money`.
 - **Header:** four pills 26 high: the character and its side, the game or the realm, the age of the prices (green fresh, orange old), the gold.
 - **Menu:** a page joins it when it is ready, under the name of its group; the names show when there are two groups.
-- **Settings:** a control changes its setting at once. A group that is switched off is drawn at 0.4 and does not answer, but keeps what was chosen.
+- **Settings:** a control changes its setting at once. A group that is switched off is drawn at 0.4 and does not answer, but keeps what was chosen. Rows are 34 high, fields 40, letters 14. The sample on the right is the game's own tooltip of a real item (`C_TooltipInfo`, `TooltipBackdropTemplate`) and the chat's own font, with made-up prices.
 - **Typing:** a field gives the keyboard back on Escape, Enter, a click anywhere else, or when its page closes.
 - **Table:** rows 34 high, made only for what is seen and used again as it scrolls; a page gives the number of rows and a function for one
   row. A number a row does not have is a dash and sorts last both ways. `UI/ListPage.lua` puts the search, the filters and the sorting on top of it.

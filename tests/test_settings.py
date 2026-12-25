@@ -48,8 +48,8 @@ class Settings(unittest.TestCase):
     def test_what_the_sample_says_at_first_is_the_mock_up(self):
         self.open()
         self.assertEqual([line.strip() for line in self.chat()], [
-            'You receive loot: [Wildvine]x2 · 3g 28s auction', 'You receive loot: [Rigid Belt] · 85s disenchant',
-            'You receive loot: [Wool Cloth]x2 · 2s 66c vendor', 'You receive loot: [Cracked Bill]x3'])
+            'You receive loot: [Wildvine]x2 · 3g 28s auction', 'You receive loot: [Runed Copper Belt] · 85s disenchant',
+            'You receive loot: [Wool Cloth]x2 · 66c vendor', 'You receive loot: [Cracked Bill]x3'])
 
     def test_each_check_is_its_own_setting_and_changes_the_sample_at_once(self):
         self.open()
@@ -66,7 +66,7 @@ class Settings(unittest.TestCase):
         # the two lines named "Disenchant value": the chat's comes first
         self.do('_de = {}; for _, c in ipairs(kinds("Check", nil, {})) do if c.label._text == "Disenchant value" then _de[#_de + 1] = c end end; click(_de[1])')
         self.assertEqual((self.ev('ns.Options.get("lootDe")'), self.ev('ns.Options.get("tipDe")')), (False, True))
-        self.assertIn('[Rigid Belt] · 40s auction', self.chat()[1])
+        self.assertIn('[Runed Copper Belt] · 40s auction', self.chat()[1])
         self.do('click(_de[2])')
         self.assertNotIn('Disenchant', self.tip())
         self.do('click(named("Check", "Say in chat when it is done"))')
@@ -88,13 +88,32 @@ class Settings(unittest.TestCase):
             self.do('click(_s[%d])' % i)
             self.assertIs(self.ev('ns.Options.get("%s")' % key), False)
         self.assertNotIn('PH', self.tip())
-        self.assertIn('58 Armor', self.tip())
+        self.assertIn('Waist  Mail', self.tip())
+
+    def test_the_tooltip_is_the_games_own_once_the_client_has_the_item(self):
+        self.do("""_asked = {}; C_Item.RequestLoadItemDataByID = function(id) _asked[id] = true end; _there = false
+          C_Item.IsItemDataCachedByID = function() return _there end; SELL_PRICE = "Sell Price"
+          C_Item.GetItemNameByID = function(id) return _there and "Game name " .. id or nil end
+          C_TooltipInfo = { GetItemByID = function(id) return { lines = { { leftText = "Belt " .. id, leftColor = { r = 0, g = 1, b = 0 } },
+            { leftText = "Waist", rightText = "Mail" }, { leftText = "80 Armor" }, { leftText = " ", price = 198 } } } end }""")
+        self.open()
+        self.assertTrue(self.ev('_asked[2857]'))
+        self.assertIn('Runed Copper Belt', self.tip())
+        self.do('_there = true; fire("ITEM_DATA_LOAD_RESULT", 2857, true); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        lines = [line.strip() for line in self.tip().split('\n')]
+        self.assertEqual(lines[:3], ['Belt 2857', 'Waist  Mail', '80 Armor'])
+        self.assertTrue(lines[3].startswith('Sell Price: 1'))
+        self.assertTrue(lines[4].startswith('PH Price'))
+        self.assertIn('[Game name 8153]', self.chat()[0])
+        self.do('C_TooltipInfo.GetItemByID = function() error("not today") end; ns.Options.set("tipSells", false)')
+        self.assertIn('PH Price', self.tip())                                       # the sample stays whatever the game answers
+        self.well()
 
     def test_the_quality(self):
         self.open()
         self.do('click(button("All"))')
         self.assertEqual(self.ev('ns.Options.get("lootQuality")'), 0)
-        self.assertIn('57c vendor', self.chat()[3])
+        self.assertIn('84c vendor', self.chat()[3])
         self.do('click(button("Uncommon+"))')
         self.assertNotIn('·', self.chat()[2])
         self.assertIn('·', self.chat()[1])
@@ -130,7 +149,7 @@ class Settings(unittest.TestCase):
         self.do('_shown = 0; for _, c in ipairs(kinds("Check", nil, {})) do if c.label._text == "Disenchant value" and c:IsShown() then _shown = _shown + 1 end end')
         self.assertEqual(self.ev('_shown'), 0)
         self.assertNotIn('isenchant', self.ev('sample(1) .. sample(2)'))
-        self.assertIn('[Rigid Belt] · 40s auction', self.chat()[1])
+        self.assertIn('[Runed Copper Belt] · 40s auction', self.chat()[1])
 
     def test_a_command_in_the_chat_changes_the_open_page(self):
         self.open()

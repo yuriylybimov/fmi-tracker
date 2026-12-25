@@ -5,30 +5,56 @@ local K, O = ns.Kit, ns.Options
 local L = ns.L.settings
 
 local LEFT, RIGHT, PAD = 686, 380, 14
-local HEAD, LINE, FIELD, GAP = 48, 28, 35, 8
+local HEAD, LINE, FIELD, GAP = 56, 34, 40, 10
 
--- What "drops" in the sample. Two are worth more elsewhere than on the auction house, the last one is grey
+-- What "drops" in the sample: things of the game with made-up prices. Two are worth more elsewhere than on the auction house,
+-- the last one is grey
+local BELT = 2857
 local LOOT = {
-  { text = "Wildvine", color = "1eff00", qty = 2, quality = 2, auction = 16400, vendor = 250 },
-  { text = "Rigid Belt", color = "1eff00", qty = 1, quality = 2, auction = 4000, vendor = 1125, disenchant = 8500 },
-  { text = "Wool Cloth", color = "ffffff", qty = 2, quality = 1, auction = 130, vendor = 133 },
-  { text = "Cracked Bill", color = "9d9d9d", qty = 3, quality = 0, vendor = 19 },
+  { id = 8153, text = "Wildvine", qty = 2, quality = 1, auction = 16400, vendor = 5 },
+  { id = BELT, text = "Runed Copper Belt", qty = 1, quality = 2, auction = 4000, vendor = 198, disenchant = 8500 },
+  { id = 2592, text = "Wool Cloth", qty = 2, quality = 1, auction = 30, vendor = 33 },
+  { id = 4775, text = "Cracked Bill", qty = 3, quality = 0, vendor = 28 },
 }
+local HEX = { [0] = "9d9d9d", "ffffff", "1eff00" }
+
+-- the item's name in the player's language, once the client has it
+local function nameOf(d)
+  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(d.id)
+  if not name then ns.Window.ask(d.id) end
+  return name or d.text
+end
 
 local function chatLines()
   local info, out = ChatTypeInfo and ChatTypeInfo.LOOT, {}
   local color = info and { info.r, info.g, info.b } or { 0, 0.67, 0 }
   for i, d in ipairs(LOOT) do
     local p = { quality = d.quality, auction = d.auction, vendor = d.vendor, disenchant = ns.Tooltip.hasDe() and d.disenchant or nil }
-    local item = ("|cff%s[%s]|r"):format(d.color, d.text)
+    local item = ("|cff%s[%s]|r"):format(HEX[d.quality], nameOf(d))
     local text = d.qty > 1 and (LOOT_ITEM_SELF_MULTIPLE or L.lootMany):format(item, d.qty) or (LOOT_ITEM_SELF or L.loot):format(item)
     out[i] = { text .. (ns.Loot.tail(p, d.qty) or ""), nil, color }
   end
   return out
 end
 
+-- The belt's own tooltip, line for line as the game writes it; nil while the client has not loaded the item
+local function gameLines()
+  if not (C_TooltipInfo and C_TooltipInfo.GetItemByID and C_Item.IsItemDataCachedByID and C_Item.IsItemDataCachedByID(BELT)) then return nil end
+  local data, out = C_TooltipInfo.GetItemByID(BELT), {}
+  local function rgb(color) return color and { color.r, color.g, color.b } or nil end
+  for _, line in ipairs(data and data.lines or {}) do
+    local left, right = line.leftText, line.rightText
+    if line.price and SELL_PRICE then left = SELL_PRICE .. ": " .. ns.coins(line.price) end
+    if left and left ~= "" then out[#out + 1] = { left, right ~= "" and right or nil, rgb(line.leftColor), rgb(line.rightColor) } end
+  end
+  return #out > 1 and out or nil
+end
+
 local function tipLines()
-  local out = { { "|cff1eff00Rigid Belt|r" }, { L.waist, L.mail }, { L.armor } }
+  local ok, out = pcall(gameLines)
+  if not (ok and out) then
+    out = { { nameOf(LOOT[2]), nil, { 0.12, 1, 0 } }, { ITEM_BIND_ON_EQUIP or L.binds }, { INVTYPE_WAIST or L.waist, L.mail } }
+  end
   local r, g, b = ns.Tooltip.color()
   for _, line in ipairs(ns.Tooltip.sample()) do out[#out + 1] = { line[1], line[2], { r, g, b } } end
   return out
@@ -50,8 +76,8 @@ local function build(page)
     local card = K.Card(page)
     local height = HEAD
     card:SetPoint("TOPLEFT", 0, -top)
-    K.Label(card, 14, "white", name, "medium"):SetPoint("LEFT", card, "TOPLEFT", PAD, -16)
-    K.Label(card, 12, "muted", about):SetPoint("LEFT", card, "TOPLEFT", PAD, -34)
+    K.Label(card, 15, "white", name, "medium"):SetPoint("LEFT", card, "TOPLEFT", PAD, -19)
+    K.Label(card, 13, "muted", about):SetPoint("LEFT", card, "TOPLEFT", PAD, -39)
     local switch = K.Switch(card)
     switch:SetPoint("RIGHT", card, "TOPRIGHT", -PAD, -HEAD / 2)
     function switch.onChange(on) O.set(key, on) end
@@ -97,10 +123,10 @@ local function build(page)
   local function quality(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(FIELD)
-    K.Label(f, 13, "say", L.quality):SetPoint("LEFT")
+    K.Label(f, 14, "say", L.quality):SetPoint("LEFT")
     local items = {}
     for i, name in ipairs(L.qualities) do items[i] = { id = i - 1, label = name } end
-    local choice = K.Choice(f, items, 28)
+    local choice = K.Choice(f, items, 30)
     choice:SetPoint("RIGHT")
     function choice.onSelect(id) O.set("lootQuality", id) end
     return f, FIELD, { choice, show = function() choice:Select(O.get("lootQuality")) end }
@@ -109,7 +135,7 @@ local function build(page)
   local function least(parent)
     local f = CreateFrame("Frame", nil, parent)
     f:SetHeight(FIELD)
-    K.Label(f, 13, "say", L.least):SetPoint("LEFT")
+    K.Label(f, 14, "say", L.least):SetPoint("LEFT")
     local silver, gold = K.Number(f, "s"), K.Number(f, "g")
     silver:SetPoint("RIGHT")
     gold:SetPoint("RIGHT", silver, "LEFT", -6, 0)
@@ -136,15 +162,13 @@ local function build(page)
 
   local see = K.Card(page)
   see:SetPoint("TOPRIGHT", 0, -top)
-  K.Label(see, 14, "white", L.see, "medium"):SetPoint("LEFT", see, "TOPLEFT", PAD, -22)
-  K.Label(see, 12, "muted", L.seeChat):SetPoint("LEFT", see, "TOPLEFT", PAD, -46)
-  local chat = K.Sample(see, "chat")
+  K.Label(see, 15, "white", L.see, "medium"):SetPoint("LEFT", see, "TOPLEFT", PAD, -22)
+  K.Label(see, 13, "muted", L.seeChat):SetPoint("LEFT", see, "TOPLEFT", PAD, -46)
+  local chat = K.Sample(see, "chat", RIGHT - 2 * PAD)
   chat:SetPoint("TOPLEFT", PAD, -59)
-  chat:SetPoint("TOPRIGHT", -PAD, -59)
-  K.Label(see, 12, "muted", L.tip):SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -14)
-  local tip = K.Sample(see, "tooltip")
+  K.Label(see, 13, "muted", L.tip):SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -14)
+  local tip = K.Sample(see, "tooltip", RIGHT - 2 * PAD)
   tip:SetPoint("TOPLEFT", chat, "BOTTOMLEFT", 0, -34)
-  tip:SetPoint("TOPRIGHT", chat, "BOTTOMRIGHT", 0, -34)
 
   local function fill()
     local y = top
@@ -156,6 +180,7 @@ local function build(page)
     end
     chat:Set(chatLines())
     tip:Set(tipLines())
+    tip:SetIcon((ns.Window.itemLook(BELT)), 0.12, 1, 0)
     see:SetSize(RIGHT, 59 + chat:GetHeight() + 34 + tip:GetHeight() + PAD)
   end
   O.onChange(function() if page:IsVisible() then fill() end end)                     -- also by /ph loot off

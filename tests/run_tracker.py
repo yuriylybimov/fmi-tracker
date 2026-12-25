@@ -163,6 +163,7 @@ function M.SetTexture(self, t) self._tex = t end
 function M.GetAlpha(self) return self._alpha or 1 end
 function M.SetPoint(self, ...) self._points = self._points or {}; self._points[#self._points + 1] = { ... } end
 function M.ClearAllPoints(self) self._points = {} end
+function M.GetStringHeight(self) return self._font and rawget(self._font, "_size0") or 14 end
 function M.HasFocus(self) return self._focus or false end
 _focused = nil      -- one edit box has the keyboard at a time, as in the game: focusing one takes it from the other
 function M.SetFocus(self)

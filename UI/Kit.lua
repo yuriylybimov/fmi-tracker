@@ -32,7 +32,9 @@
 --   K.Number(parent, letter)              a field of up to 4 digits before "g" or "s". :Set(n) (not while it is typed in)
 --                                         :Allow(yes); .onChange(n), .onLeave(); K.Choice has :Allow(yes) too
 --   K.Search(parent, hint)                a field with a glass and a cross; .onChange(text)
---   K.Sample(parent, "chat" | "tooltip")  what the game will show, in its own letters. :Set({ { left[, right[, { r, g, b }]] } ... })
+--   K.Sample(parent, "chat" | "tooltip", width)  what the game will show, in the game's own letters and tooltip frame.
+--                                         :Set({ { left[, right[, { r, g, b }[, { r, g, b } of the right one]]] } ... });
+--                                         a tooltip also has :SetIcon(texture, r, g, b), its item in a bag slot
 --   K.Table(parent, { { id =, label =, share =, right = true, color =, money = true } ... })   a card with a head, rows 34 high and
 --                                         a foot. The first column has the icons. :SetRows(count, get) (get(i) -> { icon =,
 --                                         quality =, [1] = text, [2] = text or { text, color } ... }, asked for what is seen alone)
@@ -634,16 +636,16 @@ end
 function K.Check(parent, text)
   local b = CreateFrame("Button", nil, parent)
   b.kitKind, b.onChange, b.on, b.over = "Check", false, false, false
-  b:SetHeight(28)
-  b.label = K.Label(b, 13, "text", text)
+  b:SetHeight(34)
+  b.label = K.Label(b, 14, "text", text)
   b.label:SetPoint("LEFT")
   b.box = shape(b, "BACKGROUND", "Fill3", 3, "bronze")
-  b.box:SetSize(16, 16)
+  b.box:SetSize(18, 18)
   b.box:SetPoint("RIGHT")
   b.rim = shape(b, "BORDER", "Line3", 3, "fieldEdge")
   b.rim:SetAllPoints(b.box)
   b.tick = shape(b, "ARTWORK", "Tick", nil, "tick")
-  b.tick:SetSize(12, 12)
+  b.tick:SetSize(14, 14)
   b.tick:SetPoint("CENTER", b.box)
   function b:Paint()
     self.box:SetShown(self.on)
@@ -771,35 +773,64 @@ function K.Search(parent, hint)
   return f
 end
 
-local SAMPLE_ROW = 19
-function K.Sample(parent, kind)
+-- What the game itself shows: the tooltip in the game's own frame beside its item, the chat in the chat's own letters. An addon
+-- that changes the game's fonts changes these too, so they stay what the player sees.
+local SLOT, TIP_PAD, TIP_GAP, TIP_BETWEEN = 37, 10, 2, 40              -- the game's: a bag slot, and inside a tooltip
+function K.Sample(parent, kind, width)
   local f = CreateFrame("Frame", nil, parent)
   f.kitKind, f.rows = "Sample", {}
-  local tip = kind == "tooltip"
-  panel(f, 6, tip and "gameTip" or "chat", tip and "gameTipEdge" or "chat")
+  f:SetWidth(width)
+  local tip, box, pad = kind == "tooltip", f, 9
+  if tip then
+    pad = TIP_PAD
+    local ok, made = pcall(CreateFrame, "Frame", nil, f, "TooltipBackdropTemplate")
+    box = ok and made or CreateFrame("Frame", nil, f)
+    if not ok then panel(box, 6, "gameTip", "gameTipEdge") end
+    box:SetPoint("TOPLEFT", SLOT + 6, 0)
+    f.rim = flat(f, "BORDER", "iconEdge")
+    f.rim:SetSize(SLOT, SLOT)
+    f.rim:SetPoint("TOPLEFT")
+    f.icon = f:CreateTexture(nil, "ARTWORK")
+    f.icon:SetPoint("TOPLEFT", f.rim, "TOPLEFT", 1, -1)
+    f.icon:SetPoint("BOTTOMRIGHT", f.rim, "BOTTOMRIGHT", -1, 1)
+    f.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  else
+    panel(f, 6, "chat", "chat")
+  end
   local function letters(object)
-    local fs = f:CreateFontString(nil, "OVERLAY")
+    local fs = box:CreateFontString(nil, "OVERLAY")
     fs:SetFontObject(object)
-    fs:SetWordWrap(false)
     return fs
   end
+  local function tall(fs)
+    local h = fs:GetStringHeight()
+    return type(h) == "number" and h > 0 and h or 14
+  end
+  -- lines: { left, right or nil, { r, g, b } or nil, { r, g, b } of the right one or nil }
   function f:Set(lines)
+    local most, y = width - 2 * pad - (tip and SLOT + 6 or 0), pad
     for i, l in ipairs(lines) do
       local row = self.rows[i]
       if not row then
-        local y = -9 - (i - 0.5) * SAMPLE_ROW
         row = { left = letters(not tip and ChatFontNormal or i == 1 and GameTooltipHeaderText or GameTooltipText), right = letters(GameTooltipText) }
-        row.right:SetPoint("RIGHT", self, "TOPRIGHT", -11, y)
-        row.left:SetPoint("LEFT", self, "TOPLEFT", 11, y)
-        row.left:SetPoint("RIGHT", row.right, "LEFT", -6, 0)
         row.left:SetJustifyH("LEFT")
+        row.right:SetJustifyH("RIGHT")
+        row.right:SetWordWrap(false)
         self.rows[i] = row
       end
-      local c = l[3] or { 1, 1, 1 }
+      local c, d = l[3] or { 1, 1, 1 }, l[4] or { 1, 1, 1 }
+      row.right:SetText(l[2] or "")
+      row.right:SetTextColor(d[1], d[2], d[3])
+      row.left:SetWidth(0)
       row.left:SetText(l[1])
       row.left:SetTextColor(c[1], c[2], c[3])
-      row.right:SetText(l[2] or "")
-      row.right:SetTextColor(1, 1, 1)
+      row.wide = row.left:GetStringWidth() + (l[2] and TIP_BETWEEN + row.right:GetStringWidth() or 0)
+      if not l[2] and row.wide > most then row.left:SetWidth(most) end       -- a long line goes on below, as in the game
+      row.left:ClearAllPoints()
+      row.left:SetPoint("TOPLEFT", box, "TOPLEFT", pad, -y)
+      row.right:ClearAllPoints()
+      row.right:SetPoint("TOPRIGHT", box, "TOPRIGHT", -pad, -y)
+      y = y + tall(row.left) + TIP_GAP
       row.left:Show()
       row.right:Show()
     end
@@ -807,7 +838,18 @@ function K.Sample(parent, kind)
       self.rows[i].left:Hide()
       self.rows[i].right:Hide()
     end
-    self:SetHeight(18 + #lines * SAMPLE_ROW)
+    local height = y - TIP_GAP + pad
+    if tip then
+      local wide = 0
+      for i = 1, #lines do wide = math.max(wide, math.min(self.rows[i].wide, most)) end
+      box:SetSize(wide + 2 * pad, height)
+      height = math.max(height, SLOT)
+    end
+    self:SetHeight(height)
+  end
+  function f:SetIcon(texture, r, g, b)
+    self.icon:SetTexture(texture)
+    self.rim:SetColorTexture(r, g, b)
   end
   return f
 end

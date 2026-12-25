@@ -115,7 +115,7 @@ L.settings = {
   craft = "Profession window", craftAbout = "Craft cost and profit under the reagents",
   scan = "Auction house scan", scanAbout = "Reads fresh prices when you open the auction house", scanSays = "Say in chat when it is done",
   see = "What you will see", seeChat = "Chat", loot = "You receive loot: %s", lootMany = "You receive loot: %sx%d",
-  waist = "Waist", mail = "Mail", armor = "58 Armor",
+  binds = "Binds when equipped", waist = "Waist", mail = "Mail",
 }
 
 -- /ph status and /ph help (0.19.3, owner 9 Dec 2026; /ph itself opens the window since 0.32.0). The state in three lines (a fourth when a switch is away from its

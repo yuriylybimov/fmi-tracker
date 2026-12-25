@@ -82,11 +82,29 @@ local function readTwice(log, char)
     end
     look[#look + 1] = e
   end
-  local near = 1
+  -- only a returned lot or two different purchases can say "the same box": the looks that share those, and no other, are
+  -- compared (a full log has thousands of looks a day apart from one another)
+  local near, seen = 1, {}                             -- signature -> the places of the looks that had it
   for n, look in ipairs(looks) do
     while look[1].ts - looks[near][1].ts > AGAIN_WITHIN do near = near + 1 end
-    for f = near, n - 1 do
-      local same = repeated(looks[f], look, drop)
+    local shared, asked, order = {}, {}, {}
+    for _, e in ipairs(look) do
+      if e.kind ~= "as" and not asked[e.sig] then
+        asked[e.sig] = true
+        local places = seen[e.sig] or {}
+        for k = #places, 1, -1 do
+          local f = places[k]
+          if f < near then break end
+          if not shared[f] then order[#order + 1] = f end
+          shared[f] = (shared[f] or 0) + (e.kind == "ab" and 1 or 2)
+        end
+        places[#places + 1] = n
+        seen[e.sig] = places
+      end
+    end
+    table.sort(order)
+    for _, f in ipairs(order) do
+      local same = shared[f] > 1 and repeated(looks[f], look, drop) or {}
       if sameBox(same) then
         for _, e in ipairs(same) do drop[e.i] = true end
       end
@@ -397,6 +415,7 @@ end
 -- The days before the first known gold: what was sold, bought and paid is in the log, all other gold is not known.
 local function addEarlier(b, p, begins)
   local till = p.counted
+  if ns.Gold.day(begins) < ns.Gold.day(p.first) then p.otherFrom = p.first end
   for i = from(b.trades, begins), from(b.trades, till) - 1 do
     local r = b.trades[i]
     local group, copper = GROUP[r.kind], math.abs(r.total)
@@ -404,11 +423,17 @@ local function addEarlier(b, p, begins)
     if r.kind == "vs" then p.income = p.income + copper
     elseif r.kind == "as" then p.auction, p.income = p.auction + copper, p.income + copper
     else p.expenses = p.expenses + copper end
-    p.otherFrom = p.first
   end
   local deposits = sum(b.deposits, math.max(begins, b.firstPaid or math.huge), till)
   -- gold that waited in the box at that moment is counted when it was taken, or waits there still
-  local waited = (boxAt(b, p.first) or 0) - (boxAt(b, begins) or 0)
+  local box = boxAt(b, p.first)
+  -- a box seen in part held at least that much of sales counted above: later, from nowhere, it is not other gold
+  local look = not box and not p.mailKnown and b.looks[from(b.looks, p.first + 0.5) - 1]
+  if look and look.known and look.ts > p.first - MAIL_KEPT then
+    local again = math.min(look.gold, p.otherIn)
+    p.otherIn, p.income = p.otherIn - again, p.income - again
+  end
+  local waited = (box or 0) - (boxAt(b, begins) or 0)
   local came = math.max(deposits, 0) - waited
   p.auction, p.income = p.auction + came, p.income + came
   p.otherOut, p.expenses = p.otherOut + math.max(-deposits, 0), p.expenses + math.max(-deposits, 0)
@@ -421,7 +446,7 @@ local function ledger(days)
   local p = period(days)
   if not p then return nil end
   local b, begins = current(), days and dawn(days)
-  local oldest = math.min(p.first, b.trades[1] and b.trades[1].ts or p.first)
+  local oldest = math.min(p.first, b.trades[1] and b.trades[1].ts or p.first, b.firstPaid or p.first)
   p.start = math.max(begins or oldest, oldest)
   if p.since and p.start < p.counted then
     addEarlier(b, p, p.start)

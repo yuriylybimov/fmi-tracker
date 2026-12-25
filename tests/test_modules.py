@@ -11,7 +11,7 @@ except ImportError:                                  # lupa is optional (pip ins
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ['Core.lua', 'Options.lua', 'Prices.lua', 'Locale.lua', 'Holdings.lua', 'Gold.lua', 'Book.lua', 'Ledger.lua', 'Save.lua', 'Scan.lua', 'Disenchant.lua', 'Tooltip.lua', 'Loot.lua', 'Post.lua', 'Slash.lua',
-           'UI/Locale.lua', 'UI/Kit.lua', 'UI/Window.lua', 'UI/GoldPage.lua']
+           'UI/Locale.lua', 'UI/Kit.lua', 'UI/Window.lua', 'UI/GoldPage.lua', 'UI/SettingsPage.lua']
 ALLOWED_GLOBALS = {'PriceHeadDB', 'PriceHead', 'SLASH_PRICEHEAD1'}   # /ph
 
 

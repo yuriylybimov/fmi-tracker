@@ -83,6 +83,20 @@ L.gold = {
   goldStarts = "Your gold is recorded from today on.",
 }
 
+-- 0.32.0: the window's page "Settings"
+L.settings = {
+  title = "Settings", about = "What PriceHead shows in the game.", reset = "Reset to defaults",
+  chat = "Loot price in chat", chatAbout = "The highest of these is added to the game's own loot line",
+  auction = "Auction price, after the 5% cut", vendor = "Vendor price", disenchant = "Disenchant value",
+  quality = "Item quality", qualities = { "All", "Common+", "Uncommon+", "Rare+" }, least = "Worth at least",
+  tip = "Item tooltip", tipAbout = "The price is always there, add what you need",
+  sells = "Sales a day and how many are listed", craftCost = "Craft cost", trade = "Your last trade",
+  craft = "Profession window", craftAbout = "Craft cost and profit under the reagents",
+  scan = "Auction house scan", scanAbout = "Reads fresh prices when you open the auction house", scanSays = "Say in chat when it is done",
+  see = "What you will see", seeChat = "Chat", loot = "You receive loot: %s", lootMany = "You receive loot: %sx%d",
+  waist = "Waist", mail = "Mail", armor = "58 Armor",
+}
+
 -- /ph status and /ph help (0.19.3, owner 9 Dec 2026; /ph itself opens the window since 0.32.0). The state in three lines (a fourth when a switch is away from its
 -- default); /ph help: every command by what it does, "%s" is the switch as it is now.
 L.state = {

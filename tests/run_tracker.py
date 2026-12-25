@@ -142,7 +142,7 @@ function M.Enable(self) self._enabled = true end
 function M.Disable(self) self._enabled = false end
 function M.SetEnabled(self, b) self._enabled = b and true or false end
 function M.IsEnabled(self) return self._enabled end
-function M.SetScript(self, name, fn) if name == "OnEvent" then _scripts[name] = fn else self._h[name] = fn end end
+function M.SetScript(self, name, fn) if name == "OnEvent" and self._kind ~= "EditBox" then _scripts[name] = fn else self._h[name] = fn end end
 function M.GetScript(self, name) return self._h[name] end
 function M.HookScript(self, name, fn)
   local old = self._h[name]
@@ -169,6 +169,7 @@ function M.SetFocus(self)
   if _focused and _focused ~= self and _focused._focus then _focused:ClearFocus() end
   self._focus = true
   _focused = self
+  if self._h.OnEditFocusGained then self._h.OnEditFocusGained(self) end
 end
 function M.ClearFocus(self)
   local had = self._focus
@@ -190,6 +191,12 @@ local function sized(self, w, h)
 end
 function M.SetSize(self, w, h) sized(self, w, h) end
 function M.SetWidth(self, w) sized(self, w, self._height) end
+function M.IsMouseOver(self) return self._over or false end          -- tests set it
+function M.GetEffectiveScale(self) return 1 end
+function M.GetTop(self) return self._top or 0 end
+_mouse = { 0, 0 }
+function GetCursorPosition() return _mouse[1], _mouse[2] end
+ChatFontNormal, GameTooltipText, GameTooltipHeaderText = widget("Font"), widget("Font"), widget("Font")
 function M.SetHeight(self, h) sized(self, self._width, h) end
 function M.GetWidth(self) return self._width or 0 end
 function M.GetHeight(self) return self._height or 0 end

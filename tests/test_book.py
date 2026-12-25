@@ -313,6 +313,59 @@ class Book(unittest.TestCase):
         self.assertEqual(q['sales'][0], (20261218, 600, 1))               # sold after the last gold before the period
         self.assertEqual(sum(s[1] for s in q['sales']), q['ahSales'])
 
+    def test_a_box_seen_in_part_does_not_bring_its_gold_twice(self):
+        at = self.clock()
+        self.boot([(at(23), 5000), (at(24, 11), 6000)],
+                  [self.line(at(22), 'as', 1, 1000), self.line(at(22, 12, 1), 'mb', 50, 60, 1000, 1, item=0, name=''),
+                   self.line(at(24, 10), 'mb', 0, 0, 0, 1, item=0, name='')])
+        p = self.ledger(7)
+        self.assertEqual((p['auction'], p['otherIn'], p['income'], p['mailKnown']), (1000, 0, 1000, False))
+
+    def test_a_deposit_paid_before_the_first_trade_is_not_income_when_it_returns(self):
+        at = self.clock()
+        self.boot([(at(23), 5000)], [self.line(at(20), 'ap', 1, 5000, 100) + '|Horde', self.line(at(21), 'as', 1, 1000, 50, 100)])
+        for days in (7, None):
+            p = self.ledger(days)
+            self.assertEqual((p['auction'], p['income'], p['expenses'], p['start']), (950, 950, 0, at(18, 0) if days == 7 and p['start'] < at(20) else at(20)))
+
+    def test_a_deposit_that_never_returned_is_an_expense_and_one_from_before_the_deposits_were_logged_is_no_income(self):
+        at = self.clock()
+        self.boot([(at(23), 5000)], [self.line(at(19), 'as', 1, 1000, 50, 70), self.line(at(20), 'ap', 1, 5000, 100) + '|Horde',
+                                     self.line(at(21), 'ab', 1, 300)])
+        p = self.ledger(7)
+        self.assertEqual((p['auction'], p['expenses'], p['otherOut']), (950, 400, 100))
+
+    def test_gold_that_waited_before_the_period_came_in_it(self):
+        """The box held 700 when the week began and nothing when the gold was first known."""
+        at = self.clock()
+        self.boot([(at(23), 5000)], [self.line(at(16), 'as', 1, 700), self.line(at(16, 12, 1), 'mb', 1, 1, 700, 1, item=0, name=''),
+                                     self.line(at(19), 'as', 1, 300), self.line(at(19, 12, 1), 'mb', 0, 0, 0, 1, item=0, name='')])
+        p = self.ledger(7)
+        self.assertEqual((p['ahSales'], p['auction']), (300, 1000))
+
+    def test_other_says_since_when_even_when_the_week_had_no_trades(self):
+        at = self.clock()
+        self.boot([(at(23), 5000), (at(24, 11), 5400)], [self.line(at(1), 'vs', 1, 9)])
+        self.assertEqual(self.ledger(7).get('otherFrom'), at(23))
+
+    def test_a_clock_that_was_wrong_makes_no_endless_chart_and_loses_no_sale(self):
+        at = self.clock()
+        self.boot([(at(23), 5000)], [self.line(86400 * 3, 'as', 1, 100), self.line(at(20), 'as', 1, 200), self.line(at(24) + 9 * DAY, 'as', 1, 400)])
+        p = self.ledger()
+        self.assertLessEqual(len(p['sales']), 1100)
+        self.assertEqual(sum(s[1] for s in p['sales']), 700)
+        self.assertEqual(p['sales'][-1], (20261224, 400, 1))
+
+    def test_a_crowded_log_is_read_without_a_freeze(self):
+        """20,000 mails, each looked at in its own second: every look was compared with all of the day before it."""
+        import time
+        self.boot([(self.clock()(23), 5000)])
+        self.lua.execute("""_log = {}; for i = 1, 20000 do local t = 1780000000 + i * 60
+          _log[i] = ("%d|%s|2589|Linen Cloth|1|%d|50|%d|Example Hero"):format(t, i % 3 == 0 and "ab" or i % 3 == 1 and "ae" or "as", 1000 + i % 50, 0) end""")
+        began = time.process_time()
+        self.lua.eval('function(book) return book.readTwice(_log, "Example Hero") end')(self.ns.Book)
+        self.assertLess(time.process_time() - began, 1)
+
     # ------------------------------------------------------------ the site
     def test_the_same_log_as_the_site(self):
         """The site's tests read the same file: a rule changed on one side only fails here or there."""

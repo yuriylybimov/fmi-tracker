@@ -6,6 +6,7 @@ the game itself sets a line of text or smooths an edge is not known here, so the
 
 The Lua may use `win` (the preview's window) and `K`: 'local b = win.chart.bars[13]; b._h.OnEnter(b)' shows the hover."""
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def media(path):
 def pieces(text, colour):
     """|cffrrggbb...|r as (text, colour) pieces."""
     out, now = [], colour
+    text = re.sub(r'\|T[^|]*UI-(.)\w+Icon[^|]*\|t', lambda m: m[1].lower(), text)         # a coin in the text: its letter
     while text:
         i = text.find('|')
         if i < 0:
@@ -130,6 +132,9 @@ def main(out, extra=''):
                 'if p == UIParent then root = w end return w end')
     R.load_kit(lua, ns)
     g.ns = ns
+    # the game's own letters: any narrow face will do for the picture
+    lua.execute('for f, size in pairs({ [ChatFontNormal] = 14, [GameTooltipText] = 12, [GameTooltipHeaderText] = 14 }) do '
+                'f._file0, f._size0 = "x\\\\Onest-Regular.ttf", size end')
     lua.execute('K = ns.Kit; win = ns.KitPreview(); assert(win, _said[1]); win:Show()\n' + extra)
     root = g.root
     size = (int(root._width * ZOOM), int(root._height * ZOOM))
@@ -162,9 +167,24 @@ def main(out, extra=''):
             image = Image.new('RGBA', (x2 - x1, y2 - y1), (90, 90, 90, 255))
         canvas.alpha_composite(image, (x1, y1))
 
+    def typed(w):
+        l, b, r, t = lua.globals().rect(w)
+        f, text = font(w), str(w._text or '')
+        x = r * ZOOM - f.getlength(text) if w._justify == 'RIGHT' else l * ZOOM
+        middle = (root._height - (t + b) / 2) * ZOOM + (f.getmetrics()[0] - f.getmetrics()[1]) / 2
+        ImageDraw.Draw(canvas).text((x, middle), text, font=f, fill=(255, 255, 255), anchor='ls')
+
     def frame(w):
+        nonlocal canvas
         if not w._shown:
             return
+        if (w._alpha or 1) < 1:                                                  # a dim frame: drawn whole, then laid over
+            under, alpha, w._alpha = canvas.copy(), w._alpha, 1
+            frame(w)
+            canvas, w._alpha = Image.blend(under, canvas, alpha), alpha
+            return
+        if w._kind == 'EditBox':
+            typed(w)
         kids = list(w._kids.values()) if w._kids else []
         regions = [k for k in kids if k._kind in ('Texture', 'FontString') and k._shown]
         for k in sorted(regions, key=lambda k: (LAYERS.index(k._layer), k._sublevel or 0, k._kind == 'FontString')):

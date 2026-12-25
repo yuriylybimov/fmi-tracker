@@ -986,6 +986,22 @@ function ns.Tooltip.hasDe()
   return type(de) == "table" and next(de) ~= nil
 end
 
+-- The PH lines of a belt that is not there, for the settings: the same words, order and switches as TooltipLines above
+-- (tests/test_settings.py holds the two together)
+function ns.Tooltip.sample()
+  local get, T, out = ns.Options.get, ns.L.tip, {}
+  if not get("tooltip") then return out end
+  local function row(label, value) out[#out + 1] = { T.mark:format(label), value } end
+  local price, cost = 4000, 3100
+  row(T.meta:format(T.price, T.ago.min:format(12)), coins(price, true))
+  if get("tipSells") then row(T.sells, T.listed:format(T.perDay:format(count(12)), count(38))) end
+  if get("tipCraft") then row(T.craftCost, T.withProfit:format(coins(cost, true), GREEN .. "+" .. coins(price * (1 - CUT) - cost, true) .. "|r")) end
+  if get("tipDe") and ns.Tooltip.hasDe() then row(T.de, GREEN .. T.deAbout:format(coins(8500, true)) .. "|r") end
+  if get("tipTrade") then row(T.meta:format(T.sold, T.ago.d:format(2)), coins(3800, true)) end
+  return out
+end
+function ns.Tooltip.color() return TIP[1], TIP[2], TIP[3] end
+
 -- 0.17.0: Shift pressed or released over an item: build its tooltip again (the button's own OnEnter), so the totals or
 -- the disenchant results show without moving the mouse.
 -- 0.21.1 (owner's screenshot, 13 Dec, Retail battleground): only for an item tooltip, never in combat and never over a

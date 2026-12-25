@@ -93,6 +93,31 @@ def cross(d):
         d.line((x1, y1, x2, y2), fill=255, width=round(2 * r))
 
 
+def stroke(points, width):
+    """A line through points of a 24 x 24 drawing, with round ends."""
+    def draw(d):
+        k = 32 * SMOOTH / 24
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            d.line((x1 * k, y1 * k, x2 * k, y2 * k), fill=255, width=round(width * k))
+        for x, y in points:
+            r = width * k / 2
+            d.ellipse((x * k - r, y * k - r, x * k + r, y * k + r), fill=255)
+    return draw
+
+
+def glass(d):
+    k = 32 * SMOOTH / 24
+    d.ellipse((3.5 * k, 3.5 * k, 18.5 * k, 18.5 * k), fill=255)
+    d.ellipse((5.5 * k, 5.5 * k, 16.5 * k, 16.5 * k), fill=0)
+    stroke(((16, 16), (20.5, 20.5)), 2)(d)
+
+
+def whole(form):
+    """A form over the whole texture: "ellipse", or points of it as shares."""
+    end = 16 * SMOOTH - 1
+    return lambda d: d.ellipse((0, 0, end, end), fill=255) if form == 'ellipse' else d.polygon([(x * end, y * end) for x, y in form], fill=255)
+
+
 def main():
     MEDIA.mkdir(exist_ok=True)
     data = fetch('Onest%5Bwght%5D.ttf')
@@ -105,9 +130,17 @@ def main():
     for radius, size in ((10, 32), (7, 16), (6, 16)):                               # window and cards, buttons, the hover card
         tga(rounded(size, radius), f'Fill{radius}')
         tga(rounded(size, radius, line=True), f'Line{radius}')
+    tga(rounded(32, 11), 'Fill11')                                                  # a switch, 22 high
+    tga(shape(16, whole('ellipse')), 'Knob')
+    tga(rounded(8, 3), 'Fill3')                                                     # a check box, the scroll bar
+    tga(rounded(8, 3, line=True), 'Line3')
+    tga(shape(32, stroke(((4, 12.5), (9.5, 18), (20, 6.5)), 4)), 'Tick')
+    tga(shape(32, glass), 'Find')
+    tga(shape(16, whole(((0.1, 0.25), (0.9, 0.25), (0.5, 0.8)))), 'Down')             # a sorted column; upside down for "up"
     tga(rounded(32, 13), 'Fill13')                                                  # a pill of the header, 26 high
     tga(rounded(32, 10, (True, True, False, False)), 'Top10')                        # the header of the window
     tga(rounded(32, 10, (False, False, False, True)), 'Foot10')                      # its menu
+    tga(rounded(32, 10, (False, False, True, True)), 'Base10')                       # the foot of a table
     tga(rounded(16, 4, (True, True, False, False)), 'Bar')
     tga(Image.new('RGBA', (8, 8), (255, 255, 255, 255)), 'Block')                    # a bar too small for corners
     tga(shape(32, cross), 'Close')

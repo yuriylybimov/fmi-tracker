@@ -258,7 +258,6 @@ class Window(Base):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
         self.assertNotIn('My gold', texts)                          # one group needs no name
-        self.assertNotIn('Settings', texts)                         # a page is in the menu when it is ready
 
     def test_a_month_has_periods_and_a_click_changes_them(self):
         self.do("""local me = PriceHeadDB.chars[ns.char()]
@@ -322,6 +321,29 @@ class Window(Base):
         self.assertEqual(self.ev('_n'), 1)
         self.ph()
         self.do('setmoney(1400 * 10000)')
+        self.assertEqual(self.ev('_n'), 1)
+
+    def test_a_sale_shows_when_it_is_logged_before_its_gold_is_taken(self):
+        self.ph()
+        self.do('_n = 0; local real = ns.Book.ledger; ns.Book.ledger = function(d) _n = _n + 1; return real(d) end')
+        self.tick(1.1)
+        self.assertEqual(self.ev('_n'), 0)
+        self.do('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798000000|as|2589|Linen Cloth|1|100|5|0|" .. ns.char()')
+        self.tick(1.1)
+        self.assertEqual(self.ev('_n'), 1)
+
+    def test_an_item_that_never_loads_is_asked_for_once_and_one_that_loads_fills_the_page(self):
+        self.do('_asked = 0; C_Item.RequestLoadItemDataByID = function() _asked = _asked + 1 end')
+        for _ in range(3):
+            self.do('ns.Window.itemLook(77)')
+        self.assertEqual(self.ev('_asked'), 1)
+        self.ph()
+        self.do('_n = 0; local real = ns.Book.ledger; ns.Book.ledger = function(d) _n = _n + 1; return real(d) end; '
+                'fire("ITEM_DATA_LOAD_RESULT", 77, false)')
+        self.tick(1.1)
+        self.assertEqual(self.ev('_n'), 0)
+        self.do('fire("ITEM_DATA_LOAD_RESULT", 77, true)')
+        self.tick(1.1)
         self.assertEqual(self.ev('_n'), 1)
 
     def test_the_age_of_the_prices(self):

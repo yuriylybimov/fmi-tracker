@@ -198,14 +198,6 @@ ns.GoldPage = { axis = axis, columns = columns, view = view, firstChart = firstC
 local K = ns.Kit
 local COIN = { g = "gold", s = "silver", c = "copper" }
 
-local function itemLook(id)
-  if not id then return "Interface\\Icons\\INV_Misc_QuestionMark", 1 end      -- white: the quality is not known
-  local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
-  local quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
-  if (not icon or not quality) and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-  return icon or "Interface\\Icons\\INV_Misc_QuestionMark", quality or 1
-end
-
 local function chartOf(v)
   local cols, bars, high = v.columns, {}, 0
   if #cols == 0 then return { message = v.message } end
@@ -267,7 +259,7 @@ local function build(page)
     for i, c in ipairs(cards) do
       local d = v and v.cards[i] or {}
       local icon, quality
-      if d.item then icon, quality = itemLook(d.id) end
+      if d.item then icon, quality = ns.Window.itemLook(d.id) end
       c:Set({ value = d.value, coin = COIN[d.unit], color = i == 3 and "white" or nil, note = d.note, icon = icon, quality = quality })
     end
     if v then sum:Set(v.sum, COIN[v.unit]) end

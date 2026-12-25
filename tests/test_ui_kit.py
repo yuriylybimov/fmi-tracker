@@ -297,7 +297,7 @@ class Media(unittest.TestCase):
     def test_every_file_the_kit_names_is_there_and_no_other(self):
         code = (ROOT / 'UI/Kit.lua').read_text(encoding='utf-8')
         named = set(re.findall(r'"([\w-]+\.ttf)"', code)) - {'2002.ttf'}
-        named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Bar|Block|Close|Sign|Fill10|Line10|Fill13)\b', code)}
+        named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Base10|Bar|Block|Close|Sign|Knob|Tick|Find|Down|Fill10|Line10|Fill13|Fill11|Fill3|Line3)\b', code)}
         named |= {f'{kind}{r}.tga' for r in re.findall(r'panel\(\w+, (\d+)', code) for kind in ('Fill', 'Line')}
         self.assertEqual({p.name for p in (ROOT / 'Media').iterdir() if p.name[0] != '.'}, named | {'OFL.txt'})
 

@@ -1,15 +1,18 @@
 -- PriceHead: the window (0.32.0), /ph. It holds the pages: each says its name and how it is built (ns.Window.add), and is
--- built when it is first opened. A page is in the menu when it is ready, under the name of its group ("mine", "trading"). A closed window calculates nothing; an open one follows the gold, at most once a second.
+-- built when it is first opened. A page is in the menu when it is ready, under the name of its group ("mine", "trading"). A closed window
+-- calculates nothing; an open one follows the gold, the log and what a page asks for, at most once a second.
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.window
 local NAME = "PriceHeadWindow"         -- a global, because Escape closes the frames the game finds by name
+local UNKNOWN = "Interface\\Icons\\INV_Misc_QuestionMark"
 local EVERY, IDLE = 1, 60              -- seconds: after a change; with no change, for the age of the prices
 
 local pages = {}                       -- in the menu's order
 local shown                            -- the page that is open
 local win, nav
 local changed, waited = false, 0
+local lines = 0                        -- of the log, when the window was last filled
 
 -- the character and its side; the game, or on Retail the realm
 local function place()
@@ -18,7 +21,7 @@ local function place()
 end
 
 local function refresh()
-  changed, waited = false, 0
+  changed, waited, lines = false, 0, #ns.DB().log
   local state, at = ns.Prices.age()
   win:SetPlace(place())
   win:SetPrices(at and L.prices:format(ns.Tooltip.agoText(at)) or L.noPrices, state == "ok" and "fresh" or state == "old" and "old" or nil)
@@ -57,6 +60,7 @@ local make = K.BuildOnce(function(track)
   win:HookScript("OnShow", function() ns.safe(refresh) end)
   win:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
+    if waited >= EVERY and #ns.DB().log ~= lines then changed = true end          -- a sale is logged before its gold is taken
     if waited >= (changed and EVERY or IDLE) then ns.safe(refresh) end
   end)
   table.insert(UISpecialFrames, NAME)
@@ -72,11 +76,24 @@ local function toggle()
   if win and win:IsShown() then win:Hide() else open() end
 end
 
-ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle }
+-- The icon and the quality of an item; what the client has not loaded is asked for once, and is white until it comes
+local asked = {}
+local function itemLook(id)
+  if not id then return UNKNOWN, 1 end
+  local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
+  local quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
+  if not (icon and quality) and not asked[id] and C_Item and C_Item.RequestLoadItemDataByID then
+    asked[id] = true
+    C_Item.RequestLoadItemDataByID(id)
+  end
+  return icon or UNKNOWN, quality or 1
+end
+
+ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook }
 
 local function stale() changed = true end
 ns.On("PLAYER_MONEY", stale)
-ns.On("ITEM_DATA_LOAD_RESULT", stale)                   -- the icon and colour of an item the client had not loaded
+ns.On("ITEM_DATA_LOAD_RESULT", function(_, ok) if ok ~= false then changed = true end end)      -- the icon and colour of an item the client had not loaded
 local function fit() if win then ns.safe(win.Fit, win) end end
 ns.On("UI_SCALE_CHANGED", fit)
 ns.On("DISPLAY_SIZE_CHANGED", fit)

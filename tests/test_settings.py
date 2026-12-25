@@ -112,6 +112,8 @@ class Settings(unittest.TestCase):
         self.do('_s.box._over = false; _s.box._h.OnEvent(_s.box, "GLOBAL_MOUSE_DOWN")')                            # a click elsewhere
         self.assertEqual((self.ev('_g.box:GetText()'), self.ev('_s.box:GetText()'), self.ev('ns.Options.get("lootMin")')), ('2', '50', 25000))
         self.assertIsNone(self.ev('_focused'))
+        self.do('type_in(_g.box, "9999"); type_in(_s.box, "9999"); _s.box:ClearFocus()')                           # four digits hold no more
+        self.assertEqual((self.ev('_g.box:GetText()'), self.ev('_s.box:GetText()')), ('9999', '99'))
         self.well()
 
     def test_reset_brings_everything_back(self):

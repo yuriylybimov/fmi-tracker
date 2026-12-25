@@ -101,6 +101,7 @@ L.inventory = {
   all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
   item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get", sells = "Sells a day",
   one = "1 item in your bags", many = "%s items in your bags", without = ", %s without a price", sum = "If you sell it all",
+  oneShown = "1 item", manyShown = "%s items", shown = "Shown here", bound = "bound",
 }
 
 -- 0.32.0: the window's page "Settings"

@@ -50,7 +50,32 @@ class Inventory(Base):
 
     def test_a_bound_thing_is_never_for_the_auction_and_has_a_row_of_its_own(self):
         self.open('{ { id = 12345, bound = true }, { id = 12345 } }')
-        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+
+    def test_a_bound_and_a_free_one_say_which_is_which(self):
+        self.open('{ { id = 12345, bound = true }, { id = 12345 }, { id = 6948, bound = true } }')
+        self.do('_bound = 0; for _, r in ipairs(_tab.rows) do if r:IsShown() and r.cells[1]._text:find("bound", 1, true) then _bound = _bound + 1 end end')
+        self.assertEqual(self.ev('_bound'), 1)                                     # the stone has no free twin: nothing to tell
+
+    def test_warbound_until_equipped_is_never_for_the_auction(self):
+        """Retail: the game says "not bound, binds when equipped" of such a piece, and the auction house refuses it."""
+        self.do('C_Item.IsItemBindToAccountUntilEquip = function(link) return link:find(":warb", 1, true) ~= nil end')
+        self.do(WORLD + 'WB = L(12345, nil, ":warb")')
+        self.do('bag({ { id = 12345, link = WB }, { id = 12345 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+        self.sized()
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.ev('ns.Loot.best(WB, 1)')[:2], (5000, 'vendor'))          # and in the chat
+        self.well()
+
+    def test_what_the_vendor_refuses_has_no_vendor_price(self):
+        self.open('{ { id = 2592, n = 2, worthless = true } }')
+        self.assertEqual(self.shown(), ['Wool Cloth ~ Auction ~ 2 ~ 1s 30c ~ 2s 47c ~ 40+'])
+
+    def test_a_quest_item_is_not_for_the_auction(self):
+        self.do(WORLD + '_item[8153][5] = 12')
+        self.do('bag({ { id = 8153 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+        self.sized()
+        self.assertEqual(self.shown(), ['Wildvine ~ Vendor ~ 1 ~ 10s 00c ~ 10s 00c ~ —'])
 
     def test_suffixes_levels_and_ranks_are_not_mixed(self):
         rank = 'Example Phial |A:Professions-ChatIcon-Quality-Tier%d:17:15::1|a'
@@ -71,7 +96,7 @@ class Inventory(Base):
         self.open('{ { id = 8153, n = 2 }, { id = 9775 }, { id = 2592 } }')
         self.do('click(button("Disenchant"))')
         self.assertEqual(self.shown(), ['Rigid Belt ~ Disenchant ~ 1 ~ 85s 00c ~ 85s 00c ~ —'])
-        self.assertEqual(self.foot(), '1 item in your bags / If you sell it all 85s')
+        self.assertEqual(self.foot(), '1 item / Shown here 85s')                               # not all of the bags
         self.do('bag({ { id = 8153, n = 2 }, { id = 2592 } }); fire("BAG_UPDATE_DELAYED"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
         self.assertFalse(self.ev('button("Disenchant"):IsShown()'))
         self.assertEqual(len(self.shown()), 2)                                     # the belt is gone: all of it again, not an empty list
@@ -81,13 +106,17 @@ class Inventory(Base):
     def test_a_part_of_the_disenchant_results_says_at_least(self):
         self.open('{ { id = 14121, bound = true } }')
         self.assertEqual(self.shown(), ['Lodestone Hoop ~ Disenchant ~ 1 ~ 90s 00c+ ~ 90s 00c+ ~ —'])
+        self.assertEqual(self.foot(), '1 item in your bags / If you sell it all 90s+')
 
     def test_a_thing_the_client_has_not_loaded_is_in_the_list_and_gets_its_price_when_it_is(self):
         self.do(WORLD + '_item[8153].late = true')
         self.do('WORLD = nil')
-        self.do('bag({ { id = 8153, n = 2 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+        self.do('bag({ { id = 8153, n = 2 } }); _asked = 0; C_Item.RequestLoadItemDataByID = function(id) if id == 8153 then _asked = _asked + 1 end end; '
+                'C_Item.GetItemIconByID = function() return 1 end; C_Item.GetItemQualityByID = function() return 2 end; '
+                'ns.Window.open("inventory"); _tabs = PriceHeadWindow')
         self.sized()
         self.assertEqual(self.shown(), ['Wildvine ~ — ~ 2 ~ — ~ — ~ —'])
+        self.assertEqual(self.ev('_asked'), 1)                                     # asked for, though its icon is known
         self.do('_item[8153].late = nil; fire("ITEM_DATA_LOAD_RESULT", 8153, true); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
         self.assertEqual(self.shown(), ['Wildvine ~ Auction ~ 2 ~ 1g 64s ~ 3g 11s ~ 18+'])
         self.well()
@@ -98,7 +127,7 @@ class Inventory(Base):
         self.do(WORLD + 'PriceHeadAppData.pets = "x"')
         self.do('bag({ { id = 82800, link = "%s", q = 3 }, { id = 82800, link = "%s", q = 3 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow' % (pet % 25, pet % 1))
         self.sized()
-        self.assertEqual(self.shown(), ['Example Rabbit ~ Auction ~ 1 ~ 7g 00s ~ 6g 65s ~ —', 'Example Rabbit ~ — ~ 1 ~ — ~ — ~ —'])
+        self.assertEqual(self.shown(), ['Example Rabbit 25 ~ Auction ~ 1 ~ 7g 00s ~ 6g 65s ~ —', 'Example Rabbit 1 ~ — ~ 1 ~ — ~ — ~ —'])
         self.well()
 
     def test_the_bags_are_read_only_while_the_page_is_seen(self):

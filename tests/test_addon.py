@@ -28,7 +28,7 @@ class Addon(unittest.TestCase):
         self.g.fire('MAIL_INBOX_UPDATE')
         rows = self.rows()
         self.assertEqual([(r[1], r[2], r[4], r[5], r[6], r[7]) for r in rows], [('as', '2770', '20', '8000', '400', '300'), ('ab', '2589', '50', '5000', '0', '0')])
-        self.assertEqual(rows[0][8], 'Orakh Gorehowl')                       # Forever: the character is "Name Surname"
+        self.assertEqual(rows[0][8], 'Torak Gorehowl')                       # Forever: the character is "Name Surname"
 
     def test_vendor_sale_purchase_repair_flight_and_unrelated_money(self):
         self.lua.execute('_bags = {[2770]=30}')
@@ -152,7 +152,7 @@ class Addon(unittest.TestCase):
     def test_an_unpaid_cod_mail_is_not_the_characters_property(self):
         self.lua.execute('_mail = {%s, {sender="B", subject="x", money=0, daysLeft=2, att={2589, 20}}}' % self.COD)
         self.g.fire('MAIL_SHOW')
-        mail = self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].mail') or self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].mail')
+        mail = self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].mail') or self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].mail')
         self.assertEqual(dict(mail), {2589: 20})
 
     def test_profession_and_class_trainers_are_told_apart(self):
@@ -173,28 +173,28 @@ class Addon(unittest.TestCase):
         self.lua.execute('_mail = {{sender="AH", subject="x", money=0, daysLeft=20, att={2589, 7}}}')
         self.g.fire('MAIL_SHOW')
         get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
-        self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].bags.v19019'), get('chars["Orakh Gorehowl"].bank[765]'),
-                          get('chars["Orakh Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
+        self.assertEqual((get('chars["Torak Gorehowl"].bags[2770]'), get('chars["Torak Gorehowl"].bags.v19019'), get('chars["Torak Gorehowl"].bank[765]'),
+                          get('chars["Torak Gorehowl"].mail[2589]'), get('account[2447]')), (30, 1, 100, 7, 40))
 
 
     def test_character_records_its_faction(self):
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Horde')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'), 'Horde')
         self.lua.execute('function UnitFactionGroup(u) return "Alliance" end')    # a login of another side
         self.g.fire('PLAYER_LOGIN')
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'), 'Alliance')
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'), 'Alliance')
         self.lua.execute('function UnitFactionGroup(u) return "Neutral" end')     # a Pandaren before choosing
         self.g.fire('PLAYER_LOGIN')
-        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
 
     def test_no_faction_when_the_client_has_no_faction_function_or_says_neutral(self):
-        self.lua.execute('UnitFactionGroup = nil; PriceHeadDB.chars["Orakh Gorehowl"].faction = "Horde"')
+        self.lua.execute('UnitFactionGroup = nil; PriceHeadDB.chars["Torak Gorehowl"].faction = "Horde"')
         self.g.fire('PLAYER_LOGIN')                                               # nothing errors, the stale value goes
-        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].level'), 12)
+        self.assertIsNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].level'), 12)
         lua, g = R.boot()                                                         # a fresh state: "Neutral" on the first login
         lua.execute('function UnitFactionGroup(u) return "Neutral" end; PriceHeadDB.chars = {}')
         g.fire('PLAYER_LOGIN')
-        self.assertIsNone(lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].faction'))
+        self.assertIsNone(lua.eval('PriceHeadDB.chars["Torak Gorehowl"].faction'))
 
     def test_file_records_its_region(self):
         self.assertEqual(self.lua.eval('PriceHeadDB.region'), 'eu')
@@ -215,7 +215,7 @@ class Addon(unittest.TestCase):
                          ' { id = 4306, n = 3, bound = true } }')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        me = 'PriceHeadDB.chars["Orakh Gorehowl"]'
+        me = 'PriceHeadDB.chars["Torak Gorehowl"]'
         get = lambda path: self.lua.eval(me + path)
         self.assertEqual((get('.bags[15002]'), get('.boundBags[15002]'), get('.boundBags[4306]'), get('.boundBags[2770]')),
                          (2, 1, 3, None))
@@ -229,8 +229,8 @@ class Addon(unittest.TestCase):
         self.lua.execute('_bags = {[2770]=30}')
         self.g.fire('PLAYER_ENTERING_WORLD')
         self.g.run_timers()
-        self.assertEqual(self.lua.eval('next(PriceHeadDB.chars["Orakh Gorehowl"].boundBags)'), None)
-        self.assertIsNotNone(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"].boundBags'))
+        self.assertEqual(self.lua.eval('next(PriceHeadDB.chars["Torak Gorehowl"].boundBags)'), None)
+        self.assertIsNotNone(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"].boundBags'))
 
     def test_the_client_vendor_price_of_items_it_sees_is_kept_with_when(self):
         self.lua.execute('_bags = {[2770]=30,[19019]=1}; _links[19019] = "|Hitem:19019::::::::60::::2:6652:1472|h"')
@@ -292,7 +292,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('_bags = {}; _money = 0')                              # what the client answers during logout / reload
         self.g.fire('PLAYER_LOGOUT')
         get = lambda path: self.lua.eval('PriceHeadDB.%s' % path)
-        self.assertEqual((get('chars["Orakh Gorehowl"].bags[2770]'), get('chars["Orakh Gorehowl"].money') > 0), (30, True))
+        self.assertEqual((get('chars["Torak Gorehowl"].bags[2770]'), get('chars["Torak Gorehowl"].money') > 0), (30, True))
 
     def test_mail_without_invoice_data_yet_is_looked_at_again(self):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice=nil, hide=true}}')
@@ -365,7 +365,7 @@ class Addon(unittest.TestCase):
         self.lua.execute('function GetProfessions() return 3, nil, nil, 5, 2 end '
                          'function GetProfessionInfo(i) return "n", "i", i * 10, 300, 0, 0, ({[2]=185,[3]=171,[5]=356})[i] end')
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Orakh Gorehowl"] and 1 or 0') + self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[171]'), 1 + 30)
+        self.assertEqual(self.lua.eval('PriceHeadDB.chars["Torak Gorehowl"] and 1 or 0') + self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[171]'), 1 + 30)
         self.lua.execute('function GetProfessions() return nil end')
         self.g.fire('PLAYER_LOGOUT')
         self.assertEqual(self.lua.eval('PriceHeadDB.chars[next(PriceHeadDB.chars)].prof[185]'), 20)
@@ -384,7 +384,7 @@ class Addon(unittest.TestCase):
                          'C_Bank = {FetchPurchasedBankTabData = function(t) if t == 0 then return {{ID = 6}, {ID = 7}} end return {} end}; '
                          '_bank = {[6] = {[2840] = 200}, [7] = {[2835] = 40}}')
         self.g.fire('BANKFRAME_OPENED')
-        self.assertEqual((self.get('chars["Orakh Gorehowl"].bank[2840]'), self.get('chars["Orakh Gorehowl"].bank[2835]')), (200, 40))
+        self.assertEqual((self.get('chars["Torak Gorehowl"].bank[2840]'), self.get('chars["Torak Gorehowl"].bank[2835]')), (200, 40))
 
     def test_bank_survives_closing_the_window_and_a_new_login(self):
         self.lua.execute('_bank = {[6] = {[2840] = 225}}')
@@ -394,14 +394,14 @@ class Addon(unittest.TestCase):
         self.g.fire('BAG_UPDATE_DELAYED'); self.g.run_timers()
         self.g.fire('PLAYER_LOGIN')                          # /reload or a new login
         self.g.fire('PLAYER_ENTERING_WORLD'); self.g.run_timers()
-        self.assertEqual(self.get('chars["Orakh Gorehowl"].bank[2840]'), 225)
+        self.assertEqual(self.get('chars["Torak Gorehowl"].bank[2840]'), 225)
 
     def test_a_deposit_while_the_bank_is_open_is_seen(self):
         self.lua.execute('_bank = {[6] = {[2840] = 200}}')
         self.g.fire('BANKFRAME_OPENED')
         self.lua.execute('_bank = {[6] = {[2840] = 210}}')
         self.g.fire('PLAYERBANKSLOTS_CHANGED'); self.g.run_timers()
-        self.assertEqual(self.get('chars["Orakh Gorehowl"].bank[2840]'), 210)
+        self.assertEqual(self.get('chars["Torak Gorehowl"].bank[2840]'), 210)
 
     def reload(self):
         """A /reload: the addon runs again with the saved PriceHeadDB (and a fresh per-session mail cache)."""
@@ -572,7 +572,7 @@ class Addon(unittest.TestCase):
         rows = self.de_rows()
         self.assertEqual(len(rows), 1)
         ts, item, quality, level, cls, salv, mats, who = rows[0]
-        self.assertEqual((int(item), salv, mats, who), (clicked, '0', '10938:1,10940:2', 'Orakh Gorehowl'))
+        self.assertEqual((int(item), salv, mats, who), (clicked, '0', '10938:1,10940:2', 'Torak Gorehowl'))
         self.assertEqual((quality, level, cls), ('2', '20', '4') if clicked == 4243 else ('3', '30', '2'))
 
     def test_loot_before_the_success_event_and_another_spell_id_by_name(self):
@@ -1027,8 +1027,8 @@ class Addon(unittest.TestCase):
 
     def test_status_shows_an_entry_as_it_is_in_the_file(self):
         """25 Dec, in the game: the chat read "|rp|", "|tx|" and "|as|" of an entry as its own codes and ate them."""
-        self.lua.execute('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798145943|rp|0||1|46539|0|0|Orakh"')
-        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Orakh', self.ph('status'))
+        self.lua.execute('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798145943|rp|0||1|46539|0|0|Torak"')
+        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Torak', self.ph('status'))
 
     def test_status_shows_the_entries(self):
         self.assertTrue(any('entries (written to the file' in l for l in self.ph('status')))

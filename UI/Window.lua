@@ -78,18 +78,20 @@ end
 
 -- The icon and the quality of an item; what the client has not loaded is asked for once, and is white until it comes
 local asked = {}
+local function ask(id)
+  if asked[id] or not (C_Item and C_Item.RequestLoadItemDataByID) then return end
+  asked[id] = true
+  C_Item.RequestLoadItemDataByID(id)
+end
 local function itemLook(id)
   if not id then return UNKNOWN, 1 end
   local icon = C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)
   local quality = C_Item and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(id)
-  if not (icon and quality) and not asked[id] and C_Item and C_Item.RequestLoadItemDataByID then
-    asked[id] = true
-    C_Item.RequestLoadItemDataByID(id)
-  end
+  if not (icon and quality) then ask(id) end
   return icon or UNKNOWN, quality or 1
 end
 
-ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook,
+ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook, ask = ask,
               stale = function(key) if shown and shown.key == key then changed = true end end }
 
 local function stale() changed = true end

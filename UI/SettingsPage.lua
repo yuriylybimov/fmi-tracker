@@ -113,7 +113,7 @@ local function build(page)
     local silver, gold = K.Number(f, "s"), K.Number(f, "g")
     silver:SetPoint("RIGHT")
     gold:SetPoint("RIGHT", silver, "LEFT", -6, 0)
-    local function say() O.set("lootMin", gold.value * 10000 + silver.value * 100) end
+    local function say() O.set("lootMin", math.min(gold.value * 10000 + silver.value * 100, 99999900)) end
     gold.onChange, silver.onChange = say, say
     local function show()
       if gold.box:HasFocus() or silver.box:HasFocus() then return end

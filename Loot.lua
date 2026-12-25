@@ -15,10 +15,15 @@ local function money(c)
   return M.copper:format(co)
 end
 
+-- Retail: "Warbound until equipped" gear reads as not bound and "binds when equipped", yet the auction house refuses it
+local function warbound(link)
+  return C_Item and C_Item.IsItemBindToAccountUntilEquip and C_Item.IsItemBindToAccountUntilEquip(link) or false
+end
+
 -- What one piece may bring, whatever the player chose to see: { quality =, auction =, vendor =, disenchant =, least = true when
--- only part of the disenchant results is known }. bound: the game says this very piece cannot be sold. nil: the client has
+-- only part of the disenchant results is known }. bound: the game says this very piece cannot be sold; worthless: that no vendor buys it. nil: the client has
 -- not loaded the item yet
-local function pricesOf(link, bound)
+local function pricesOf(link, bound, worthless)
   local species, petLevel, petQuality = link:match("battlepet:(%d+):(%d+):(%d+)")
   if species then
     species, petLevel, petQuality = tonumber(species), tonumber(petLevel), tonumber(petQuality)
@@ -28,9 +33,9 @@ local function pricesOf(link, bound)
   local id = tonumber(link:match("item:(%d+)"))
   local name, _, quality, _, _, _, _, _, _, _, vendor, class, _, bind = info(link)
   if not (id and name and quality) then return nil end
-  local p, full = { quality = quality, vendor = vendor and vendor > 0 and vendor or nil }, nil
+  local p, full = { quality = quality, vendor = vendor and vendor > 0 and not worthless and vendor or nil }, nil
   -- 2 and 3: bound once worn or used, so it can still be sold; grey and quest items are not for the auction house
-  local free = not bound and (bind == 0 or bind == 2 or bind == 3)
+  local free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3)
   if free and quality > 0 and class ~= 12 then p.auction = ns.Tooltip.priceOf(id, link) end
   p.disenchant, full = ns.Tooltip.deOf(id)
   p.least = p.disenchant ~= nil and not full
@@ -120,7 +125,7 @@ local function filter(_, _, msg, ...)
   return false                                                         -- the game keeps its line
 end
 
-ns.Loot = { best = best, prices = pricesOf, choose = choose, tail = tail, money = money, filter = filter }
+ns.Loot = { best = best, prices = pricesOf, warbound = warbound, choose = choose, tail = tail, money = money, filter = filter }
 
 ns.On("PLAYER_LOGIN", function()
   safe(function()

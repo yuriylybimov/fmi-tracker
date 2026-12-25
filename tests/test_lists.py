@@ -154,6 +154,42 @@ class Trades(Base):
         self.head('When')
         self.assertEqual(self.items()[0], 'Black Lotus')
 
+    def test_a_search_takes_signs_as_they_are(self):
+        self.open()
+        self.do('_box = kinds("Search", nil, {})[1]')
+        for typed in ('(', '%', '[a', 'black.lotus'):
+            self.do('type_in(_box.box, "%s")' % typed)
+            self.assertEqual(self.ev('_tab.message._text'), 'Nothing found', typed)
+        self.well()
+
+    def test_the_newest_first_has_the_arrow_of_the_least_ago(self):
+        self.open()
+        self.assertEqual(self.ev('_tab.heads[6].arrow._coord[3]'), 1)
+        self.head('Total')
+        self.assertEqual(self.ev('_tab.heads[5].arrow._coord[3]'), 0)
+
+    def test_a_name_that_comes_late_is_found(self):
+        self.do('_late = true; C_Item.GetItemNameByID = function(id) return id == 777 and not _late and "Zephyr Ore" or nil end')
+        self.open('table.insert(PriceHeadDB.log, ("%d|vs|777||1|7|0|0|%s"):format(_t - 60, ns.char()))')
+        self.do('type_in(kinds("Search", nil, {})[1].box, "zeph")')
+        self.assertEqual(self.items(), [])
+        self.do('_late = false; fire("ITEM_DATA_LOAD_RESULT", 777, true); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(self.items(), ['Zephyr Ore'])
+
+    def test_the_bags_do_not_wake_another_page(self):
+        self.open()
+        self.do('_n = 0; local real = ns.Book.rows; ns.Book.rows = function(...) _n = _n + 1; return real(...) end; '
+                'fire("BAG_UPDATE_DELAYED"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(self.ev('_n'), 0)
+
+    def test_the_keyboard_goes_back_to_the_game(self):
+        """Escape and a closed page: a field that keeps it would swallow every key of the player."""
+        self.open()
+        self.do('_b = kinds("Search", nil, {})[1].box; _b:SetFocus(); _b._h.OnEscapePressed(_b)')
+        self.assertFalse(self.ev('_b:HasFocus()'))
+        self.do('_b:SetFocus(); _b._h.OnHide(_b)')
+        self.assertFalse(self.ev('_b:HasFocus()'))
+
     def test_a_filter_goes_to_the_top_a_new_sale_does_not_move_the_list(self):
         self.open('for i = 1, 200 do PriceHeadDB.log[i] = ("%d|vs|2589|Linen Cloth|1|7|0|0|%s"):format(_t - 86400 + i, ns.char()) end')
         self.do('_tab.body._h.OnMouseWheel(_tab.body, -1); PriceHeadDB.log[201] = ("%d|vs|2589|Linen Cloth|1|7|0|0|%s"):format(_t, ns.char()); '

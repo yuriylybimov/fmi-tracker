@@ -235,7 +235,7 @@ class Prices(unittest.TestCase):
     def test_an_older_apps_price_stays_over_the_bag_scan(self):
         self.boot(before=self.RETAIL % 625 + '; PriceHeadAppData = { items = { [14121] = { 900, 900, 4, 2, nil, nil, 5 } }, vn = {}, at = %d }' % NOW,
                   after='PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-                  'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 7200))
+                  'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 7200))
         self.assertEqual(self.lines(14121, '|Hitem:14121::::::::80:|h[Reif]|h')[0], ('PH Price (1 min ago)', '9s'))
 
     def test_retail_gear_that_is_not_on_sale_is_not_seen(self):
@@ -254,11 +254,11 @@ class Prices(unittest.TestCase):
     def test_a_name_in_the_scan_is_no_price_of_a_level(self):
         """Every level of a Retail piece has one name: the scan's lowest lot of the name may be of any of them."""
         self.boot(before=self.RETAIL % 625, after='PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-                  'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead"); _names[%r] = "Reif"' % (NOW - 7200, GERMAN))
+                  'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead"); _names[%r] = "Reif"' % (NOW - 7200, GERMAN))
         self.assertEqual(self.lines(14121, GERMAN)[0], ('PH Any version (2 h ago)', '7s · 2 listed'))
 
     SCAN = ('PriceHeadDB.scan = { at = %d, items = {}, gear = { [14121] = { ["Reif"] = { 700, 2, 1 } } }, '
-            'gearIds = { [14121] = true }, faction = "Horde", char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 3600))
+            'gearIds = { [14121] = true }, faction = "Horde", char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 3600))
     PLAIN = '|Hitem:14121::::::::80:|h[Reif]|h'
 
     def test_a_newer_bag_scan_gives_retail_gear_no_price_by_name(self):
@@ -319,7 +319,7 @@ class Prices(unittest.TestCase):
     def test_the_last_price_is_measured_from_the_newest_look(self):
         """A day before the look that did not find it (the scan's, when it is newer), not before now: the file is of once a day."""
         scan = ('PriceHeadDB.scan = { at = %d, items = {}, gear = {}, gearIds = { [14121] = true }, faction = "Horde", '
-                'char = "Orakh-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 60))
+                'char = "Torak-Realm" }; fire("ADDON_LOADED", "PriceHead")' % (NOW - 60))
         self.assertEqual(self.gone(1430)[0][0], 'PH Last price (25 h ago)')
         self.assertEqual(self.gone(1430, after=scan), [('PH Any suffix (2 h ago)', '90c · 1 listed')])
         self.assertEqual(self.gone(240, after=scan)[0][0], 'PH Last price (6 h ago)')

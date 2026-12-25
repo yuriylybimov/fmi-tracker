@@ -29,12 +29,12 @@ function GetServerTime() return _t end
 function GetTime() return _t end
 function date(how, t) return os.date(how, math.floor(t)) end      -- a global in the game, in the computer's own time zone
 time = os.time                                                    -- the same: a calendar date to a moment, or the present
-function UnitFullName() return "Orakh", "Gorehowl" end
+function UnitFullName() return "Torak", "Gorehowl" end
 _npc = "Horde"      -- the auctioneer's side (UnitFactionGroup("npc")); nil = a neutral auction house
 function UnitFactionGroup(unit) if unit == "npc" then return _npc, _npc end return "Horde", "Horde" end
 _region = 3         -- GetCurrentRegion(): 1 us, 2 kr, 3 eu, 4 tw, 5 cn
 function GetCurrentRegion() return _region end
-function UnitName() return "Orakh" end
+function UnitName() return "Torak" end
 function GetNormalizedRealmName() return "Realm" end
 function UnitLevel() return 12 end
 function UnitClass() return "Warrior", "WARRIOR" end
@@ -64,7 +64,7 @@ C_Container = {
     if _slots[bag] then
       local s = _slots[bag][slot]
       return s and { itemID = s.id, stackCount = s.n or 1, hyperlink = s.link or _links[s.id], isBound = s.bound or false,
-                     quality = s.q or 1 }
+                     hasNoValue = s.worthless or false, quality = s.q or 1 }
     end
     local src = bag == 0 and _bags or _bank[bag]
     local i = 0

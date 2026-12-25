@@ -105,7 +105,7 @@ class Says(Base):
         self.assertEqual(self.card(v, 3), ('43', None, 'On the auction house'))
         self.assertEqual(self.card(v, 4), ('294', 'g', 'Black Lotus'))
         self.assertEqual(v.cards[4].id, 13468)
-        self.assertEqual((v.title, v.sum, v.unit, v.under, v.tone, v.why), ("Orakh's gold", '1,284', 'g', '+642 in 30 days', 'plus', None))
+        self.assertEqual((v.title, v.sum, v.unit, v.under, v.tone, v.why), ("Torak's gold", '1,284', 'g', '+642 in 30 days', 'plus', None))
         self.assertEqual(self.parts(v), [('Auction', '861', 'g'), ('Vendor', '57', 'g'), ('Other', '100', 'g')])
 
     def test_the_first_day_with_no_auction_sale(self):
@@ -253,8 +253,8 @@ class Window(Base):
     def test_the_first_day_shows_the_gold_and_no_periods(self):
         self.ph()
         texts = self.texts()
-        for text in ("Orakh's gold", '1,284', 'Your first day. Each sale and each day you play adds to this chart.', 'No auction sales yet',
-                     'Orakh · Horde', 'WoW Forever', 'No prices yet'):
+        for text in ("Torak's gold", '1,284', 'Your first day. Each sale and each day you play adds to this chart.', 'No auction sales yet',
+                     'Torak · Horde', 'WoW Forever', 'No prices yet'):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
         self.assertIn('Trading', texts)                             # two groups: their names show
@@ -280,7 +280,7 @@ class Window(Base):
             self.assertIn(text, texts)
         self.assertNotIn('No auction sales yet', texts)
         self.do('click(button(PriceHeadWindow, "Gold"))')
-        self.assertIn("Orakh's gold", self.texts())
+        self.assertIn("Torak's gold", self.texts())
         self.assertIn('Your gold is recorded from today on.', self.texts())
         self.assertEqual(self.ev('PriceHeadDB.opt.chart'), 'gold')
 

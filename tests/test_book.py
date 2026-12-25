@@ -6,7 +6,7 @@ from pathlib import Path
 
 import run_tracker as R
 
-ME = 'Orakh Gorehowl'
+ME = 'Torak Gorehowl'
 NOON = 'os.time({ year = 2026, month = 12, day = %d, hour = 12 })'
 CONTRACT = Path(__file__).with_name('period_contract.json')
 TWICE = Path(__file__).with_name('read_twice_examples.json')       # the same file in the site's repository

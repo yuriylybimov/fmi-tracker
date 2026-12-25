@@ -8,7 +8,7 @@
 --                   first click does (else the largest first); turned = true: its arrow points the other way (a time: newest = least ago)
 --     spec.sort     the id of the column it opens with; spec.sorted = true: the rows come in that order
 --     spec.rows() -> every row, in the order equal ones keep; spec.name(row) -> what the search looks in
---     spec.cells(row) -> of K.Table; spec.foot(rows shown) -> text, label, sum, color
+--     spec.cells(row) -> of K.Table; spec.foot(rows shown, narrowed) -> text, label, sum, color; narrowed = true: a filter or a search is on
 local _, ns = ...
 local K = ns.Kit
 
@@ -49,6 +49,9 @@ local function choose(spec, rows, filter, text, sort, down)
   end)
   return out
 end
+
+local loads = 0                         -- a name that has come late is looked in and sorted anew
+ns.On("ITEM_DATA_LOAD_RESULT", function() loads = loads + 1 end)
 
 local function build(page, spec)
   K.Label(page, 17.5, "white", spec.title, "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
@@ -102,14 +105,14 @@ local function build(page, spec)
         choice:Offer(f.id, there)
       end
     end
-    local asked = table.concat({ filter, sort, tostring(down), text }, "\n")
+    local asked = table.concat({ filter, sort, tostring(down), loads, text }, "\n")
     if rows ~= last or list.asked ~= asked then              -- the same rows and the same question: the same list
       last, list = rows, choose(spec, rows, filter, text, sort, down)
       list.asked = asked
     end
     tab:SetRows(#list, function(i) return spec.cells(list[i]) end)
     tab:SetMessage(#rows == 0 and spec.empty or #list == 0 and spec.nothing or nil)
-    tab:SetFoot(spec.foot(list))
+    tab:SetFoot(spec.foot(list, filter ~= spec.filters[1].id or text:find("%S") ~= nil))
   end
   return fill
 end

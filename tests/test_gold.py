@@ -3,7 +3,7 @@ import unittest
 
 import run_tracker as R
 
-ME = 'PriceHeadDB.chars["Orakh Gorehowl"]'
+ME = 'PriceHeadDB.chars["Torak Gorehowl"]'
 CLOCK = 'os.time({ year = 2026, month = 12, day = %d, hour = %d, min = %d, sec = 0 })'      # the computer's own time zone
 
 
@@ -85,7 +85,7 @@ class Gold(unittest.TestCase):
 
     def test_the_first_gold_comes_from_the_file_an_older_version_wrote(self):
         """Every character of the file, not only the one who logs in."""
-        old = ('{ chars = { ["Orakh Gorehowl"] = { money = 50000, bagsAt = %s }, ["Bank Alt"] = { money = 700, bagsAt = %s }, '
+        old = ('{ chars = { ["Torak Gorehowl"] = { money = 50000, bagsAt = %s }, ["Bank Alt"] = { money = 700, bagsAt = %s }, '
                '["Never Read"] = { level = 3 } } }' % (CLOCK % (20, 9, 0), CLOCK % (19, 9, 0)))
         self.boot(saved=old)
         self.assertEqual(self.first(), (50000, self.at(20, 9)))

@@ -6,7 +6,9 @@ local K = ns.Kit
 local L = ns.L.inventory
 
 -- What makes two stacks one row. A suffix, an item level, a rank or a binding makes another: they are sold apart
-local function keyOf(info, name, level) return table.concat({ info.itemID, name, level or "", info.isBound and "bound" or "" }, "|") end
+local function keyOf(info, name, level, bound)
+  return table.concat({ info.itemID, name, level or "", bound and "bound" or "", info.hasNoValue and "none" or "" }, "|")
+end
 
 -- The name without the picture of its rank, and that picture
 local function nameOf(info)
@@ -20,17 +22,22 @@ local function nameOf(info)
 end
 
 local function rows()
-  local out, of, levels = {}, {}, {}
+  local out, of, levels, free = {}, {}, {}, {}
   ns.Holdings.bagSlots(function(_, _, info)
     local link = info.hyperlink
     local name, rank = nameOf(info)
-    local level = link and link:find("item:", 1, true) and ns.Tooltip.isGear(info.itemID) and ns.Prices.levelOf(link) or nil
-    local key = keyOf(info, link and link:match("battlepet:%d+:%d+:%d+") or name .. (rank or ""), level)
+    local pet, petLevel = nil, nil
+    if link then pet, petLevel = link:match("(battlepet:%d+:(%d+):%d+)") end
+    local item = link and not pet
+    local level = tonumber(petLevel) or item and ns.Tooltip.isGear(info.itemID) and ns.Prices.levelOf(link) or nil
+    local bound = info.isBound or item and ns.Loot.warbound(link) or false
+    local key = keyOf(info, pet or name .. (rank or ""), level, bound)
     local row = of[key]
     if not row then
       row = { id = info.itemID, link = link, name = name, rank = rank, level = level, quality = info.quality, icon = info.iconFileID,
-              bound = info.isBound or false, have = 0 }
+              bound = bound, worthless = info.hasNoValue or false, look = table.concat({ name, rank or "", level or "" }, "|"), have = 0 }
       of[key], out[#out + 1] = row, row
+      if not bound then free[row.look] = true end
       if level then
         levels[name] = levels[name] or level
         if levels[name] ~= level then levels[name] = 0 end            -- several levels of one name: the rows say theirs
@@ -39,8 +46,10 @@ local function rows()
     row.have = row.have + (info.stackCount or 1)
   end)
   for _, row in ipairs(out) do
-    row.tell = row.level and levels[row.name] == 0 or false
-    local p = row.link and ns.Loot.prices(row.link, row.bound)
+    -- what tells apart rows of one name: the level, and "bound" beside a free one
+    row.tell = (row.level and levels[row.name] == 0 and " " .. row.level or "") .. (row.bound and free[row.look] and " " .. L.bound or "")
+    local p = row.link and ns.Loot.prices(row.link, row.bound, row.worthless)
+    if row.link and not p then ns.Window.ask(row.id) end
     if p then
       local from, brings = ns.Loot.choose(p)
       if from then
@@ -63,7 +72,7 @@ end
 
 local function cells(r)
   local icon, quality = ns.Window.itemLook(r.id)
-  local name = r.name .. (r.rank and " " .. r.rank or "") .. (r.tell and (" |cff949494%d|r"):format(r.level) or "")
+  local name = r.name .. (r.rank and " " .. r.rank or "") .. (r.tell ~= "" and "|cff949494" .. r.tell .. "|r" or "")
   local function money(copper) return copper and K.money(copper, true) .. (r.least and "+" or "") or nil end
   return { icon = r.icon or icon, quality = r.quality or quality, name, r.from and { L[r.from], r.from == "auction" and "soft" or "pays" } or nil,
            K.count(r.have), money(r.each), money(r.get), sellsText(r.sells) }
@@ -88,12 +97,12 @@ local spec = {
   name = function(r) return r.name end,
   cells = cells,
 }
-function spec.foot(list)
-  local sum, priced = 0, 0
-  for _, r in ipairs(list) do if r.get then sum, priced = sum + r.get, priced + 1 end end
-  local text = #list == 1 and L.one or L.many:format(K.count(#list))
+function spec.foot(list, narrowed)
+  local sum, priced, least = 0, 0, false
+  for _, r in ipairs(list) do if r.get then sum, priced, least = sum + r.get, priced + 1, least or r.least end end
+  local text = #list == 1 and (narrowed and L.oneShown or L.one) or (narrowed and L.manyShown or L.many):format(K.count(#list))
   if priced < #list then text = text .. L.without:format(K.count(#list - priced)) end
-  return text, priced > 0 and L.sum or nil, priced > 0 and K.money(sum, true, true) or nil
+  return text, priced > 0 and (narrowed and L.shown or L.sum) or nil, priced > 0 and K.money(sum, true, true) .. (least and "+" or "") or nil
 end
 
 ns.InventoryPage = { rows = rows, spec = spec }

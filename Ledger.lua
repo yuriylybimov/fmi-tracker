@@ -739,9 +739,19 @@ end)
 
 -- The mailbox, the merchant and the bag change that follows are handled here in the order the single-file addon ran them
 -- (Save.lua runs its part after this one; where a step must come between, this file calls it).
-local function mailOpened(answered)
+local mailWaits, mailOpened = false, nil
+function mailOpened(answered)
   if not shut then ns.host = "mail" end                      -- a late answer after the window closed is no visit
   safe(ScanCod)
+  -- a mail is marked as seen with the character's name: the look waits for it. What is taken before it comes (a second after
+  -- the login) is not logged, only the gold is seen to grow.
+  if ns.char() == "?" then
+    if not mailWaits then
+      mailWaits = true
+      ns.Named(function() mailWaits = false; if ns.host == "mail" then mailOpened(false) end end, true)
+    end
+    return
+  end
   safe(ScanMail, answered)
   safe(ns.Holdings.mailItems)
 end

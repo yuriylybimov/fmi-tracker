@@ -79,6 +79,10 @@ local function trimLive()
 end
 local function Seen(itemId, unit, qty, goods, real)
   if not DB or not itemId or not unit or unit <= 0 then return end
+  if ns.char() == "?" and WOW_PROJECT_ID ~= 18 and not goods then      -- the house is the realm of the name
+    ns.Named(function() Seen(itemId, unit, qty, goods, real) end)
+    return
+  end
   if not DB.live[itemId] then liveN = liveN + 1 end
   local house, was, at, units = (goods and WOW_PROJECT_ID ~= 18) and GOODS or houseKey(here()), DB.live[itemId], now(), nil
   qty = math.floor(qty or 0)
@@ -276,7 +280,11 @@ local function ReadReplicate()
     end
     scanAt, scanState = t, nil
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
-    if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, house = houseKey(scanHouse), gear = GEAR, gearIds = GEAR_IDS } end
+    local scan = { at = t, items = SCAN, faction = scanHouse, gear = GEAR, gearIds = GEAR_IDS }
+    ns.Named(function()
+      scan.char, scan.house = ns.char(), houseKey(scan.faction)
+      if DB then DB.scan = scan end
+    end)
     if ns.InventoryPage then ns.InventoryPage.changed() end
     ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
     if ns.Options.get("scanmsg") then

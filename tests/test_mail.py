@@ -193,7 +193,7 @@ class Mail(unittest.TestCase):
     def test_an_equal_mail_of_another_character_is_logged(self):
         self.box(SALE % 29.5)
         self.open()
-        self.lua.execute('UnitName = function() return "Alt" end; UnitFullName = UnitName')
+        self.lua.execute('UnitName = function() return "Alt" end; UnitFullName = function() return "Alt", "Example" end')
         self.reload()
         self.box(SALE % 29.5)
         self.open()

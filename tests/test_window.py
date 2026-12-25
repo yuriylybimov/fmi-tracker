@@ -307,7 +307,7 @@ class Window(Base):
         self.ph()
         texts = self.texts()
         for text in ('Income by day', 'Your first sale or expense shows here', 'No auction sales yet',
-                     'Torak · Horde', 'No prices yet'):
+                     'Torak Gorehowl · Horde', 'No prices yet'):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
         self.assertNotIn('Gold', texts)                             # its chart needs a week
@@ -315,6 +315,22 @@ class Window(Base):
             self.assertNotIn(text, texts)
         self.assertEqual([t for t in texts if t in ('Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings')][:4],
                          ['Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings'])
+
+    def test_the_surname_is_shortened_when_the_header_has_no_room(self):
+        """A letter at a time, never the first name or the side; the title of the chart stays short."""
+        self.do('UnitFullName = function() return "Mirel", "%s" end; fire("PLAYER_LOGIN")' % ('Ä' * 60))
+        self.ph()
+        who = next(t for t in self.texts() if t.startswith('Mirel'))
+        self.assertRegex(who, '^Mirel Ä+… · Horde$')                # the regex also says no letter was cut in two
+        self.assertLess(self.ev('PriceHeadWindow.who:GetWidth()'), 1300)
+        self.do('PriceHeadWindow:SetGold(1); PriceHeadWindow:SetPlace(function(s) return s and "Mirel " .. s or "Mirel" end, ("R"):rep(400), "Example")')
+        self.assertIn('Mirel E…', self.texts())
+
+    def test_on_retail_the_header_names_the_realm_apart(self):
+        self.do('WOW_PROJECT_ID = 1; GetRealmName = function() return "Far Realm" end; fire("PLAYER_LOGIN")')
+        self.ph()
+        self.assertIn('Torak · Horde', self.texts())
+        self.assertIn('Far Realm', self.texts())
 
     def test_a_month_has_periods_and_a_click_changes_them(self):
         self.do("""local me = PriceHeadDB.chars[ns.char()]

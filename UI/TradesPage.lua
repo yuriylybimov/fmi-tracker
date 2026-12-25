@@ -13,9 +13,19 @@ local KIND = {
   mv = { L.transfer, "transfers", true, "INV_Misc_Coin_01" },      -- between the player's own characters: only among all
 }
 
+-- The first name of an own character; its whole key (the surname, on Retail the realm) when two of them share the first
+local FIRST = "^[^%s-]+"
+local function whoIs(key)
+  local first = key:match(FIRST) or key
+  for other in pairs(ns.DB().chars) do
+    if other ~= key and tostring(other):match(FIRST) == first then return key end
+  end
+  return first
+end
+
 local function nameOf(r)
   if r.kind == "mv" then
-    return (r.copper < 0 and L.to or L.from):format(r.name == "warband" and L.warband or r.name:match("^[^%s-]+") or r.name)
+    return (r.copper < 0 and L.to or L.from):format(r.name == "warband" and L.warband or whoIs(r.name))
   end
   if KIND[r.kind][3] then return KIND[r.kind][3] end
   if r.name and r.name ~= "" then return r.name end

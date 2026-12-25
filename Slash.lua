@@ -41,7 +41,7 @@ local function Status()
   if own then prices = (fresh == "old" and S.pricesOld or S.prices):format(tostring(A.house or "?"), tostring(A.region or ""):upper(), agoText(at or 0)) end
   local scan, n, last = ns.Scan.last(), 0, DB.err and DB.err[#DB.err]
   for _, r in ipairs(ns.Book.rows()) do if r.kind ~= "mv" then n = n + 1 end end
-  local who = ns.char():match("^[^%s-]+") or ""
+  local who = ns.firstName()
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r")
   print("  " .. prices)
   print("  " .. (scan and S.scanned:format(agoText(scan)) or ns.Options.get("scan") and S.notScanned or S.scanOff))

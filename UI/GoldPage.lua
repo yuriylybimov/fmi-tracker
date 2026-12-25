@@ -249,7 +249,7 @@ local function view(p, days, chart)
     if sum <= 0 then v.message = not p.hasTrades and L.never or days and not first and L.noneIn[chart]:format(days) or L.noneYet[chart] end
   else
     v.columns = columns(p.bars)
-    v.title = L.whose:format((ns.char():match("^[^%s-]+")))
+    v.title = L.whose:format(ns.firstName())
     local when = first and L.today:lower() or (p.since or not days) and since(p.since or p.from) or L.inDays:format(days)
     v.under = p.change == 0 and L.noChange:format(when) or signed(p.change) .. " " .. when
     v.tone = p.change > 0 and "plus" or p.change < 0 and "minus" or nil

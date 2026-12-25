@@ -23,6 +23,8 @@
 - **Gold you send to your own characters is no longer an expense, and gold they send you is no income**: mail, cash on delivery
   and on Retail the Warband bank. It counts from this version on, for characters that have been in the game with the addon.
   Each has a grey row in Trades & Expenses with its postage; the sum under the list counts only the postage.
+- **A character is recorded only under its whole name.** If the game has not given the surname (on Retail the realm) at login,
+  the addon waits for it, so the same character cannot appear twice.
 - **Postage is an expense**, for every mail you send. Sums in the window show silver next to gold up to 1,000g; on Retail the
   window shows no copper, as the game does.
 - **Settings** has a switch for each thing PriceHead shows in the chat, the item tooltip, the profession window and the

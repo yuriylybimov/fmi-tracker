@@ -275,7 +275,9 @@ end
 local function ScheduleHoldings()
   if bagTimer then return end
   bagTimer = true
-  local function run() bagTimer = false; if DB then ScanHoldings() end end
+  local function run()
+    ns.Named(function() bagTimer = false; if DB then ScanHoldings() end end, true)
+  end
   if C_Timer and C_Timer.After then C_Timer.After(1, run) else run() end
 end
 

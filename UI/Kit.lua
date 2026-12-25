@@ -328,7 +328,8 @@ function K.Window(name, hint)
   sign:SetTexture(MEDIA .. "Sign.tga")
   sign:SetSize(28, 28)
   sign:SetPoint("LEFT", 14, 0)
-  K.Label(head, 17, "light", "PriceHead", "mark"):SetPoint("LEFT", sign, "RIGHT", 10, 0)
+  local mark = K.Label(head, 17, "light", "PriceHead", "mark")
+  mark:SetPoint("LEFT", sign, "RIGHT", 10, 0)
 
   local close = CreateFrame("Button", nil, head)
   close:SetSize(40, 40)
@@ -365,9 +366,25 @@ function K.Window(name, hint)
   f.where = pill(f.prices, 8)
   f.who = pill(f.where, 8)
 
-  function f:SetPlace(who, where)
-    self.who:Set(who)
+  -- The surname loses its end, never the first name or the side, when the pills would reach the name of the addon
+  local whoOf, surname
+  local function fit()
+    if not whoOf then return end
+    local room = WIDTH - 2 - 46 - 14 - f.gold:GetWidth() - 8 - f.prices:GetWidth() - 8 - (14 + 28 + 10 + mark:GetStringWidth() + 16)
+    if f.where:GetWidth() > 1 then room = room - f.where:GetWidth() - 8 end
+    local left = surname
+    f.who:Set(whoOf(left))
+    while left and f.who:GetWidth() > room do
+      left = left:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")      -- a letter, not a byte
+      if left == "" then return end
+      f.who:Set(whoOf(left .. "\226\128\166"))
+    end
+  end
+  -- who(surname) -> the text of the pill
+  function f:SetPlace(who, where, last)
+    whoOf, surname = who, last
     self.where:Set(where)
+    fit()
     self.who:ClearAllPoints()                            -- no realm to name: no gap where it would stand
     self.who:SetPoint("RIGHT", (where or "") ~= "" and self.where or self.prices, "LEFT", -8, 0)
   end
@@ -375,8 +392,9 @@ function K.Window(name, hint)
     self.prices:Set(text)
     self.prices.fill:SetVertexColor(K.color(state == "fresh" and "pillFresh" or state == "old" and "pillOld" or "pill"))
     self.prices.label:SetTextColor(K.color(state or "soft"))
+    fit()
   end
-  function f:SetGold(copper) self.gold:Set(K.purse(copper)) end
+  function f:SetGold(copper) self.gold:Set(K.purse(copper)); fit() end
 
   f.side = CreateFrame("Frame", nil, f)
   f.side:SetPoint("TOPLEFT", 1, -1 - HEAD)

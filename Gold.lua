@@ -86,7 +86,7 @@ local function own(name)
   if name == "" then return nil end
   local forever, me, close = WOW_PROJECT_ID == 18, ns.char(), nil
   local who, realm = split(name)
-  realm = realm or select(2, split(me))
+  realm = realm or select(2, split(me)) or GetRealmName and select(2, split("?-" .. (GetRealmName() or "")))
   for key in pairs(DB.chars) do
     if type(key) == "string" and key ~= me then
       if forever then

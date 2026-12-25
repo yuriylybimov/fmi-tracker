@@ -124,9 +124,13 @@ function DeRecord(p, mats, tries)
   local parts = {}
   for mid, q in pairs(mats) do parts[#parts + 1] = mid .. ":" .. q end
   table.sort(parts)
-  DB.de = DB.de or {}
-  DB.de[#DB.de + 1] = table.concat({ now(), id, quality, level or 0, class or 0, p.salv, table.concat(parts, ","), clean(ns.char()) }, "|")
-  if #DB.de > MAX_DE then table.remove(DB.de, 1) end
+  local line = { now(), id, quality, level or 0, class or 0, p.salv, table.concat(parts, ",") }
+  ns.Named(function()
+    line[8] = clean(ns.char())
+    DB.de = DB.de or {}
+    DB.de[#DB.de + 1] = table.concat(line, "|")
+    if #DB.de > MAX_DE then table.remove(DB.de, 1) end
+  end)
   ns.Noted()
 end
 PriceHead.deTargetClicked = DeTargetClicked

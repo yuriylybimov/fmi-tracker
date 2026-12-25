@@ -22,7 +22,7 @@ end
 
 local get = K.BuildOnce(function(track)
   local win = track(K.Window(nil))
-  win:SetPlace("Mirel \194\183 Horde", "WoW Forever")
+  win:SetPlace(function() return "Mirel \194\183 Horde" end, "WoW Forever")
   win:SetPrices("Prices 12 min ago", "fresh")
   win:SetGold(12843600)
   local nav = K.Nav(win.side)

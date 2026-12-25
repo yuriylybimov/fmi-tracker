@@ -14,16 +14,21 @@ local pages = {}                       -- in the menu's order
 local shown                            -- the page that is open
 local win, nav
 local changed, waited = false, 0
-local lines = 0                        -- of the log, when the window was last filled
+local lines, whose = 0, nil            -- of the log, and the character, when the window was last filled
 
--- the character and its side; on Retail the realm
+-- the character and its side; on Retail the realm, on Forever the surname, which the header may shorten
 local function place()
-  local name, side = ns.char():match("^[^%s-]+") or "", UnitFactionGroup and select(2, UnitFactionGroup("player")) or ""
-  return side ~= "" and L.who:format(name, side) or name, WOW_PROJECT_ID ~= 18 and GetRealmName and GetRealmName() or nil
+  local name, side = ns.firstName(), UnitFactionGroup and select(2, UnitFactionGroup("player")) or ""
+  local function who(last)
+    local all = last and name .. " " .. last or name
+    return side ~= "" and L.who:format(all, side) or all
+  end
+  if WOW_PROJECT_ID == 18 then return who, nil, ns.char():match("^%S+%s+(.+)$") end
+  return who, GetRealmName and GetRealmName() or nil
 end
 
 local function refresh()
-  changed, waited, lines = false, 0, #ns.DB().log
+  changed, waited, lines, whose = false, 0, #ns.DB().log, ns.char()
   local state, at = ns.Prices.age()
   win:SetPlace(place())
   win:SetPrices(at and L.prices:format(ns.Tooltip.agoText(at)) or L.noPrices, state == "ok" and "fresh" or state == "old" and "old" or nil)
@@ -70,7 +75,7 @@ local make = K.BuildOnce(function(track)
   win:HookScript("OnHide", function() ns.safe(closed) end)
   win:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
-    if waited >= EVERY and #ns.DB().log ~= lines then changed = true end          -- a sale is logged before its gold is taken
+    if waited >= EVERY and (#ns.DB().log ~= lines or ns.char() ~= whose) then changed = true end          -- a sale is logged before its gold is taken
     if waited >= (changed and EVERY or IDLE) then ns.safe(refresh) end
   end)
   table.insert(UISpecialFrames, NAME)

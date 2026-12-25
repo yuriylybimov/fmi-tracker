@@ -135,6 +135,13 @@ class Trades(Base):
         self.do('click(button("Expenses"))')
         self.assertEqual(self.items(), ['Repairs'])
 
+    def test_two_characters_with_one_first_name_are_told_apart(self):
+        """The surname (Forever) or the realm (Retail), only for the name that two of the player's characters share."""
+        self.open('''local function add(ago, n) table.insert(PriceHeadDB.log, 1, ("%d|mv|0|%s|1|0|10000|0|%s"):format(_t - ago, n, ns.char())) end
+          for _, n in ipairs({ "Bob Example", "Bob Sample", "Torak Other", "Eve Example", "Ann-Realm", "Ann-Far" }) do PriceHeadDB.chars[n] = {} end
+          add(1, "Bob Example"); add(2, "Torak Other"); add(3, "Eve Example"); add(4, "Ann-Far")''')
+        self.assertEqual(self.items(), ['To Bob Example', 'To Torak Other', 'To Eve', 'To Ann-Far'])
+
     def test_on_retail_the_postage_of_transfers_alone_is_no_sum(self):
         """"−<1s" said nothing (owner's screen, 25 Dec 2026)."""
         self.do('K.COPPER = false')

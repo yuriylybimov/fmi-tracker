@@ -32,7 +32,7 @@ local function chatLines()
     local p = { quality = d.quality, auction = d.auction, vendor = d.vendor, disenchant = ns.Tooltip.hasDe() and d.disenchant or nil }
     local item = ("|cff%s[%s]|r"):format(HEX[d.quality], nameOf(d))
     local text = d.qty > 1 and (LOOT_ITEM_SELF_MULTIPLE or L.lootMany):format(item, d.qty) or (LOOT_ITEM_SELF or L.loot):format(item)
-    out[i] = { text .. (ns.Loot.tail(p, d.qty) or ""), nil, color }
+    out[i] = { text .. (ns.Loot.tail(p, d.qty > 1 and d.qty or nil) or ""), nil, color }
   end
   return out
 end

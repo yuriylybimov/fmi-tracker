@@ -71,13 +71,13 @@ local function best(link, qty)
   if p then return worth(p, qty) end
 end
 
--- What follows the game's line, for these prices; nil: nothing
+-- What follows the game's line, for these prices; nil: nothing. qty nil: the game wrote no number, so it is one and we say it
 local function tail(p, qty)
   if not ns.Options.get("loot") then return nil end
-  local sum, from, least = worth(p, qty)
+  local sum, from, least = worth(p, qty or 1)
   if not sum then return nil end
   local M = ns.L.loot
-  return M.tail:format((least and M.atLeast or "%s"):format(money(sum)), M[from])
+  return M.tail:format(qty and "" or M.one, (least and M.atLeast or "%s"):format(money(sum)), M[from])
 end
 
 -- The game's text as a pattern: "You receive loot: %sx%d." The number may stand before the item ("%2$d ... %1$s")
@@ -121,7 +121,7 @@ local function read(msg)
     local item, n = msg:match(p[1])
     if item and p[2] then item, n = n, item end
     local link = item and (item:match("|c.-|Hitem:.-|h.-|h|r") or item:match("|Hitem:.-|h.-|h"))
-    if link then return link, tonumber(n) or 1, p.pushed end
+    if link then return link, tonumber(n), p.pushed end
   end
 end
 

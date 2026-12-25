@@ -35,7 +35,7 @@
   tooltip, the chat and the craft cost take the price from one place, and gear in the bags follows the same rule.
 - **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. · 3g 28s auction". It is the most the whole
   stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known and the character has Enchanting. The
-  game's own line stays as it was. What a box or a quest gives you ("You receive item") has its price too; what you take from
+  game's own line stays as it was; where it has no number, the price begins with "x1". What a box or a quest gives you ("You receive item") has its price too; what you take from
   the mailbox, a vendor, a trade or the auction house does not. `/ph loot off` turns it off. **Restart the game after this update**: `/reload` does not
   load new files.
 - **Gold taken from the mail is saved at once.** Until now the saved amount waited for a change in the bags, so the app

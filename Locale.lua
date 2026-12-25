@@ -52,8 +52,8 @@ L.tip = {
 }
 
 -- 0.32.0: the price of loot after the game's own chat line: " · 3g 28s auction", the sum in the window's gold, the rest in its
--- grey (Kit.lua, "gold" and "muted"): white would run into the white name of a common item
-L.loot = { tail = " |cff949494·|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
+-- grey; "x1" after the dot when the game wrote no number (Kit.lua, "gold" and "muted"): white would run into the white name of a common item
+L.loot = { tail = " |cff949494·%s|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+", one = " x1",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
 -- 0.32.0: the window's header

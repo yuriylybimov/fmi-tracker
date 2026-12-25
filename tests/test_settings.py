@@ -48,7 +48,7 @@ class Settings(unittest.TestCase):
     def test_what_the_sample_says_at_first_is_the_mock_up(self):
         self.open()
         self.assertEqual([line.strip() for line in self.chat()], [
-            'You receive loot: [Wildvine]x2 · 3g 28s auction', 'You receive loot: [Runed Copper Belt] · 85s disenchant',
+            'You receive loot: [Wildvine]x2 · 3g 28s auction', 'You receive loot: [Runed Copper Belt] · x1 85s disenchant',
             'You receive loot: [Wool Cloth]x2 · 66c vendor', 'You receive loot: [Cracked Bill]x3'])
 
     def test_each_check_is_its_own_setting_and_changes_the_sample_at_once(self):
@@ -66,7 +66,7 @@ class Settings(unittest.TestCase):
         # the two lines named "Disenchant value": the chat's comes first
         self.do('_de = {}; for _, c in ipairs(kinds("Check", nil, {})) do if c.label._text == "Disenchant value" then _de[#_de + 1] = c end end; click(_de[1])')
         self.assertEqual((self.ev('ns.Options.get("lootDe")'), self.ev('ns.Options.get("tipDe")')), (False, True))
-        self.assertIn('[Runed Copper Belt] · 40s auction', self.chat()[1])
+        self.assertIn('[Runed Copper Belt] · x1 40s auction', self.chat()[1])
         self.do('click(_de[2])')
         self.assertNotIn('Disenchant', self.tip())
         self.do('click(named("Check", "Say in chat when it is done"))')
@@ -157,7 +157,7 @@ class Settings(unittest.TestCase):
         self.do('_shown = 0; for _, c in ipairs(kinds("Check", nil, {})) do if c.label._text == "Disenchant value" and c:IsShown() then _shown = _shown + 1 end end')
         self.assertEqual(self.ev('_shown'), 0)
         self.assertNotIn('isenchant', self.ev('sample(1) .. sample(2)'))
-        self.assertIn('[Runed Copper Belt] · 40s auction', self.chat()[1])
+        self.assertIn('[Runed Copper Belt] · x1 40s auction', self.chat()[1])
 
     def test_a_command_in_the_chat_changes_the_open_page(self):
         self.open()

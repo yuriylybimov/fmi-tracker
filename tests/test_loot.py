@@ -87,7 +87,8 @@ class LootPrice(unittest.TestCase):
     def assertPriced(self, msg, tail):
         if tail:
             money, source = tail.rsplit(' ', 1)
-            tail = ' |cff949494·|r |cffeda94b%s|r |cff949494%s|r' % (money, source)
+            one = '' if '|h|rx' in msg or 'Stück' in msg else ' x1'             # the game writes a number only from two on
+            tail = ' |cff949494·%s|r |cffeda94b%s|r |cff949494%s|r' % (one, money, source)
         self.assertEqual(self.say(msg), msg + (tail or ''))
 
     def opt(self, key, value):
@@ -97,6 +98,12 @@ class LootPrice(unittest.TestCase):
         self.assertPriced(self.loot(link(8153), 2), '3g 28s auction')
         self.assertPriced(self.loot(link(8153)), '1g 64s auction')
         self.assertPriced('You receive bonus loot: %sx2.' % link(8153), '3g 28s auction')
+
+    def test_one_piece_is_said_and_a_number_of_the_game_is_not_repeated(self):
+        for kind in ('loot', 'bonus loot', 'item'):
+            line = 'You receive %s: %s' % (kind, link(8153))
+            self.assertIn('·%s|r |cffeda94b1g 64s' % ' x1', self.say(line + '.'))
+            self.assertNotIn('x1', self.say(line + 'x2.'))
 
     def test_the_other_values_of_the_line_reach_the_chat_unchanged(self):
         self.lua.globals()._msg = self.loot(link(8153))

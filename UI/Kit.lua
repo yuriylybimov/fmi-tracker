@@ -453,7 +453,10 @@ function K.Window(name, hint)
     if math.abs(by) < 0.004 and not held.moved then return end                              -- a click is no drag
     held.moved = true
     -- by hundredths: each new size makes the game draw every letter anew
-    scaled(math.max(least, math.min(most, round((held.scale + by) * 100) / 100)), held.left, held.top)
+    local to = math.max(least, math.min(most, round((held.scale + by) * 100) / 100))
+    if to == held.now then return end
+    held.now = to
+    scaled(to, held.left, held.top)
   end
   local function drop()
     local was = held

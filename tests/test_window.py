@@ -245,16 +245,21 @@ class Window(Base):
         self.do('UIParent._width = 1024; fire("DISPLAY_SIZE_CHANGED")')
         self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.886, 3)
 
+    def test_the_header_has_no_empty_silver(self):
+        self.do('GetMoney = function() return 870037 end')
+        self.ph()
+        self.assertIn('87|cfff0c27ag|r', self.texts())
+
     def test_the_place_is_remembered_and_brought_back_to_a_smaller_screen(self):
         self.do('UIParent._width, UIParent._height = 1970, 1238')
         self.ph()
-        self.do('PriceHeadWindow.onMoved(400, -200)')
-        self.assertEqual((self.ev('PriceHeadDB.opt.win.x'), self.ev('PriceHeadDB.opt.win.y')), (400, -200))
+        self.do('PriceHeadWindow.onMoved(300, -200)')
+        self.assertEqual((self.ev('PriceHeadDB.opt.win.x'), self.ev('PriceHeadDB.opt.win.y')), (300, -200))
         self.lua.globals().ns = self.ns = R.load_addon(self.lua)     # /reload
         self.lua.globals().fire('ADDON_LOADED', 'PriceHead')
         self.lua.globals().fire('PLAYER_LOGIN')
         self.ph()
-        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (400, -200))
+        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (300, -200))
         self.do('UIParent._width, UIParent._height = 1183, 768; fire("UI_SCALE_CHANGED")')
         self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (71.5, -56))
 

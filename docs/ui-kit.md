@@ -16,6 +16,14 @@ It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no 
 - A screen is built through `K.BuildOnce(build)`: a build that fails part-way leaves nothing on the screen, says why in chat and is tried
   again the next time the screen is opened.
 
+- **Size:** the window grows with the screen, letters and all: the smaller of 66 % of its width and 72 % of its height, at most 1.35
+  times. A screen too small for that keeps the plain size, and one smaller still gets nine tenths of itself (`Window:Fit`).
+- **Bars** are at most 28 wide. With few days each keeps a wide place that answers the mouse, its bar in the middle and its day under
+  it; a single day stands at the axis.
+- **Money** has its two highest units, the lower one padded (`49g 00s`), so that a column lines up. Alone, as in the header, an empty lower
+  unit is left out (`87g`): the third argument of `K.money`.
+- **The chat** takes two of the kit's colours after the game's line: a grey dot, the sum in `gold`, its source in `muted` (`L.loot.tail`).
+
 ## Media
 `Media/` holds what the addon ships; all of it is built by one command (it downloads Onest and checks its hash; the same input gives the
 same bytes):
@@ -46,6 +54,6 @@ Not part of the kit: they stand in the game's own tooltip, in the game's font.
 Flat lines like the other auction addons' (Auctionator, AuctionDB), no
 header and no indent. Every line starts with "PH "; the whole left text is one colour, light orange (0.86, 0.62,
 0.36), the value white, money with coins (padded, "9s 07c", so the right-aligned column lines up).
-The first price line names its source and age in brackets: "(51 min ago)" for the app's data, "(in game, 5 min ago)"
-for the addon's own scan or a live search; the age has no colour. Green / red only for signed changes (24h,
+The first price line names its source and age in brackets: "(51 min ago)" for the app's data, "(5 min ago)";
+the price is always the one at 15 % of the units on sale (`plainPrice`), the age is of the data it came from and has no colour. Green / red only for signed changes (24h,
 "+… vs lowest", craft profit). Over a recipe the same style: "PH craft: reagents / sells / profit after 5% cut".

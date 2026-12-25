@@ -691,8 +691,8 @@ class Addon(unittest.TestCase):
         self.lua.execute('_t = 3000120')
         self.assertEqual(self.lines(2770), [('PH Price (2 min ago)', '1g 25s 50c')])
         self.app_data()                                                       # the app's data, older than the search
-        self.lua.execute('_t = 3000120; _browse[1].minPrice = 11000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
-        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s'))      # what you searched is the freshest
+        self.lua.execute('_t = 3000120; _browse[1].minPrice = 13000'); self.g.fire('AUCTION_HOUSE_BROWSE_RESULTS_UPDATED')
+        self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 30s'))      # nothing is cheaper now (test_price_meaning.py)
         self.lua.execute('PriceHeadAppData["at"] = 3000120')                 # the app's data newer: its real price
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
@@ -778,8 +778,8 @@ class Addon(unittest.TestCase):
         self.assertEqual(self.scan(2770), (120, 20, 3000000))                          # plain items as before
         self.assertIsNone(self.scan(15000))                                            # gear is not a plain price
         g = self.lua.eval('PriceHeadDB.scan.gear[15000]')
-        self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2))     # lowest, units, lots
-        self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1))
+        self.assertEqual(tuple(g['Mail Vest of the Bear'].values()), (8000, 2, 2, 8000))     # lowest, units, lots, real price
+        self.assertEqual(tuple(g['Mail Vest of the Eagle'].values()), (5000, 1, 1, 5000))
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15001]'))              # not in the bags: skipped
         self.assertIsNone(self.lua.eval('PriceHeadDB.scan.gear[15002]'))              # bound: cannot be sold
         self.assertTrue(self.lua.eval('PriceHeadDB.scan.gearIds[15000]'))             # looked for, even with no lots

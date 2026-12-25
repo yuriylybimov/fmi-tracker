@@ -51,8 +51,9 @@ L.tip = {
           bound = "bound: the price for reference, no Sells line (it cannot be sold)" },
 }
 
--- 0.32.0: the price of loot after the game's own chat line: " 3g 28s auction", in white
-L.loot = { tail = " |cffffffff%s %s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
+-- 0.32.0: the price of loot after the game's own chat line: " · 3g 28s auction", the sum in the window's gold, the rest in its
+-- grey (Kit.lua, "gold" and "muted"): white would run into the white name of a common item
+L.loot = { tail = " |cff969696·|r |cfff0c27a%s|r |cff969696%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
 -- 0.32.0: the window's header

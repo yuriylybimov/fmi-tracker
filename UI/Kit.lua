@@ -5,7 +5,7 @@
 --   K.color(name[, quality]) -> r, g, b   a name of COLORS below, or "quality" with an item's quality
 --   K.font(size[, weight]) -> font object   weight "regular" | "medium"; for numbers alone "sum" (large) and "table"
 --                                         (digits of one width, for a column); "mark": only the letters of "PriceHead"
---   K.money(copper[, letters]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
+--   K.money(copper[, letters[, short]]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
 --                                         nil. letters: g, s and c in their colours
 --   K.Label(parent, size, color[, text, weight]) -> font string, one line, aligned left
 --   K.Window(name)                        1040 x 656, hidden, movable by its header; name: the global one, for Escape.
@@ -121,15 +121,15 @@ local function thousands(n)
   return s
 end
 
-function K.money(copper, letters)
+function K.money(copper, letters, short)
   copper = tonumber(copper)
   if not copper then return "" end
   local n = round(math.abs(copper))
   local function unit(letter) return letters and "|cff" .. COLORS[letter] .. letter .. "|r" or letter end
+  local function lower(v, letter) return short and v == 0 and "" or (" %02d"):format(v) .. unit(letter) end
   local text
-  if n >= 10000 then
-    text = thousands(math.floor(n / 10000)) .. unit("g") .. (" %02d"):format(math.floor(n / 100) % 100) .. unit("s")
-  elseif n >= 100 then text = math.floor(n / 100) .. unit("s") .. (" %02d"):format(n % 100) .. unit("c")
+  if n >= 10000 then text = thousands(math.floor(n / 10000)) .. unit("g") .. lower(math.floor(n / 100) % 100, "s")
+  elseif n >= 100 then text = math.floor(n / 100) .. unit("s") .. lower(n % 100, "c")
   else text = n .. unit("c") end
   return (copper < 0 and n > 0 and MINUS or "") .. text
 end
@@ -258,7 +258,7 @@ function K.Window(name)
   end
   function f:SetGold(copper)
     gold:SetShown(copper ~= nil)
-    gold.text:SetText(K.money(copper, true))
+    gold.text:SetText(K.money(copper, true, true))
     gold:SetWidth(math.ceil(gold.text:GetStringWidth()) + 22)
   end
 
@@ -281,7 +281,9 @@ function K.Window(name)
   end
   function f:Fit()
     local w, h = UIParent:GetSize()
-    self:SetScale(math.min(1, 0.9 * w / WIDTH, 0.9 * h / HEIGHT))
+    -- whole on a usual screen, never over nine tenths of a small one; on a large one it grows with it, letters and all
+    local fits, grown = math.min(1, 0.9 * w / WIDTH, 0.9 * h / HEIGHT), math.min(1.35, 0.66 * w / WIDTH, 0.72 * h / HEIGHT)
+    self:SetScale(math.max(fits, grown))
     self:Place(self.x, self.y)
   end
   function f:Toggle() self:SetShown(not self:IsShown()) end
@@ -487,7 +489,8 @@ end
 -- ---------------------------------------------------------------- bars
 
 -- inside the element: the values left of the plot, half a line above it, the days under it
-local AXIS, ABOVE, UNDER, WIDEST = 48, 14, 22, 104
+-- the widest place of a day and the widest bar in it
+local AXIS, ABOVE, UNDER, WIDEST, BAR = 48, 14, 22, 104, 28
 
 function K.Bars(parent)
   local f = CreateFrame("Frame", nil, parent)
@@ -497,7 +500,6 @@ function K.Bars(parent)
   plot:SetPoint("BOTTOMRIGHT", 0, UNDER)
   f.plot = plot
   f.first, f.middle, f.last = K.Label(f, 11, "muted"), K.Label(f, 11, "muted"), K.Label(f, 11, "muted")
-  f.first:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, -14)
   f.message = K.Label(plot, 13, "option")
   f.cursor = flat(plot, "BORDER", "cursor")
   thin(f.cursor, "Width")
@@ -579,7 +581,8 @@ function K.Bars(parent)
       f.lines[i].rule:Hide()
       f.lines[i].label:Hide()
     end
-    local step = math.min(WIDEST, width / math.max(1, #bars))
+    -- few days: each has a wide place that answers the mouse, with its bar in the middle; one day stands at the axis
+    local step = #bars == 1 and BAR + 2 or math.min(WIDEST, width / math.max(1, #bars))
     for i, b in ipairs(bars) do
       local bar = f.bars[i] or makeBar()
       f.bars[i], bar.data, bar.index = bar, b, i
@@ -588,13 +591,13 @@ function K.Bars(parent)
       bar:ClearAllPoints()
       bar:SetPoint("BOTTOMLEFT", from, 0)
       bar:SetSize(to - from, height)
-      local w, h = math.max(1, to - from - 2), math.min(height, round(b.value / max * height))
+      local w, h = math.max(1, math.min(BAR, to - from - 2)), math.min(height, round(b.value / max * height))
       if b.value > 0 then h = math.max(1, h) end
       bar.fill:SetTexture(MEDIA .. (w > 8 and h > 4 and "Bar" or "Block") .. ".tga")
       if w > 8 and h > 4 then bar.fill:SetTextureSliceMargins(4, 4, 4, 0) else bar.fill:ClearTextureSlice() end
       bar.fill:SetVertexColor(K.color("bronze"))
       bar.fill:ClearAllPoints()
-      bar.fill:SetPoint("BOTTOMLEFT", 1, 0)
+      bar.fill:SetPoint("BOTTOMLEFT", math.floor((to - from - w) / 2), 0)
       bar.fill:SetSize(w, math.max(1, h))
       bar.fill:SetShown(h > 0)
       bar:Show()
@@ -603,9 +606,17 @@ function K.Bars(parent)
     for _, side in ipairs({ "first", "middle", "last" }) do f[side]:SetText(d[side] or "") end
     local across = round(#bars * step)                                -- a few bars end before the plot does: the days too
     f.middle:ClearAllPoints()
-    f.middle:SetPoint("CENTER", plot, "BOTTOMLEFT", round(across / 2), -14)
+    f.first:ClearAllPoints()
     f.last:ClearAllPoints()
-    f.last:SetPoint("RIGHT", plot, "BOTTOMLEFT", across, -14)
+    if #bars > 0 and step > 2 * BAR then                                            -- bars far apart: each day right under its own
+      f.first:SetPoint("CENTER", plot, "BOTTOMLEFT", f.bars[1].center, -14)
+      f.middle:SetPoint("CENTER", plot, "BOTTOMLEFT", f.bars[math.floor(#bars / 2) + 1].center, -14)
+      f.last:SetPoint("CENTER", plot, "BOTTOMLEFT", f.bars[#bars].center, -14)
+    else
+      f.first:SetPoint("LEFT", plot, "BOTTOMLEFT", 0, -14)
+      f.middle:SetPoint("CENTER", plot, "BOTTOMLEFT", round(across / 2), -14)
+      f.last:SetPoint("RIGHT", plot, "BOTTOMLEFT", across, -14)
+    end
     f.message:SetText(d.message or "")
     f.message:ClearAllPoints()
     f.message:SetPoint("LEFT", plot, "BOTTOMLEFT", round(#bars * step) + 26, 31)

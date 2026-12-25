@@ -167,14 +167,32 @@ local function suffixOf(itemId, full)
   local tail = full:match("^.* (of .+)$")
   return tail
 end
--- The price one unit costs or brings, the freshest there is: the in-game scan, else the app; the real price before the
--- lowest lot. nil when nothing is known.
+-- 0.32.0 (owner, 25 Dec): the price of a plain item, read here for the tooltip, the chat and the crafts alike: {price, at =,
+-- listed =, from = "scan" | "app" | "search" | "lowest"} or nil. It means one thing, the price at 15% of the units on sale,
+-- from the newest of the scan, a search with every row and the app. A lowest lot seen later says only that nothing is
+-- cheaper: it is the price when it stands above the known one, or when nothing else is known.
+local function plainPrice(itemId, link)
+  local A = appData()
+  local it, sc, P = A.items and A.items[itemId], freshScan(itemId), nil
+  -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
+  -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
+  if not sc and WOW_PROJECT_ID == 18 then
+    local at = scanHere(DAY)
+    local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
+    if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at, g[4] } end
+  end
+  if sc then P = { sc[4] or sc[1], at = sc[3], listed = sc[2], from = "scan" }
+  elseif it and (it[1] or it[2]) then P = { it[1] or it[2], at = A.at, listed = it[3], from = "app" } end
+  local lv = DB and DB.live and DB.live[itemId]
+  if not (lv and ns.Scan.isHere(lv[4])) then return P end              -- 0.29.0: seen on this auction house
+  local function newer(at) return now() - at < DAY and not (P and tonumber(P.at) and P.at >= at) end
+  if lv[5] and newer(lv[6]) then P = { lv[5], at = lv[6], listed = lv[7], from = "search" } end
+  if newer(lv[3]) and (not P or lv[1] > P[1]) then P = { lv[1], at = lv[3], listed = lv[2], from = "lowest" } end
+  return P
+end
 local function unitPrice(itemId)
-  local sc = freshScan(itemId)
-  if sc then return sc[4] or sc[1] end
-  local it = appData().items and appData().items[itemId]
-  if it then return it[1] or it[2] end
-  return nil
+  local P = plainPrice(itemId)
+  return P and P[1]
 end
 local lastStep = nil                                                  -- the variant step that answered (/ph why)
 local CUT = 0.05                                                      -- the auction house's cut of a sale
@@ -287,8 +305,8 @@ local function vendorPrice(itemId)
 end
 -- 0.15.0 (PriceHead): the PH lines of one item, a list of {left, right}, every left text "PH <what>", in this order:
 --   Price (or Any suffix, or Not seen on the AH), Sells, Craft cost, Disenchant avg, Vendor pays more, your newest trade.
--- Price: what a unit really sells for (the app's real price, or the scan's; a live search or a variant from the scan
--- has only its lowest lot), the age of its data in brackets, the 24 h change in colour when it moved by 1s or more.
+-- Price: what a unit really sells for, the price at 15% of the units on sale (plainPrice above says from where); the age of
+-- its data in brackets, the 24 h change in colour when it moved by 1s or more.
 -- No lowest-lot line (owner, 7.12): the auction house, AuctionDB and Auctionator show it. A suffix variant is priced by
 -- its own full name (no suffix in the label: the item's name shows it): 1) this house's scan of the gear in the bags
 -- (at most 24 h old), 2) the app's data; when neither has it, "Any suffix" (0.22.0; was "Similar") with the range of
@@ -334,7 +352,7 @@ local function pricesOf(itemId, link, bound)
     else v = full and type(A.vn) == "table" and A.vn[full] end
     if type(mine) == "table" then
       step = "scan"
-      minP, minSrc, listed = mine[1], { at = at }, mine[2]
+      realP, realSrc, listed = mine[4] or mine[1], { at = at }, mine[2]
     elseif type(v) == "table" then
       step = "app"
       local src = { at = A.at }
@@ -352,42 +370,16 @@ local function pricesOf(itemId, link, bound)
     end
   else
     it = A.items and A.items[itemId]
-    local lv = DB and DB.live and DB.live[itemId]
-    if lv and (now() - lv[3] >= DAY or not ns.Scan.isHere(lv[4])) then lv = nil end      -- 0.29.0: seen on this auction house
-    local sc = freshScan(itemId)
-    if sc and lv and lv[3] > sc[3] then sc = nil end                  -- what you searched after the scan is newer
-    if sc then lv = nil end
-    -- gear in the bags has no plain scan price: its own name in the scan's gear (a piece without a suffix, or an
-    -- enchanted or gemmed one: the same lots). The scan keeps only weapons and armour there (Scan.lua bagGear)
-    if not retail and not sc and not lv then
-      local at = scanHere(DAY)
-      local g = at and (ns.Scan.gear(itemId) or {})[(link and fullName(link)) or ns.itemName(itemId)]
-      if type(g) == "table" and not (it and A.at and A.at >= at) then sc = { g[1], g[2], at } end
-    end
-    local appSrc = it and { at = A.at }
-    if sc then
-      minP, minSrc = sc[1], { at = sc[3] }
-      realP, realSrc = sc[4], minSrc
-      listed = sc[2]
-      -- 24 h against the app's market a day before its snapshot (market / (1 + change))
+    local P = plainPrice(itemId, link)
+    if P then
+      realP, realSrc, listed = P[1], { at = P.at }, P.listed
+      -- 24 h: the app's own; for a scan or a search against the app's market a day before its data (market / (1 + change)).
+      -- A lowest lot is no market price, so it has none
       local market, ch = it and it[1], it and it[6]
-      if market and ch and sc[4] then
+      if P.from == "app" then change = ch
+      elseif P.from ~= "lowest" and market and ch then
         local before = market / (1 + ch / 100)
-        if before > 0 then change = math.floor((sc[4] / before - 1) * 100 + 0.5) end
-      end
-    else
-      if lv then minP, minSrc = lv[1], { at = lv[3] }
-      elseif it then minP, minSrc = it[2] or it[1], appSrc end
-      -- the app's real price, unless what you searched in game is newer than the app's data (then that lowest lot is
-      -- the freshest price there is)
-      if it and not (lv and not (tonumber(A.at) and A.at >= lv[3])) then realP, realSrc, change = it[1], appSrc, it[6] end
-      -- the units listed: the search when it is newer than the app's data (its price is the line's), else the app's
-      if lv and not realP then listed = lv[2] elseif it then listed = it[3] end
-      -- 0.15.3: the price you searched gets its 24 h change too, against the app's price a day before its data (owner,
-      -- 7.12: Elixir of the Mongoose had no percent)
-      if lv and not realP and it and it[1] and it[6] then
-        local before = it[1] / (1 + it[6] / 100)
-        if before > 0 then change = math.floor((lv[1] / before - 1) * 100 + 0.5) end
+        if before > 0 then change = math.floor((P[1] / before - 1) * 100 + 0.5) end
       end
     end
   end
@@ -654,10 +646,6 @@ local function resultPrice(outId, link)
   if auctionVariant(link) or (retail and (own or #rest > 0)) then
     return own and (own[1] or own[2]) or nil
   end
-  local it, sc = A.items and A.items[outId], freshScan(outId)
-  local lv = DB and DB.live and DB.live[outId]
-  if lv and now() - lv[3] < DAY and ns.Scan.isHere(lv[4]) and not (sc and lv[3] <= sc[3])
-     and not (it and it[1] and tonumber(A.at) and A.at >= lv[3]) then return lv[1] end
   return unitPrice(outId)
 end
 -- The cost "3g 01s" and, when the result has a price, the profit "+1g" in green or "-1g" in red; or nil, nil and the text

@@ -122,7 +122,7 @@ class ItemTooltip(unittest.TestCase):
         self.app_data()
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app's units
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 30, PriceHead.houseKey()}; PriceHeadAppData["at"] = 2000000 - 60')
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 30, PriceHead.houseKey(), 11000, 2000000 - 30, 1340}; PriceHeadAppData["at"] = 2000000 - 60')
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))          # a newer search
         self.run_('PriceHeadAppData["at"] = 2000000 - 10')
         self.assertIn(('PH Sells', '30+/day · 300 listed'), self.lines(2770))            # the app is newer again
@@ -135,11 +135,11 @@ class ItemTooltip(unittest.TestCase):
         self.app_data(at_offset=3600)
         self.run_('PriceHeadAppData["items"][2770][7] = 30')
         self.full_scan(2000000 - 600, {2770: (9000, 10, 13000)})
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 60, PriceHead.houseKey()}')          # searched after the scan
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 60, PriceHead.houseKey(), 11000, 2000000 - 60, 1340}')          # searched after the scan
         self.assertIn(('PH Sells', '30+/day · 1,340 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 1340, 2000000 - 900, PriceHead.houseKey()}')         # searched before the scan
+        self.run_('PriceHeadDB.live[2770] = {10000, 1340, 2000000 - 900, PriceHead.houseKey(), 11000, 2000000 - 900, 1340}')         # searched before the scan
         self.assertIn(('PH Sells', '30+/day · 10 listed'), self.lines(2770))
-        self.run_('PriceHeadDB.live[2770] = {11000, 0, 2000000 - 60, PriceHead.houseKey()}')             # a partly loaded search: unknown
+        self.run_('PriceHeadDB.live[2770] = {14000, 0, 2000000 - 60, PriceHead.houseKey()}')             # a partly loaded search, dearer: units unknown
         self.assertIn(('PH Sells', '30+/day'), self.lines(2770))
 
     def test_listed_of_bag_gear_comes_from_its_scan(self):
@@ -206,9 +206,9 @@ class ItemTooltip(unittest.TestCase):
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 25s 50c'))
 
     def test_a_searched_price_gets_its_24h_change_too(self):
-        # 0.15.3 (owner, 7.12): the lowest lot you searched is the price; its change against the app's price a day before
+        # 0.15.3 (owner, 7.12): what you searched is the price; its change against the app's price a day before
         self.app_data()
-        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11044, 340, 2000000 - 30, PriceHead.houseKey()}; '
+        self.run_('PriceHeadAppData["items"][2770][6] = 25; PriceHeadDB.live[2770] = {11000, 340, 2000000 - 30, PriceHead.houseKey(), 11044, 2000000 - 30, 340}; '
                   'PriceHeadAppData["at"] = 2000000 - 60')                    # app: 12550 now, 10040 a day before
         self.assertEqual(self.lines(2770)[0], ('PH Price (1 min ago)', '1g 10s 44c +10%'))
 

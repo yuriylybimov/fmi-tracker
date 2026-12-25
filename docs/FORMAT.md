@@ -31,13 +31,15 @@ PriceHeadDB = {
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "off", loot = false, lootMin = 5000 },   -- how saving is offered; the settings away from their
   -- defaults only (0.32.0; the list is in Options.lua). `scan` was "on" | "off" before 0.32.0, now false when off
-  live = { [itemId] = { copper, quantity, ts, house } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  live = { [itemId] = { copper, quantity, ts, house, real, real ts, real units } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
+  -- 0.32.0: real = the price at 15 % of the units, from the last search of which every row was loaded, with its own time and
+  -- units; nil without one. A later sighting of the lowest lot alone keeps it.
   -- 0.29.0: house = where it was seen: the realm on Retail ("region" for goods with one market in the region), on Forever
   -- the side and the server type ("Horde-pvp"). Missing in older entries: not used any more.
   de = { "ts|itemId|quality|itemLevel|classID|salvager|materials|character", ... },   -- 0.13.0: your disenchants, oldest first, 5000 at most
   scan = { at = ts, char = "<character>", faction = "Horde" | "Alliance" | "Neutral", house = as in live,   -- house: 0.29.0
            items = { [itemId] = { lowest per unit, units, ts, real price } },     -- the latest full scan, plain items
-           gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots } } },   -- weapons / armour in the bags
+           gear = { [itemId] = { ["<variant name>"] = { lowest per unit, units, lots, real price } } },   -- (real price: 0.32.0) weapons / armour in the bags
            gearIds = { [itemId] = true } },     -- the gear ids that scan looked for (no gear entry: none listed)
   err = { { text, n, first = ts, last = ts, version }, ... },   -- 0.29.0: the addon's own errors, the newest last, 20 at most
   dbg = { "ts|note", ... }, dbgMail = {...},   -- notes that explain a missing entry, 80 each; the mailbox has its own (0.29.0)

@@ -4,7 +4,11 @@
 - **`/ph` opens a window.** Its first page, Gold ledger, shows what this character earned and spent in 7 days, 30 days or
   since the record began, the best seller, and the gold of every day as a chart. Drag it by its header, Escape closes it.
   The lines `/ph` used to print are in `/ph status`.
-- **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. 3g 28s auction". It is the most the whole
+- **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it
+  used to become the single cheapest lot. A search whose rows are all loaded now gives the same price as the scan. When only
+  the cheapest lot is known, the price and age of the scan or the app stay, unless even the cheapest lot costs more. The
+  tooltip, the chat and the craft cost take the price from one place, and gear in the bags follows the same rule.
+- **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. · 3g 28s auction". It is the most the whole
   stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known. The
   game's own line stays as it was. `/ph loot off` turns it off. **Restart the game after this update**: `/reload` does not
   load new files.

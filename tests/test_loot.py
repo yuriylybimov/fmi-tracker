@@ -82,7 +82,10 @@ class LootPrice(unittest.TestCase):
         return 'You receive loot: %s%s.' % (what, 'x%d' % n if n else '')
 
     def assertPriced(self, msg, tail):
-        self.assertEqual(self.say(msg), msg + (' |cffffffff%s|r' % tail if tail else ''))
+        if tail:
+            money, source = tail.rsplit(' ', 1)
+            tail = ' |cff969696·|r |cfff0c27a%s|r |cff969696%s|r' % (money, source)
+        self.assertEqual(self.say(msg), msg + (tail or ''))
 
     def opt(self, key, value):
         self.lua.execute('ns.Options.set("%s", %s)' % (key, value))
@@ -141,7 +144,7 @@ class LootPrice(unittest.TestCase):
         """Prat runs the game's filters itself, once for every chat window and sometimes over a finished line."""
         self.boot(self.TEXTS.replace('%s."', '%s"').replace('x%d."', 'x%d"'))
         once = self.say('You receive loot: ' + link(8153))
-        self.assertIn('1g 64s auction', once)
+        self.assertIn('1g 64s|r |cff969696auction', once)
         self.assertEqual(self.say(once), once)
 
     def test_other_languages_may_turn_the_order_round(self):
@@ -156,6 +159,12 @@ class LootPrice(unittest.TestCase):
         self.lua.globals()._msg = msg
         self.assertEqual(self.lua.eval('(select(2, _filters[1][2](nil, "CHAT_MSG_LOOT", _msg)) or _msg)'), msg)
         self.assertIn('boom', self.lua.eval('PriceHeadDB.err[1].text'))
+
+    def test_its_colours_are_the_windows(self):
+        tail = self.lua.eval('ns.L.loot.tail')
+        for name in ('gold', 'muted'):
+            r, g, b = self.lua.eval('{ns.Kit.color("%s")}' % name).values()
+            self.assertIn('|cff%02x%02x%02x' % tuple(round(v * 255) for v in (r, g, b)), tail)
 
     def test_money_in_the_chat(self):
         for copper, text in ((45, '45c'), (800, '8s'), (8500, '85s'), (266, '2s 66c'), (10000, '1g'), (10005, '1g'),

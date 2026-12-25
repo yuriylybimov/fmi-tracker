@@ -1,5 +1,5 @@
 -- PriceHead: what your loot is worth, in the chat (0.32.0). The game's line stays as it is; the sum and where it comes from
--- follow it in white: "You receive loot: [Wildvine]x2. 3g 28s auction". Only your own loot and bonus rolls:
+-- follow it in light bronze and grey: "You receive loot: [Wildvine]x2. · 3g 28s auction". Only your own loot and bonus rolls:
 -- "You receive item" (mail, vendors, quests) is left alone.
 local _, ns = ...
 local safe = ns.safe

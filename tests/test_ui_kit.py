@@ -55,6 +55,8 @@ class Money(Base):
 
     def test_no_sum_is_no_text_and_coloured_letters_change_only_the_letters(self):
         self.assertEqual(self.ev('K.money(nil)'), '')
+        for copper, text in ((870037, '87g'), (870500, '87g 05s'), (800, '8s'), (45, '45c'), (0, '0c')):
+            self.assertEqual(self.ev('K.money(%d, false, true)' % copper), text)
         coloured = self.ev('K.money(12843600, true)')
         self.assertEqual(coloured, '1,284|cfff0c27ag|r 36|cffb9c0cas|r')
 
@@ -87,16 +89,17 @@ class Window(Base):
     def screen(self, w, h):
         self.run_('UIParent._width, UIParent._height, UIParent._cx, UIParent._cy = %s, %s, %s, %s' % (w, h, w / 2, h / 2))
 
-    def test_the_scale_leaves_a_tenth_of_the_screen_and_never_enlarges(self):
-        for w, h, scale in ((1183, 768, 1), (1024, 768, 0.9 * 1024 / 1040), (3000, 1600, 1), (1366, 600, 0.9 * 600 / 656)):
+    def test_the_scale_fits_a_small_screen_and_grows_with_a_large_one(self):
+        for w, h, scale in ((1183, 768, 1), (1365, 768, 1), (1024, 768, 0.9 * 1024 / 1040), (1366, 600, 0.9 * 600 / 656),
+                            (1970, 1238, 0.66 * 1970 / 1040), (3000, 1100, 0.72 * 1100 / 656), (3000, 1600, 1.35)):
             self.screen(w, h)
             self.run_('_w = K.Window(); _w:Show()')
             self.assertAlmostEqual(self.ev('_w:GetScale()'), scale)
 
     def test_a_saved_place_comes_back_onto_a_smaller_screen(self):
         self.screen(1970, 1238)
-        self.run_('_w = K.Window(); _w:Place(400, -200); _w:Show()')
-        self.assertEqual((self.ev('_w.x'), self.ev('_w.y')), (400, -200))
+        self.run_('_w = K.Window(); _w:Place(300, -200); _w:Show()')
+        self.assertEqual((self.ev('_w.x'), self.ev('_w.y')), (300, -200))
         self.screen(1024, 768)
         self.run_('_w:Hide(); _w:Show()')
         room = 1024 * 0.1 / 2
@@ -202,9 +205,18 @@ class Bars(Base):
 
     def test_one_day_is_not_a_wall_and_a_small_sum_is_still_seen(self):
         self.chart([0.01])
-        self.assertEqual(self.ev('_b.bars[1]:GetWidth()'), 104)
+        self.assertEqual(self.ev('_b.bars[1].fill:GetWidth()'), 28)
         self.assertEqual(self.ev('_b.bars[1].fill:GetHeight()'), 1)
         self.assertIsNone(self.ev('_b.bars[1].fill._slice'))                          # no corners on one pixel
+
+    def test_a_few_days_are_thin_bars_with_their_days_under_them(self):
+        self.chart([50] * 7, ', first = "18 Dec", middle = "21 Dec", last = "Today"')
+        for i, day in ((1, 'first'), (4, 'middle'), (7, 'last')):
+            left = self.ev('_b.bars[%d]._points[1][2] + _b.bars[%d].fill._points[1][2]' % (i, i))
+            self.assertEqual(self.ev('_b.bars[%d].fill:GetWidth()' % i), 28)
+            self.assertEqual((left + 14, self.ev('_b.bars[%d].center' % i)), (self.ev('_b.%s._points[1][4]' % day),) * 2)
+        self.chart([50] * 30, ', first = "26 Nov"')
+        self.assertEqual(self.ev('_b.first._points[1][1]'), 'LEFT')
 
     def test_the_hover_card_turns_left_near_the_right_edge(self):
         self.chart([50] * 30)

@@ -141,7 +141,7 @@ class ProfessionWindow(unittest.TestCase):
     def test_the_profit_uses_the_price_you_just_searched_like_the_tooltip(self):
         self.run_('_recipe = 1; open_window(); ns.Scan.isHere = function() return true end; '
                   'PriceHeadAppData.crafts = {[2770] = {{1, 2589, 6}}}; _t = 2000100; '
-                  'PriceHeadDB.live = {[2770] = {5000, 3, 2000050, "here"}}; pick(1)')
+                  'PriceHeadDB.live = {[2770] = {4900, 3, 2000050, "here", 5000, 2000050, 3}}; pick(1)')
         self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +44s 50c')
         tip = [plain(l[2]) for l in self.ev('PriceHead.tooltipLines(2770)').values() if plain(l[1]) == 'PH Craft cost']
         self.assertEqual(tip, ['3s (+44s 50c)'])

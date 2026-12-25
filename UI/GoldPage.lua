@@ -176,6 +176,7 @@ local function whyNot(p, chart, sum)
   if chart == "income" then
     counter = incomeOf(p)
     local mail = p.ahSales + p.back - math.max(p.auction, 0)
+    if mail > 0 and not p.mailKnown then mail = 0 end    -- a box nobody looked into: the line under this one says "may"
     parts = { { mail > 0 and L.waits or L.came, -mail }, { L.back, p.back }, { L.rest, p.otherIn } }
   else
     counter = p.expenses

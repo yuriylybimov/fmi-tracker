@@ -480,6 +480,11 @@ local function addEarlier(b, p, begins)
     p.otherIn, p.income = p.otherIn - again, p.income - again
   end
   local waited = (box or 0) - (boxAt(b, begins) or 0)
+  -- the box is not known now, but it was at the first gold: gold from nowhere since then is that gold, taken
+  if box and not p.mailKnown then
+    local taken = math.min(box, p.otherIn)
+    p.otherIn, p.income, waited = p.otherIn - taken, p.income - taken, waited - taken
+  end
   local came = math.max(deposits, 0) - waited
   p.auction, p.income = p.auction + came, p.income + came
   p.otherOut, p.expenses = p.otherOut + math.max(-deposits, 0), p.expenses + math.max(-deposits, 0)

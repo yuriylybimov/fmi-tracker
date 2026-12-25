@@ -98,18 +98,15 @@ end
 local function shut(key)
   local CB, BT = C_Bank, Enum and Enum.BankType
   if not (CB and BT) then return false end
-  local mine, other = BT.Character, BT.Account
-  if key == "account" then
-    mine, other = other, mine
-    if CB.FetchBankLockedReason and mine ~= nil then
-      local ok, why = pcall(CB.FetchBankLockedReason, mine)
-      if ok and why ~= nil then return true end
-    end
+  local kind = BT[key == "account" and "Account" or "Character"]
+  if kind == nil then return false end
+  if key == "account" and CB.FetchBankLockedReason then
+    local ok, why = pcall(CB.FetchBankLockedReason, kind)
+    if ok and why ~= nil then return true end
   end
-  if not CB.CanViewBank or mine == nil or other == nil then return false end
-  local ok, sees = pcall(CB.CanViewBank, mine)
-  local ok2, seesOther = pcall(CB.CanViewBank, other)
-  return ok and ok2 and sees == false and seesOther == true
+  if not CB.CanViewBank then return false end
+  local ok, sees = pcall(CB.CanViewBank, kind)
+  return ok and sees == false
 end
 
 -- Made by magic and gone after a while: the item's data says nothing of it, only its tooltip does
@@ -138,6 +135,10 @@ local function piecesOf(ids)
 end
 
 local bankOpen, bagTimer = false, false
+-- The things of a bank come a moment after its window (BANKFRAME_OPENED), tab by tab. SETTLE seconds later what is there is the bank.
+local SETTLE = 2
+local settled, visit, carried = false, 0, {}             -- carried: what the bags held when the bank was opened
+local live = {}                                          -- which bank ("char", "account") the last reading of this visit is of
 
 -- Professions: skill line ids from GetProfessions (the same ids on every client language). Where that call does not exist,
 -- the English skill names from the skill list are kept as a fallback. An empty answer never replaces a known list (logout).
@@ -170,16 +171,32 @@ end
 
 -- Read only while the bank window is open: the client answers for the bank then and not after it closes.
 -- A reading with no slots at all is "no answer" and never replaces what is known; an empty bank with slots is real.
--- doubtful: the first moment of an open bank, and a logout: slots with nothing in them may be things not sent yet or already
--- gone, so they do not replace a bank that had things.
-local function ScanBank(doubtful)
+-- doubtful: the first moments of an open bank, and a logout: what is missing may be not sent yet, or gone already. Such a reading
+-- counts only when the bags took what the bank lost; with nothing in it, it says nothing of a bank nobody has seen.
+local function believed(found, known)
+  if not next(found) and not (known and next(known)) then return false end
+  local bags
+  for key, units in pairs(known or {}) do
+    local lost = units - (found[key] or 0)
+    if lost > 0 then
+      bags = bags or countBags(bagGroups().bags)
+      if (bags[key] or 0) - (carried[key] or 0) < lost then return false end
+    end
+  end
+  return true
+end
+
+local function ScanBank(leaving)
+  local doubtful = leaving or not settled
   local me = DB.chars[ns.char()]
   if not me or not bankOpen then return end
   local ids = bankBagIds()
   local function read(key, known)
+    live[key] = nil
     if shut(key) then return nil end
     local found, slots, bound = countBags(ids[key])
-    if slots == 0 or doubtful and not next(found) and known and next(known) then return nil end
+    if slots == 0 or doubtful and not believed(found, known) then return nil end
+    live[key] = true
     NoteSells(found)
     return found, bound
   end
@@ -197,7 +214,7 @@ end
 -- Returns { live = true } or { at =, none = } of that reading; nil: it was never seen.
 local function bankSlots(place, fn)
   local key = place == "bank" and "char" or "account"
-  if bankOpen and not shut(key) and eachSlot(bankBagIds()[key], fn) > 0 then return { live = true } end
+  if bankOpen and live[key] and not shut(key) and eachSlot(bankBagIds()[key], fn) > 0 then return { live = true } end
   local me = DB.chars[ns.char()]
   local saved
   if key == "char" then saved = me and me.bankItems else saved = DB.accountItems end
@@ -289,8 +306,17 @@ ns.On("PLAYER_LOGOUT", function()
   DB.savedAt = now()                                 -- the game writes the file right after this event
 end)
 ns.On("BANKFRAME_OPENED", function()
-  bankOpen = true
-  safe(ScanBank, true)
+  bankOpen, settled, visit, live = true, false, visit + 1, {}
+  local this = visit
+  carried = countBags(bagGroups().bags)
+  safe(ScanBank)
+  local function settle()
+    if this ~= visit or not bankOpen or not DB then return end
+    settled = true
+    safe(ScanBank)
+    if ns.Window then ns.Window.stale("inventory") end
+  end
+  if C_Timer and C_Timer.After then C_Timer.After(SETTLE, settle) else settle() end
   safe(ScheduleHoldings)
 end)
 local function bankChanged() if bankOpen then safe(ScheduleHoldings) end end

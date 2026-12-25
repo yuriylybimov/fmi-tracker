@@ -1,7 +1,7 @@
 -- PriceHead: what the pages with a table share (0.32.0): the name, a search, the filters, the table with its sorting and its
 -- foot. A page says what its rows are; nothing here knows what they mean.
 --
---   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with)
+--   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with), home (the first place)
 --     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for;
 --                   a text, or function(place, seen) -> text)
 --     spec.places = { { id =, label =, when = function() -> show it } ... }: what the page lists one at a time, a choice beside the title;
@@ -134,14 +134,17 @@ local function build(page, spec)
     mark()
     again()
   end
+  local function home()
+    if not places then return end
+    place = spec.places[1].id
+    places:Select(place)
+    for _, p in ipairs(spec.places) do if p.when then places:Offer(p.id, p.when() and true or false) end end
+    tab:Top()
+  end
   local function reset()
     filter, text, sort, down = spec.filters[1].id, "", spec.sort, true
     choice:Select(filter)
-    if places then
-      place = spec.places[1].id
-      places:Select(place)
-      for _, p in ipairs(spec.places) do if p.when then places:Offer(p.id, p.when() and true or false) end end
-    end
+    home()
     search:Clear()
     mark()
     tab:Top()
@@ -171,7 +174,7 @@ local function build(page, spec)
     tab:SetMessage(#list == 0 and (narrowed and #rows > 0 and spec.nothing or type(spec.empty) == "function" and spec.empty(place, seen) or spec.empty) or nil)
     tab:SetFoot(spec.foot(list, narrowed, place, seen))
   end
-  return fill, reset
+  return fill, reset, home
 end
 
 ns.ListPage = { build = build, choose = choose, fold = fold }

@@ -282,6 +282,22 @@ class Bank(Pages):
         self.do('visit()')                                                                               # a second later it is empty still: so it is
         self.assertEqual(self.ev('#PriceHeadDB.chars[ns.char()].bankItems.items'), 0)
 
+    def test_things_that_come_after_the_window_are_not_lost(self):
+        """The game sends a bank tab by tab after BANKFRAME_OPENED: closed before that, it is what it was."""
+        self.start()
+        early = 'fire("BANKFRAME_OPENED"); fire("BAG_UPDATE_DELAYED"); leave(); run_timers()'
+        self.do('lay(6, {}); %s; look("Bank")' % early)
+        self.assertEqual(self.message(), 'Open your bank once to see it here')                           # nobody has seen it: not "empty"
+        self.assertIsNone(self.ev('PriceHeadDB.chars[ns.char()].bank'))
+        self.do('lay(6, { { id = 2592, n = 4 } }); lay(7, { { id = 8153, n = 2 } }); visit(); leave()')
+        for tabs in ('lay(6, {}); lay(7, {})', 'lay(6, { { id = 2592, n = 4 } }); lay(7, {})'):          # none came, one of two came
+            self.do('%s; %s; look("Bank")' % (tabs, early))
+            self.assertEqual(len(self.shown()), 2, tabs)
+            self.assertEqual(self.ev('PriceHeadDB.chars[ns.char()].bank[8153]'), 2)
+        self.do('lay(6, { { id = 2592, n = 4 } }); lay(7, {}); fire("BANKFRAME_OPENED"); bag({ { id = 8153, n = 4 } }); fire("BAG_UPDATE_DELAYED"); leave(); look("Bank")')
+        self.assertEqual(len(self.shown()), 1)                                                           # taken into the bags at once: believed
+        self.well()
+
     def test_the_bank_is_the_characters_the_warband_bank_the_accounts(self):
         self.start(retail=True)
         self.do('look("Warband")')
@@ -306,7 +322,12 @@ class Bank(Pages):
         self.assertIn('Bank seen', self.foot())
         self.do('look("Warband")')
         self.assertEqual([r.split(' ~ ')[:3] for r in self.shown()], [['Wildvine', 'Auction', '5']])
-        self.do('leave(); _see[0], _locked = true, 1; lay(6, { { id = 2592 } }); lay(12, {}); visit(); ns.Window.open("inventory")')      # another character has it open
+        self.do('leave(); _see[0], _see[2] = false, false; lay(6, {}); lay(12, {}); visit(); leave(); look("Bank")')      # neither is shown
+        self.assertEqual((len(self.shown()), self.ev('#PriceHeadDB.accountItems.items')), (1, 1))
+        self.do('ns.Window.open("gold"); ns.Window.open("inventory")')
+        self.assertNotIn('Bank seen', self.foot())                                                       # from another page: the bags again
+        self.do('look("Warband"); _see[2] = true')
+        self.do('_see[0], _locked = true, 1; lay(6, { { id = 2592 } }); lay(12, {}); visit(); ns.Window.open("inventory")')      # another character has it open
         self.assertEqual(len(self.shown()), 1)
         self.do('leave(); _locked, _tabsOf, PriceHeadDB.account, PriceHeadDB.accountItems = nil, {}, nil, nil; lay(6, {}); visit(); leave(); ns.Window.open("inventory")')
         self.assertEqual(self.message(), 'You have no Warband bank tabs yet')

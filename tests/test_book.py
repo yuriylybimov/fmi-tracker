@@ -327,6 +327,16 @@ class Book(unittest.TestCase):
         p = self.ledger(7)
         self.assertEqual((p['ahSales'], p['auction'], p['mail']), (1000, 0, 1000))
 
+    def test_gold_taken_from_the_box_is_not_said_to_wait_there(self):
+        """A sale after the last look makes the box unknown; the gold taken before it still came from the auction."""
+        at = self.clock()
+        self.boot([(at(23), 5000), (at(24, 9, 1), 6000)],
+                  [self.line(at(20), 'as', 1, 1000), self.line(at(20, 12, 1), 'mb', 1, 1, 1000, 1, item=0, name=''),
+                   self.line(at(24, 9), 'mb', 0, 0, 0, 1, item=0, name=''), self.line(at(24, 10), 'as', 1, 10)])
+        p = self.ledger(30)
+        self.assertEqual((p['mailKnown'], p['ahSales'], p['auction'], p['otherIn'], p['income']), (False, 1010, 1000, 0, 1000))
+        self.assertEqual(self.ns.GoldPage.view(self.ns.Book.ledger(30), 30, 'income').why, 'Some sale gold may still be in the mailbox')
+
     def test_a_period_with_its_gold_known_is_the_same_on_the_page(self):
         at = self.clock()
         self.boot([(at(10), 5000), (at(17, 23), 5500), (at(24, 11), 7000)],

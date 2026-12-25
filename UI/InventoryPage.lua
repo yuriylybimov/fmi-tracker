@@ -35,8 +35,8 @@ local function boundText(row, place)
   return " " .. (shared and L.warbound or L.soulbound)
 end
 
--- place: "bags", "bank" or "account". The second answer: when that bank was seen (Holdings.bankSlots); nil: never; true: now
-local function rows(place)
+local waited = {}                                        -- items the client had not loaded when their row was made
+local function read(place)
   local found, out, of, levels = {}, {}, {}, {}
   local function add(bag, slot, info)
     local link = info.hyperlink
@@ -64,7 +64,10 @@ local function rows(place)
   if place == "bank" or place == "account" then seen = ns.Holdings.bankSlots(place, add) else ns.Holdings.bagSlots(add) end
   for _, row in ipairs(found) do
     local p = row.link and ns.Loot.prices(row.link, row.bound and true or false, row.worthless)
-    if row.link and not p then ns.Window.ask(row.id) end
+    if not p then
+      waited[row.id] = true
+      if row.link then ns.Window.ask(row.id) end
+    end
     if p then
       row.bind, row.quality = p.bind, row.quality or p.quality
       local from, brings = ns.Loot.choose(p)
@@ -80,6 +83,39 @@ local function rows(place)
     if row.from or not row.bound and (not p or p.free and not (row.worthless and gone())) then out[#out + 1] = row end
   end
   return out, seen
+end
+
+-- What is in a place is read, and its prices are looked up, only after something of it changed: the things, the prices, what the
+-- client has loaded, Enchanting. The window asks every second while the player's log grows.
+local changes, known = 0, {}
+local function stamp()
+  local A = ns.appData()
+  return table.concat({ changes, ns.char(), tostring(A.items), tostring(A.at), tostring(A.away), tostring(ns.Holdings.enchants()) }, "|")
+end
+local function look(place)
+  local now, k = stamp(), known[place]
+  if not k or k.stamp ~= now then
+    k = { stamp = now }
+    k.rows, k.seen = read(place)
+    known[place] = k
+  end
+  return k
+end
+-- place: "bags", "bank" or "account". The second answer: when that bank was seen (Holdings.bankSlots); nil: never; true: now
+local function rows(place)
+  local k = look(place)
+  return k.rows, k.seen
+end
+
+-- What all of it brings, by its highest coin, whatever is looked for; a dash: nobody has seen it, or no price is known
+local function worth(place)
+  local k = look(place)
+  if not k.worth then
+    local sum, priced = 0, false
+    for _, r in ipairs(k.rows) do if r.get then sum, priced = sum + r.get, true end end
+    k.worth = (not k.seen or #k.rows > 0 and not priced) and "\226\128\148" or priced and K.money(sum):match("^%S+") or "0"
+  end
+  return k.worth
 end
 
 -- "9+": the sure sales of a day; under one a day the week's, as the tooltip says them
@@ -108,8 +144,14 @@ local function cells(r)
 end
 
 local function is(r, filter) return filter == "all" or r.from == filter end
-local function any(list, filter)
-  for _, r in ipairs(list) do if is(r, filter) then return true end end
+-- In any of the places: the filter stays when the place changes
+local PLACES = { { id = "bags", label = L.bags }, { id = "bank", label = L.bank }, { id = "account", label = L.account, when = function() return WOW_PROJECT_ID ~= 18 end } }
+local function any(filter)
+  for _, place in ipairs(PLACES) do
+    if not place.when or place.when() then
+      for _, r in ipairs(rows(place.id)) do if is(r, filter) then return true end end
+    end
+  end
   return false
 end
 
@@ -125,10 +167,10 @@ local function emptyText(place, seen)
 end
 
 local spec = {
-  title = L.title, about = L.about, hint = L.hint, nothing = L.nothing, empty = emptyText, sort = "get",
+  title = L.title, hint = L.hint, nothing = L.nothing, empty = emptyText, sort = "get",
   filters = { { id = "all", label = L.all }, { id = "auction", label = L.auction }, { id = "vendor", label = L.vendor },
-              { id = "disenchant", label = L.disenchant, when = function(list) return any(list, "disenchant") end } },
-  places = { { id = "bags", label = L.bags }, { id = "bank", label = L.bank }, { id = "account", label = L.account, when = function() return WOW_PROJECT_ID ~= 18 end } },
+              { id = "disenchant", label = L.disenchant, when = function() return any("disenchant") end } },
+  places = PLACES, worth = worth,
   columns = {
     { id = "item", label = L.item, share = 0.36, first = "up", by = function(r) return ns.ListPage.fold(r.name) end },
     { id = "pays", label = L.pays, share = 0.14, first = "up", color = "soft", by = function(r) return r.from and L[r.from] end },
@@ -153,8 +195,13 @@ function spec.foot(list, narrowed, place, seen)
   return text, priced > 0 and (narrowed and L.shown or L.sum) or nil, priced > 0 and K.money(sum, true, true) .. (least and "+" or "") or nil
 end
 
-ns.InventoryPage = { rows = rows, spec = spec }
+local function changed()
+  changes = changes + 1
+  ns.Window.stale("inventory")
+end
+ns.InventoryPage = { rows = rows, spec = spec, changed = changed }
 ns.Window.add({ key = "inventory", label = L.title, build = function(page) return ns.ListPage.build(page, spec) end })
 for _, event in ipairs({ "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "PLAYERBANKSLOTS_CHANGED", "BANK_TABS_CHANGED" }) do
-  ns.On(event, function() ns.Window.stale("inventory") end)
+  ns.On(event, changed)
 end
+ns.On("ITEM_DATA_LOAD_RESULT", function(id, ok) if ok ~= false and waited[id] then changed() end end)

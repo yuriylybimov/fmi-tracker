@@ -31,6 +31,9 @@
 --   K.Rows(parent, width)                 a few names with a sum at the right edge, 18 high each. :Set({ { label =, text =, coin = } ... })
 --   K.Choice(parent, { { id =, label = } ... }[, height[, gap]])   buttons side by side, 30 high. :Select(id) :Offer(id, yes); a click selects
 --                                         and calls .onSelect(id)
+--   K.Tabs(parent, { { id =, label = } ... })   words in a row over a thin line, 35 high; the chosen one is white over a bronze
+--                                         line. :SetSum(id, text) (the grey text beside its word, gold when chosen) :Select(id)
+--                                         :Offer(id, yes); a click selects and calls .onSelect(id)
 --   K.Rule(parent)                        a thin line along the top of a row
 --   K.Button(parent, text)                a quiet button 30 high; .onClick()
 --   K.Switch(parent)                      on or off, 38 x 22. :Set(on); a click changes it and calls .onChange(on)
@@ -742,6 +745,75 @@ function K.Choice(parent, items, height, gap)
   end
   function f:Allow(yes)
     for _, b in ipairs(self.buttons) do b:SetEnabled(yes) end
+  end
+  return f
+end
+
+function K.Tabs(parent, items)
+  local f = CreateFrame("Frame", nil, parent)
+  f.kitKind, f.onSelect, f.selected, f.buttons = "Tabs", false, false, {}
+  f:SetHeight(35)
+  local line = flat(f, "BACKGROUND", "headEdge")
+  line:SetPoint("BOTTOMLEFT")
+  line:SetPoint("BOTTOMRIGHT")
+  thin(line, "Height")
+  local function paint(b)
+    local on = b.id == f.selected
+    b.label:SetTextColor(K.color(on and "white" or b.over and "light" or "soft"))
+    b.sum:SetTextColor(K.color(on and "gold" or "faint"))
+    b.mark:SetShown(on)
+  end
+  local function place()
+    local x = 0
+    for _, b in ipairs(f.buttons) do
+      b:SetShown(b.there)
+      if b.there then
+        local sum = math.ceil(b.sum:GetStringWidth())
+        local wide = math.ceil(b.label:GetStringWidth()) + (sum > 0 and sum + 8 or 0)
+        b:SetSize(wide, 35)
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", x, 0)
+        x = x + wide + 28
+      end
+    end
+  end
+  for i, item in ipairs(items) do
+    local b = CreateFrame("Button", nil, f)
+    b.id, b.over, b.there = item.id, false, true
+    b:SetHitRectInsets(-14, -14, 0, 0)
+    b.label = K.Label(b, 14.5, "soft", item.label)
+    b.label:SetPoint("LEFT", 0, 0)
+    b.sum = K.Label(b, 13, "faint")
+    b.sum:SetPoint("LEFT", b.label, "RIGHT", 8, 0)
+    b.mark = flat(b, "ARTWORK", "bronze")
+    b.mark:SetPoint("BOTTOMLEFT")
+    b.mark:SetPoint("BOTTOMRIGHT")
+    b.mark:SetHeight(2)
+    b:SetScript("OnEnter", function(self) self.over = true; paint(self) end)
+    b:SetScript("OnLeave", function(self) self.over = false; paint(self) end)
+    b:SetScript("OnClick", function(self)
+      f:Select(self.id)
+      if f.onSelect then f.onSelect(self.id) end
+    end)
+    f.buttons[i] = b
+    paint(b)
+  end
+  place()
+  function f:SetSum(id, text)
+    for _, b in ipairs(self.buttons) do
+      if b.id == id and b.sum:GetText() ~= text then
+        b.sum:SetText(text)
+        place()
+      end
+    end
+  end
+  function f:Offer(id, yes)
+    for _, b in ipairs(self.buttons) do if b.id == id then b.there = yes end end
+    place()
+  end
+  function f:Select(id)
+    self.selected = id
+    for _, b in ipairs(self.buttons) do paint(b) end
   end
   return f
 end

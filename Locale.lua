@@ -97,7 +97,7 @@ L.trades = {
 
 -- 0.32.0: the window's page "Inventory"
 L.inventory = {
-  title = "Inventory", about = "What you have and where it brings the most.", hint = "Find an item",
+  title = "Inventory", hint = "Find an item",
   nothing = "Nothing found", empty = "Nothing in your bags to sell",
   all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
   bags = "Bags", bank = "Bank", account = "Warband", soulbound = "soulbound", warbound = "warbound",

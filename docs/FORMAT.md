@@ -70,8 +70,8 @@ not certain, nothing is written.
   means "never seen", empty `items` an empty bank. `accountItems.none = true`: the player has bought no tab of the Warband bank. `bank`, `account`,
   their bound counts and times stay as they were.
 * 0.32.0: in the first 2 seconds of an open bank and at a logout, a reading that misses things does not replace the known one (nor
-  `bank` / `account`) unless the bags took them, and one with nothing in it is not written for a bank never seen: the client sends the
-  things after the window, tab by tab, and drops them at a logout.
+  `bank` / `account`) unless the bags took them, and a bank never seen is not written yet: the client sends the things after the
+  window, tab by tab, and drops them at a logout. So a bank closed within those 2 seconds may be as it was until it is opened again.
 
 ## The app's craft recipes (PriceHeadAppData, 0.24.0 reads `craftsr`)
 

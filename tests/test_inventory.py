@@ -265,9 +265,41 @@ class Bank(Pages):
         self.assertEqual(self.foot(), '1 item you can sell / If you sell it all 3g 11s')                 # never one sum
         self.well()
 
+    def sums(self):
+        self.do('_out = {}; for _, b in ipairs(kinds("Tabs", PriceHeadWindow, {})[1].buttons) do if b:IsShown() then _out[#_out + 1] = b.label._text .. " " .. (b.sum._text or "") end end')
+        return list(self.ev('_out').values())
+
+    def test_each_tab_says_what_all_of_it_brings_and_the_search_and_filter_stay(self):
+        """Owner, 25 Dec 2026: the highest coin of the place's own sum, whatever is looked for; never seen is a dash, empty a 0."""
+        self.start(retail=True, more=self.ENCHANTER)
+        self.assertEqual(self.sums(), ['Bags 3g', 'Bank —', 'Warband —'])
+        self.assertEqual([p[1] for p in self.ev('kinds("Tabs", PriceHeadWindow, {})[1]._points').values()], ['TOPLEFT', 'TOPRIGHT'])      # a row, not the height of the page
+        self.do('lay(6, { { id = 2592, n = 4 } }); lay(12, {}); visit(); leave(); ns.Window.open("inventory")')
+        self.assertEqual(self.sums(), ['Bags 3g', 'Bank 5s', 'Warband 0'])
+        self.do('lay(6, { { id = 2592, n = 4 }, { id = 9775 } }); lay(12, { { id = 210, link = L(210) } }); _item[210][4] = 0; PriceHeadAppData.items[210] = nil; visit(); leave(); ns.Window.open("inventory")')
+        self.assertEqual(self.sums(), ['Bags 3g', 'Bank 90s', 'Warband —'])                              # a thing with no known price
+        self.do('click(button("Disenchant"))')                                                           # offered while any place has such
+        self.assertEqual((self.shown(), self.message()), ([], 'Nothing found'))
+        self.do('click(button("Bank"))')
+        self.assertEqual([r.split(' ~ ')[0] for r in self.shown()], ['Rigid Belt'])
+        self.assertEqual(self.sums(), ['Bags 3g', 'Bank 90s', 'Warband —'])
+        self.do('ns.Window.open("gold"); ns.Window.open("inventory")')
+        self.assertEqual([r.split(' ~ ')[0] for r in self.shown()], ['Rigid Belt'])                       # another page changes nothing
+        self.do('PriceHeadWindow:Hide(); ns.Window.open("inventory")')
+        self.assertEqual([r.split(' ~ ')[0] for r in self.shown()], ['Wildvine'])
+        self.well()
+
+    def test_prices_are_looked_up_only_after_a_change(self):
+        self.start()
+        self.do('lay(6, { { id = 2592, n = 4 } }); visit(); leave(); ns.Window.open("inventory"); _n = 0; local real = ns.Loot.prices; ns.Loot.prices = function(...) _n = _n + 1; return real(...) end')
+        self.do('for i = 1, 5 do fire("PLAYER_MONEY"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1) end; look("Bank"); look("Bags"); fire("ITEM_DATA_LOAD_RESULT", 777, true); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(self.ev('_n'), 0)
+        self.do('PriceHeadAppData.at = PriceHeadAppData.at + 1; ns.Window.open("inventory")')
+        self.assertEqual(self.ev('_n'), 2)                                                               # one thing in the bags, one in the bank
+
     def test_an_open_bank_is_followed_at_once(self):
         self.start()
-        self.do('lay(6, { { id = 2592, n = 4 } }); fire("BANKFRAME_OPENED"); look("Bank"); lay(6, { { id = 2592, n = 4 }, { id = 8153 } }); fire("BAG_UPDATE_DELAYED"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.do('lay(6, { { id = 2592, n = 4 } }); visit(); look("Bank"); lay(6, { { id = 2592, n = 4 }, { id = 8153 } }); fire("BAG_UPDATE_DELAYED"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
         self.assertEqual(len(self.shown()), 2)
         self.do('leave(); ns.Window.open("inventory")')                                                  # closed before the second was over: nothing is lost
         self.assertEqual(len(self.shown()), 2)
@@ -277,6 +309,8 @@ class Bank(Pages):
         self.do('lay(6, { { id = 2592, n = 4 } }); visit(); _slots[6] = {}; fire("PLAYER_LOGOUT")')      # the slots answer, the things are gone already
         self.assertEqual(list(self.ev('PriceHeadDB.chars[ns.char()].bankItems.items').values()), ['2592|4||' + self.ev('L(2592)')])
         self.assertEqual(self.ev('PriceHeadDB.chars[ns.char()].bank[2592]'), 4)
+        self.do('lay(6, { { id = 2592, n = 4 } }); visit(); lay(6, { { id = 2592, n = 2 } }); bag({ { id = 2592, n = 2 } }); fire("BAG_UPDATE_DELAYED"); _slots[6] = {}; fire("PLAYER_LOGOUT")')
+        self.assertEqual(self.ev('PriceHeadDB.chars[ns.char()].bank[2592]'), 2)                          # what was taken before does not explain the rest
         self.do('leave(); fire("BANKFRAME_OPENED"); fire("BANKFRAME_CLOSED"); lay(6, {}); fire("BANKFRAME_OPENED"); fire("BANKFRAME_CLOSED")')     # no slots; slots before their things came
         self.assertEqual(self.ev('#PriceHeadDB.chars[ns.char()].bankItems.items'), 1)
         self.do('visit()')                                                                               # a second later it is empty still: so it is
@@ -286,9 +320,10 @@ class Bank(Pages):
         """The game sends a bank tab by tab after BANKFRAME_OPENED: closed before that, it is what it was."""
         self.start()
         early = 'fire("BANKFRAME_OPENED"); fire("BAG_UPDATE_DELAYED"); leave(); run_timers()'
-        self.do('lay(6, {}); %s; look("Bank")' % early)
-        self.assertEqual(self.message(), 'Open your bank once to see it here')                           # nobody has seen it: not "empty"
-        self.assertIsNone(self.ev('PriceHeadDB.chars[ns.char()].bank'))
+        for tabs in ('lay(6, {})', 'lay(6, { { id = 2592, n = 4 } }); lay(7, {})'):                      # nobody has seen it: not "empty", and not a part of it
+            self.do('%s; %s; look("Bank")' % (tabs, early))
+            self.assertEqual(self.message(), 'Open your bank once to see it here')
+            self.assertIsNone(self.ev('PriceHeadDB.chars[ns.char()].bank'))
         self.do('lay(6, { { id = 2592, n = 4 } }); lay(7, { { id = 8153, n = 2 } }); visit(); leave()')
         for tabs in ('lay(6, {}); lay(7, {})', 'lay(6, { { id = 2592, n = 4 } }); lay(7, {})'):          # none came, one of two came
             self.do('%s; %s; look("Bank")' % (tabs, early))
@@ -324,8 +359,6 @@ class Bank(Pages):
         self.assertEqual([r.split(' ~ ')[:3] for r in self.shown()], [['Wildvine', 'Auction', '5']])
         self.do('leave(); _see[0], _see[2] = false, false; lay(6, {}); lay(12, {}); visit(); leave(); look("Bank")')      # neither is shown
         self.assertEqual((len(self.shown()), self.ev('#PriceHeadDB.accountItems.items')), (1, 1))
-        self.do('ns.Window.open("gold"); ns.Window.open("inventory")')
-        self.assertNotIn('Bank seen', self.foot())                                                       # from another page: the bags again
         self.do('look("Warband"); _see[2] = true')
         self.do('_see[0], _locked = true, 1; lay(6, { { id = 2592 } }); lay(12, {}); visit(); ns.Window.open("inventory")')      # another character has it open
         self.assertEqual(len(self.shown()), 1)

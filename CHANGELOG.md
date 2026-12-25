@@ -15,8 +15,8 @@
 - **Trades and expenses** lists every sale, purchase and payment of this character, with a search, filters and sorting. A
   search goes by the beginning of words, in any order. An item shows the game's own tooltip. A sale is what is left after the auction house's cut.
 - **Inventory** shows what you have and where it brings the most: the auction house after its 5% cut, the vendor, or
-  disenchanting, when this character has Enchanting and the value is known. Bags, Bank and on Retail Warband are listed one at
-  a time, each with its own total. A closed bank is shown as it was when you last opened it, with the time; open your bank once
+  disenchanting, when this character has Enchanting and the value is known. Bags, Bank and on Retail Warband are tabs, each
+  with what all of it brings. A closed bank is shown as it was when you last opened it, with the time; open your bank once
   after this update. The mouse over a sum shows how it came. Suffixes, item levels and ranks have rows of their own. A bound
   piece that a vendor buys says "soulbound" or "warbound"; what nobody buys is not listed. What you could sell but has no
   known price stays, without a sum.

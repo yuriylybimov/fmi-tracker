@@ -37,12 +37,11 @@ local function show(key)
       page.get = page.get or K.BuildOnce(function(track)
         local f = track(CreateFrame("Frame", nil, win.page))
         f:SetAllPoints(win.page)
-        page.fill, page.reset, page.home = page.build(f)
+        page.fill, page.reset = page.build(f)
         return f
       end)
       local f = page.get()
       if shown and shown.frame then shown.frame:Hide() end
-      if shown ~= page and page.home then ns.safe(page.home) end      -- Inventory always opens on the bags
       page.frame, shown = f, page
       if f then f:Show() end
       nav:Select(key)

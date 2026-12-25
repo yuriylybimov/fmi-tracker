@@ -172,13 +172,15 @@ end
 -- Read only while the bank window is open: the client answers for the bank then and not after it closes.
 -- A reading with no slots at all is "no answer" and never replaces what is known; an empty bank with slots is real.
 -- doubtful: the first moments of an open bank, and a logout: what is missing may be not sent yet, or gone already. Such a reading
--- counts only when the bags took what the bank lost; with nothing in it, it says nothing of a bank nobody has seen.
-local function believed(found, known)
-  if not next(found) and not (known and next(known)) then return false end
+-- counts only when the bags took what the bank lost (never at a logout: that was read when it was taken), and it is no first
+-- reading of a bank nobody has seen: it may be a part of it.
+local function believed(found, known, leaving)
+  if not known then return false end
   local bags
-  for key, units in pairs(known or {}) do
+  for key, units in pairs(known) do
     local lost = units - (found[key] or 0)
     if lost > 0 then
+      if leaving then return false end
       bags = bags or countBags(bagGroups().bags)
       if (bags[key] or 0) - (carried[key] or 0) < lost then return false end
     end
@@ -195,7 +197,7 @@ local function ScanBank(leaving)
     live[key] = nil
     if shut(key) then return nil end
     local found, slots, bound = countBags(ids[key])
-    if slots == 0 or doubtful and not believed(found, known) then return nil end
+    if slots == 0 or doubtful and not believed(found, known, leaving) then return nil end
     live[key] = true
     NoteSells(found)
     return found, bound
@@ -314,7 +316,7 @@ ns.On("BANKFRAME_OPENED", function()
     if this ~= visit or not bankOpen or not DB then return end
     settled = true
     safe(ScanBank)
-    if ns.Window then ns.Window.stale("inventory") end
+    if ns.InventoryPage then ns.InventoryPage.changed() end
   end
   if C_Timer and C_Timer.After then C_Timer.After(SETTLE, settle) else settle() end
   safe(ScheduleHoldings)

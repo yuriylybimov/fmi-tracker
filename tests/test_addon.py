@@ -383,12 +383,12 @@ class Addon(unittest.TestCase):
         self.lua.execute('Enum.BankType = {Character = 0, Account = 2}; '
                          'C_Bank = {FetchPurchasedBankTabData = function(t) if t == 0 then return {{ID = 6}, {ID = 7}} end return {} end}; '
                          '_bank = {[6] = {[2840] = 200}, [7] = {[2835] = 40}}')
-        self.g.fire('BANKFRAME_OPENED')
+        self.g.fire('BANKFRAME_OPENED'); self.g.run_timers()
         self.assertEqual((self.get('chars["Torak Gorehowl"].bank[2840]'), self.get('chars["Torak Gorehowl"].bank[2835]')), (200, 40))
 
     def test_bank_survives_closing_the_window_and_a_new_login(self):
         self.lua.execute('_bank = {[6] = {[2840] = 225}}')
-        self.g.fire('BANKFRAME_OPENED')
+        self.g.fire('BANKFRAME_OPENED'); self.g.run_timers()
         self.lua.execute('_bank = {}')                       # after closing the client gives no bank answer
         self.g.fire('BANKFRAME_CLOSED')
         self.g.fire('BAG_UPDATE_DELAYED'); self.g.run_timers()

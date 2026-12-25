@@ -1,11 +1,12 @@
 -- PriceHead: what the pages with a table share (0.32.0): the name, a search, the filters, the table with its sorting and its
 -- foot. A page says what its rows are; nothing here knows what they mean.
 --
---   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with), home (the first place)
---     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for;
+--   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with)
+--     spec.title, spec.about (nil: none), spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for;
 --                   a text, or function(place, seen) -> text)
---     spec.places = { { id =, label =, when = function() -> show it } ... }: what the page lists one at a time, a choice beside the title;
---                   it opens with the first. nil: one place, no choice
+--     spec.places = { { id =, label =, when = function() -> show it } ... }: what the page lists one at a time, tabs under the title;
+--                   it opens with the first, and the search and the filter stay when the place changes. nil: one place, no tabs
+--     spec.worth(place) -> the text beside the name of that tab, whatever is looked for
 --     spec.filters = { { id =, label =, when = function(rows) -> show it } ... }, the first one is what it opens with; spec.is(row, id)
 --     spec.columns  of K.Table, each with by = function(row) -> a number, a text or nil (nil goes last); first = "up": what its
 --                   first click does (else the largest first); turned = true: its arrow points the other way (a time: newest = least ago)
@@ -93,21 +94,23 @@ ns.On("ITEM_DATA_LOAD_RESULT", function() loads = loads + 1 end)
 
 local function build(page, spec)
   K.Label(page, 17.5, "white", spec.title, "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
-  K.Label(page, 12.5, "faint", spec.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
+  if spec.about then K.Label(page, 12.5, "faint", spec.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29) end
   local filter, text, sort, down                       -- reset() below sets them
   local fill, last, list
-  local place, places = nil, nil
+  local place, tabs = nil, nil
+  local top = spec.places and 77 or 49
   local choice = K.Choice(page, spec.filters)
-  choice:SetPoint("TOPRIGHT", 0, -49)
+  choice:SetPoint("TOPRIGHT", 0, -top)
   if spec.places then
-    places = K.Choice(page, spec.places)
-    places:SetPoint("TOPRIGHT", 0, -4)
+    tabs = K.Tabs(page, spec.places)
+    tabs:SetPoint("TOPLEFT", 0, -30)
+    tabs:SetPoint("TOPRIGHT", 0, -30)                  -- "RIGHT" would pull it over the height of the page
   end
   local search = K.Search(page, spec.hint)
-  search:SetPoint("TOPLEFT", 0, -49)
+  search:SetPoint("TOPLEFT", 0, -top)
   search:SetPoint("RIGHT", choice, "LEFT", -12, 0)
   local tab = K.Table(page, spec.columns)
-  tab:SetPoint("TOPLEFT", 0, -90)
+  tab:SetPoint("TOPLEFT", 0, -top - 41)
   tab:SetPoint("BOTTOMRIGHT")
 
   local function again()
@@ -115,7 +118,7 @@ local function build(page, spec)
     tab:Top()
   end
   function choice.onSelect(id) filter = id; again() end
-  if places then function places.onSelect(id) place = id; again() end end
+  if tabs then function tabs.onSelect(id) place = id; again() end end
   function search.onChange(typed) text = typed; again() end
   local function mark()
     for _, c in ipairs(spec.columns) do
@@ -134,17 +137,14 @@ local function build(page, spec)
     mark()
     again()
   end
-  local function home()
-    if not places then return end
-    place = spec.places[1].id
-    places:Select(place)
-    for _, p in ipairs(spec.places) do if p.when then places:Offer(p.id, p.when() and true or false) end end
-    tab:Top()
-  end
   local function reset()
     filter, text, sort, down = spec.filters[1].id, "", spec.sort, true
     choice:Select(filter)
-    home()
+    if tabs then
+      place = spec.places[1].id
+      tabs:Select(place)
+      for _, p in ipairs(spec.places) do if p.when then tabs:Offer(p.id, p.when() and true or false) end end
+    end
     search:Clear()
     mark()
     tab:Top()
@@ -154,6 +154,7 @@ local function build(page, spec)
 
   function fill()
     local rows, seen = spec.rows(place)
+    if tabs then for _, p in ipairs(spec.places) do tabs:SetSum(p.id, spec.worth(p.id)) end end
     for _, f in ipairs(spec.filters) do
       if f.when then
         local there = f.when(rows) and true or false
@@ -174,7 +175,7 @@ local function build(page, spec)
     tab:SetMessage(#list == 0 and (narrowed and #rows > 0 and spec.nothing or type(spec.empty) == "function" and spec.empty(place, seen) or spec.empty) or nil)
     tab:SetFoot(spec.foot(list, narrowed, place, seen))
   end
-  return fill, reset, home
+  return fill, reset
 end
 
 ns.ListPage = { build = build, choose = choose, fold = fold }

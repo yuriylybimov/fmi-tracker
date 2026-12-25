@@ -53,7 +53,7 @@ class Settings(unittest.TestCase):
 
     def test_each_check_is_its_own_setting_and_changes_the_sample_at_once(self):
         self.open()
-        for label, key, which, gone in (('Auction price, after the 5% cut', 'lootAh', 1, '3g 28s auction'), ('Vendor price', 'lootVendor', 1, 'vendor'),
+        for label, key, which, gone in (('Auction price, before the 5% cut', 'lootAh', 1, '3g 28s auction'), ('Vendor price', 'lootVendor', 1, 'vendor'),
                                         ('Sales a day and how many are listed', 'tipSells', 2, 'PH Sells'), ('Craft cost', 'tipCraft', 2, 'PH Craft cost'),
                                         ('Your last trade', 'tipTrade', 2, 'PH You sold')):
             with self.subTest(label):

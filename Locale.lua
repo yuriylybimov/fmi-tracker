@@ -108,7 +108,7 @@ L.inventory = {
 L.settings = {
   title = "Settings", about = "What PriceHead shows in the game.", reset = "Reset to defaults",
   chat = "Loot price in chat", chatAbout = "The highest of these is added to the game's own loot line",
-  auction = "Auction price, after the 5% cut", vendor = "Vendor price", disenchant = "Disenchant value",
+  auction = "Auction price, before the 5% cut", vendor = "Vendor price", disenchant = "Disenchant value",
   quality = "Item quality", qualities = { "All", "Common+", "Uncommon+", "Rare+" }, least = "Worth at least",
   tip = "Item tooltip", tipAbout = "The price is always there, add what you need",
   sells = "Sales a day and how many are listed", craftCost = "Craft cost", trade = "Your last trade",

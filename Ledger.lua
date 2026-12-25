@@ -114,7 +114,7 @@ end
 -- 0.27.0: cash on delivery. What each mail of the box asks for, read at every look: once it is taken the mail answers
 -- nothing any more. Logged only when the gold really goes (codPaid), so a mail returned or refused is no purchase.
 local COD_WAIT = 15           -- seconds the server has to take the gold
-local cods = {}               -- inbox index -> {key, price, id, name, qty, ids; clicks, expires, paid}
+local cods = {}               -- inbox index -> {from, key, price, id, name, qty, ids; clicks, expires, paid}
 local codTaken = {}           -- the ones clicked and not paid yet, oldest first
 local takes = {}              -- every click on a mail, newest last: {at, c = its entry of cods or nil}
 
@@ -155,7 +155,7 @@ local function ScanCod()
       local id, name, qty, ids = codGoods(i)
       if id then
         local key = table.concat({ tostring(sender), tostring(subject), price, id, qty }, ":")
-        cods[i] = { key = key, price = price, id = id, name = name, qty = qty, ids = ids }
+        cods[i] = { from = sender, key = key, price = price, id = id, name = name, qty = qty, ids = ids }
         if not fresh[key] then fresh[key] = {}; order[#order + 1] = key end
         table.insert(fresh[key], i)
       end
@@ -216,6 +216,8 @@ end
 local function codLog(c)
   dropTaken(c)
   c.paid = true
+  local own = ns.Gold and ns.Gold.own and ns.Gold.own(c.from)
+  if own then return ns.Gold.move(-c.price, own) end         -- between the player's own characters: no purchase (0.32.0)
   Log("cb", c.id, c.name, c.qty, c.price, 0, 0)
 end
 

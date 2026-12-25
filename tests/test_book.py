@@ -412,7 +412,7 @@ class Book(unittest.TestCase):
                 best = want.pop('best', None)
                 if best is not None:
                     self.assertEqual(p['best'].copper, best)
-                got = {'ah_sales': p['ahSales'], 'deposits': p['deposits'], 'mail_known': p['mailKnown'], 'mail': p.get('mail'),
+                got = {'ah_sales': p['ahSales'], 'deposits': p['deposits'], 'mail_known': p['mailKnown'], 'mail': p.get('mail'), 'moved': p['moved'],
                        'other_in': p['otherIn'], 'other_out': p['otherOut'] - max(-p['deposits'], 0), 'since': p.get('since'),
                        **{k: p[k] for k in ('change', 'vendor', 'purchases', 'repairs', 'flights', 'trainers', 'unexplained', 'income', 'expenses', 'sold')}}
                 self.assertEqual({k: got[k] for k in want}, want)

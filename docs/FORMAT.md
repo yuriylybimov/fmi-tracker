@@ -144,6 +144,7 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `vs` | vendor sale | units | copper received | 0 | 0 |
 | `vb` | vendor purchase | units | copper paid | 0 | 0 |
 | `cb` (0.27.0) | purchase by mail, cash on delivery, written when the gold has gone. A mail with different items: item 0, the names joined by a comma, units 1 | units | copper paid | 0 | 0 |
+| `mv` (0.32.0) | gold between the player's own characters, neither income nor an expense: item 0, the name is the other one's key of `chars`, or `warband` for the Warband bank | 1 | copper that came | copper that went | 0 |
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |
 | `ap` | auction posted by the character | units | price per unit | deposit | duration in hours (then a 10th field, 0.18.0: the house) |
@@ -155,6 +156,11 @@ window and the app then count neither line (tests/buyback_examples.json); the lo
 
 * 0.29.0: gear, decor and the like (`PostItem`) are sold one by one, so a post of n pieces is n `ap` lines of one unit, each with its auction id (pieces that left the bags and whose id never came are one line without an id). Up to 0.28.2 it was one line with the first id, and the next post could carry the id of the second piece.
 * `ap` is written after the game confirms the post (`AUCTION_HOUSE_AUCTION_CREATED`), for posts made through any window (ours or Blizzard's): item, quantity, price and duration come from the arguments of `C_AuctionHouse.PostCommodity` / `PostItem` (for an item, the buyout per unit), the deposit from the game's own calculation. Hours are 2/8/24 on Forever and 12/24/48 on Retail. Unit price 0 means no buyout (a bid-only item auction). A post the game turns down writes nothing (a pending post is dropped after 60 s). Since 0.18.0 the line ends with a 10th field after the character: the auctioneer's side when it was posted, `Horde`, `Alliance` or `Neutral` (the neutral auction house); lines without it are older.
+* `mv` is written once the gold has really changed by that sum: a mail to or from an own character (the postage stays an expense), cash on
+  delivery between them (then there is no `cb`), gold put into or taken from the Warband bank. An own character is one that `chars` has:
+  it has been in the game with the addon, on this account. A name that is not surely one (a bare first name in WoW Forever, a bare name of
+  another realm on Retail) and gold that did not change by that sum write nothing, with a note in `dbg`: that gold stays "other". Trades
+  face to face and the guild bank are not read. The two lines of one mail are of two characters and days may lie between them.
 * Two equal lines are two events (two equal mails or purchases of one second): count them, never drop one.
 * `itemId` is 0 when the game gave no id (a sale mail has the item *name* only); resolve the name yourself, and only when it belongs to exactly one item.
 * `qty` 0 means the game gave no quantity: do not guess one.

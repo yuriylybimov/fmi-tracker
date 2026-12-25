@@ -20,6 +20,8 @@
   after this update. The mouse over a sum shows how it came. Suffixes, item levels and ranks have rows of their own. A bound
   piece that a vendor buys says "soulbound" or "warbound"; what nobody buys is not listed. What you could sell but has no
   known price stays, without a sum.
+- **Gold you send to your own characters is no longer an expense, and gold they send you is no income**: mail, cash on delivery
+  and on Retail the Warband bank. It counts from this version on, for characters that have been in the game with the addon.
 - **Settings** has a switch for each thing PriceHead shows in the chat, the item tooltip, the profession window and the
   auction house, and an example of what you will see. A change works at once.
 - **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it

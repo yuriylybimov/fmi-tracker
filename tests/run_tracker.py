@@ -80,7 +80,7 @@ function GetInboxInvoiceInfo(i)
   return v.type, v.name, v.player, v.bid, v.buyout, v.deposit, v.cut, 0, 0, 0, v.count
 end
 function GetInboxItemLink(i, n) return _mail[i].link end
-Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, AccountBankTab_1 = 12, Keyring = -2 } }
+Enum = { BagIndex = { Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5, CharacterBankTab_1 = 6, CharacterBankTab_2 = 7, AccountBankTab_1 = 12, Keyring = -2 }, BankType = { Character = 0, Guild = 1, Account = 2 } }
 _bank = {}          -- bagId -> {itemId -> count} while the bank is open
 _links = {}
 function GetInboxItem(i, j) local m = _mail[i]; local a = m.atts and m.atts[j] or (j == 1 and m.att) or nil; if a then return "n", a[1], "t", a[2] end end
@@ -88,6 +88,11 @@ function TakeInboxItem(i, j) end   -- the server answers later: setmoney / MAIL_
 function AutoLootMailItem(i) end
 function TakeInboxMoney(i) end
 function DeleteInboxItem(i) end
+_letter = 0         -- the gold in the mail being written
+function SetSendMailMoney(copper) _letter = copper end
+function GetSendMailMoney() return _letter end
+function SendMail(to, subject, body) end   -- answered by the test: setmoney, MAIL_SEND_SUCCESS, MAIL_FAILED
+C_Bank = { DepositMoney = function(bank, copper) end, WithdrawMoney = function(bank, copper) end }
 function GetRepairAllCost() return _repair or 0, true end      -- tests set _repair
 function RepairAllItems() end
 function BuyMerchantItem() end

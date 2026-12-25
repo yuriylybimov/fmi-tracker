@@ -157,6 +157,8 @@ def main(out, extra=''):
             image = Image.new('RGBA', (x2 - x1, y2 - y1), tuple(round(w._colortex[i] * 255) for i in (1, 2, 3)) + (255,))
         elif w._tex and 'PriceHead' in str(w._tex):
             image = sliced(Image.open(media(w._tex)).convert('RGBA'), (x2 - x1, y2 - y1), w._slice)
+            if w._coord and w._coord[3] == 1:                                    # upside down
+                image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
             if w._vertex:
                 tint = Image.new('RGBA', image.size, tuple(round(w._vertex[i] * 255) for i in (1, 2, 3)) + (255,))
                 image = ImageChops.multiply(image, tint)

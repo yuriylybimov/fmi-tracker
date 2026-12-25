@@ -192,7 +192,7 @@ local function view(p, days, chart)
   return v
 end
 
-ns.GoldPage = { axis = axis, columns = columns, view = view, firstChart = firstChart }
+ns.GoldPage = { dayText = dayText, axis = axis, columns = columns, view = view, firstChart = firstChart }
 
 -- ---------------------------------------------------------------- the page itself
 local K = ns.Kit

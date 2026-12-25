@@ -24,6 +24,10 @@ It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no 
   unit is left out (`87g`): the third argument of `K.money`.
 - **Header:** four pills 26 high: the character and its side, the game or the realm, the age of the prices (green fresh, orange old), the gold.
 - **Menu:** a page joins it when it is ready, under the name of its group; the names show when there are two groups.
+- **Settings:** a control changes its setting at once. A group that is switched off is drawn at 0.4 and does not answer, but keeps what was chosen.
+- **Typing:** a field gives the keyboard back on Escape, Enter, a click anywhere else, or when its page closes.
+- **Table:** rows 34 high, made only for what is seen and used again as it scrolls; a page gives the number of rows and a function for one
+  row. A number a row does not have is a dash and sorts last both ways. `UI/ListPage.lua` puts the search, the filters and the sorting on top of it.
 - **The chat** takes two of the kit's colours after the game's line: a grey dot, the sum in `gold`, its source in `muted` (`L.loot.tail`).
 
 ## Media
@@ -36,7 +40,7 @@ same bytes):
   Medium: Latin and Cyrillic, the mock-up's letter spacing (0.025 em) added to every letter, because the game has neither font
   features nor letter spacing. Sum: the large sums, digits only, with no added spacing. Table: digits of one width, for the axis and the
   table. Mark: Bold, only the letters of "PriceHead". Korean and Chinese letters come from the game's fonts.
-  Onest has no ▴ ▾: a sort arrow needs a texture.
+  Onest has no ▴ ▾: the sort arrow is a texture (`Down`, upside down for the other way).
 - **Textures:** TGA, 32 bit, not compressed, sides a power of two. Shapes are white and get their colour from `K.color`; `Fill10`, `Line10` and the
   like are a rounded panel and its 1 px border, the number is the radius, the corners are kept by `SetTextureSliceMargins`.
 - **Coins** are the game's own (`Interface\MoneyFrame\UI-GoldIcon` and its silver and copper), as high as the digits beside them.

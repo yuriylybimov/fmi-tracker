@@ -6,6 +6,13 @@
   your auction sales brought each day after the cut. The gold of past days is known only since 0.31.3, so the sales come first
   until a week of it is recorded; the window remembers your choice. Drag it by its header, Escape closes it.
   The lines `/ph` used to print are in `/ph status`.
+- **Trades and expenses** lists every sale, purchase and payment of this character, with a search, filters and sorting. A
+  sale is what is left after the auction house's cut.
+- **Inventory** shows what is in your bags and where it brings the most: the auction house after its 5% cut, the vendor, or
+  disenchanting where its value is known. Bound pieces are never sent to the auction house, and suffixes, item levels and ranks have
+  rows of their own. What has no price stays in the list and is left out of the total. The bank is not counted.
+- **Settings** has a switch for each thing PriceHead shows in the chat, the item tooltip, the profession window and the
+  auction house, and an example of what you will see. A change works at once.
 - **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it
   used to become the single cheapest lot. A search whose rows are all loaded now gives the same price as the scan. When only
   the cheapest lot is known, the price and age of the scan or the app stay, unless even the cheapest lot costs more. The

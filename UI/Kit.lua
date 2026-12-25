@@ -7,6 +7,7 @@
 --                                         (digits of one width, for a column); "mark": only the letters of "PriceHead"
 --   K.money(copper[, letters[, short]]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
 --                                         nil. letters: g, s and c in their colours
+--   K.count(n) -> "12,345"
 --   K.Label(parent, size, color[, text, weight]) -> font string, one line, aligned left
 --   K.Window(name)                        1300 x 752, hidden, movable by its header; name: the global one, for Escape.
 --                                         :Toggle() :Place(x, y) (its centre from the screen's centre; nil: the middle)
@@ -21,7 +22,7 @@
 --                                         "gold" | "silver" | "copper", note = text, icon = texture, quality = }
 --   K.Sum(parent)                         the large sum over a chart. :Set(text[, coin])
 --   K.Rows(parent, width)                 a few names with a sum at the right edge, 18 high each. :Set({ { label =, text =, coin = } ... })
---   K.Choice(parent, { { id =, label = } ... }[, height[, gap]])   buttons side by side, 30 high. :Select(id); a click selects
+--   K.Choice(parent, { { id =, label = } ... }[, height[, gap]])   buttons side by side, 30 high. :Select(id) :Offer(id, yes); a click selects
 --                                         and calls .onSelect(id)
 --   K.Rule(parent)                        a thin line along the top of a row
 --   K.Button(parent, text)                a quiet button 30 high; .onClick()
@@ -140,6 +141,8 @@ local function thousands(n)
   repeat s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2") until k == 0
   return s
 end
+
+K.count = thousands
 
 function K.money(copper, letters, short)
   copper = tonumber(copper)
@@ -541,7 +544,6 @@ end
 function K.Choice(parent, items, height, gap)
   local f = CreateFrame("Frame", nil, parent)
   f.kitKind, f.onSelect, f.selected, f.buttons = "Choice", false, false, {}
-  local x = 0
   local function paint(b)
     local on = b.id == f.selected
     b.fill:SetVertexColor(K.color(on and "chosen" or "choice"))
@@ -554,9 +556,8 @@ function K.Choice(parent, items, height, gap)
     panel(b, 7, "choice", "choiceEdge")
     b.label = K.Label(b, 13, "option", item.label)
     b.label:SetPoint("CENTER")
-    b:SetSize(math.ceil(b.label:GetStringWidth()) + 26, height or 30)
-    b:SetPoint("LEFT", x, 0)
-    x = x + b:GetWidth() + (gap or 6)
+    b.wide, b.there = math.ceil(b.label:GetStringWidth()) + 26, true
+    b:SetSize(b.wide, height or 30)
     b:SetScript("OnEnter", function(self) self.over = true; paint(self) end)
     b:SetScript("OnLeave", function(self) self.over = false; paint(self) end)
     b:SetScript("OnClick", function(self)
@@ -565,7 +566,23 @@ function K.Choice(parent, items, height, gap)
     end)
     f.buttons[i] = b
   end
-  f:SetSize(math.max(1, x - (gap or 6)), height or 30)
+  local function place()
+    local x = 0
+    for _, b in ipairs(f.buttons) do
+      b:SetShown(b.there)
+      if b.there then
+        b:ClearAllPoints()
+        b:SetPoint("LEFT", x, 0)
+        x = x + b.wide + (gap or 6)
+      end
+    end
+    f:SetSize(math.max(1, x - (gap or 6)), height or 30)
+  end
+  place()
+  function f:Offer(id, yes)
+    for _, b in ipairs(self.buttons) do if b.id == id then b.there = yes end end
+    place()
+  end
   function f:Select(id)
     self.selected = id
     for _, b in ipairs(self.buttons) do paint(b) end

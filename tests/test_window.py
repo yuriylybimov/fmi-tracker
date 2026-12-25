@@ -257,7 +257,7 @@ class Window(Base):
                      'Orakh · Horde', 'WoW Forever', 'No prices yet'):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
-        self.assertNotIn('My gold', texts)                          # one group needs no name
+        self.assertIn('Trading', texts)                             # two groups: their names show
 
     def test_a_month_has_periods_and_a_click_changes_them(self):
         self.do("""local me = PriceHeadDB.chars[ns.char()]

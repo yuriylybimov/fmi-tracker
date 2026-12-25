@@ -232,4 +232,4 @@ local function age()
   return (s == "old" or now() - house.at > DATA_OLD) and "old" or "ok", house.at
 end
 
-ns.Prices = { age = age, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet }
+ns.Prices = { age = age, recipes = recipes, rules = rules, elsewhere = elsewhere, get = get, state = state, variants = variants, last = last, pet = pet, levelOf = levelOf }

@@ -89,7 +89,8 @@ local function itemLook(id)
   return icon or UNKNOWN, quality or 1
 end
 
-ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook }
+ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook,
+              stale = function(key) if shown and shown.key == key then changed = true end end }
 
 local function stale() changed = true end
 ns.On("PLAYER_MONEY", stale)

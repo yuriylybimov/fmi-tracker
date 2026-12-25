@@ -83,6 +83,26 @@ L.gold = {
   goldStarts = "Your gold is recorded from today on.",
 }
 
+-- 0.32.0: the window's page "Trades and expenses"
+L.trades = {
+  title = "Trades and expenses", about = "Every sale, purchase and payment of this character.", hint = "Find an item",
+  nothing = "Nothing found", empty = "No trades yet. Your sales, purchases and payments show here.",
+  all = "All", sales = "Sales", purchases = "Purchases", expenses = "Expenses",
+  item = "Item", what = "What", qty = "Qty", each = "Each", total = "Total", when = "When",
+  sale = "Sale", vendor = "Vendor", purchase = "Purchase", expense = "Expense",
+  repairs = "Repairs", flight = "Flight", trainer = "Trainer", professions = "Profession trainer", unknown = "Unknown item",
+  one = "1 record", many = "%s records", shown = "Shown here", yesterday = "Yesterday", daysAgo = "%d days ago",
+}
+
+-- 0.32.0: the window's page "Inventory"
+L.inventory = {
+  title = "Inventory", about = "What is in your bags and where it brings the most.", hint = "Find an item",
+  nothing = "Nothing found", empty = "Your bags are empty",
+  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
+  item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get", sells = "Sells a day",
+  one = "1 item in your bags", many = "%s items in your bags", without = ", %s without a price", sum = "If you sell it all",
+}
+
 -- 0.32.0: the window's page "Settings"
 L.settings = {
   title = "Settings", about = "What PriceHead shows in the game.", reset = "Reset to defaults",

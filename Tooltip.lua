@@ -980,6 +980,20 @@ function ns.Tooltip.deOf(itemId)
   local de = A.de and A.de[itemId]
   if de and tonumber(de[1]) and de[1] > 0 then return de[1], de[2] == 1 end
 end
+-- the sure sales a day of a plain item (the app's); a suffix or a level has none of its own
+function ns.Tooltip.sellsOf(itemId, link)
+  local it = pricesOf(itemId, link).it
+  return it and tonumber(it[7]) or nil
+end
+-- a caged battle pet: the price of its species, level and quality
+function ns.Tooltip.petPrice(species, level, quality)
+  local A = appData()
+  local own = type(A.pets) == "string" and ns.Prices.pet(A, species, level, quality)
+  return own and (own[1] or own[2]) or nil
+end
+ns.Tooltip.fullName = fullName
+-- a weapon or armour: it may come in several item levels
+function ns.Tooltip.isGear(itemId) return ns.Scan.isGear(itemId) and true or false end
 -- is there any disenchant data at all: without it no screen offers it
 function ns.Tooltip.hasDe()
   local de = appData().de

@@ -19,6 +19,11 @@ end
 -- only part of the disenchant results is known }. bound: the game says this very piece cannot be sold. nil: the client has
 -- not loaded the item yet
 local function pricesOf(link, bound)
+  local species, petLevel, petQuality = link:match("battlepet:(%d+):(%d+):(%d+)")
+  if species then
+    species, petLevel, petQuality = tonumber(species), tonumber(petLevel), tonumber(petQuality)
+    return { quality = petQuality, auction = not bound and ns.Tooltip.petPrice(species, petLevel, petQuality) or nil }
+  end
   local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local id = tonumber(link:match("item:(%d+)"))
   local name, _, quality, _, _, _, _, _, _, _, vendor, class, _, bind = info(link)

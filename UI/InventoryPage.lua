@@ -86,11 +86,11 @@ local function read(place)
 end
 
 -- What is in a place is read, and its prices are looked up, only after something of it changed: the things, the prices, what the
--- client has loaded, Enchanting. The window asks every second while the player's log grows.
+-- client has loaded, Enchanting; and once an hour, for a price seen at the auction house grows old. The window asks every second while the player's log grows.
 local changes, known = 0, {}
 local function stamp()
   local A = ns.appData()
-  return table.concat({ changes, ns.char(), tostring(A.items), tostring(A.at), tostring(A.away), tostring(ns.Holdings.enchants()) }, "|")
+  return table.concat({ changes, math.floor(ns.now() / 3600), ns.char(), tostring(A.items), tostring(A.at), tostring(A.away), tostring(ns.Holdings.enchants()) }, "|")
 end
 local function look(place)
   local now, k = stamp(), known[place]

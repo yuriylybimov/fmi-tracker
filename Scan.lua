@@ -85,6 +85,7 @@ local function Seen(itemId, unit, qty, goods, real)
   if real then units = qty
   elseif was and was[4] == house then real, at, units = was[5], was[6], was[7] end
   DB.live[itemId] = { math.floor(unit), qty, now(), house, real, real and at, real and units }
+  if ns.InventoryPage then ns.InventoryPage.changed() end      -- its sums are of the newest prices
   NoteSell(itemId)
   if liveN > MAX_LIVE + 200 then trimLive() end
 end
@@ -276,6 +277,7 @@ local function ReadReplicate()
     scanAt, scanState = t, nil
     -- 0.11.3: who scanned which side, so the app can check the scan against the right API house (price_check.py)
     if DB then DB.scan = { at = t, items = SCAN, char = ns.char(), faction = scanHouse, house = houseKey(scanHouse), gear = GEAR, gearIds = GEAR_IDS } end
+    if ns.InventoryPage then ns.InventoryPage.changed() end
     ns.safe(ns.CraftLine.update)                                      -- an open profession window: the new prices
     if ns.Options.get("scanmsg") then
       local items = 0

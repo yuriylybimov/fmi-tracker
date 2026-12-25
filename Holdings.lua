@@ -209,6 +209,7 @@ local function ScanBank(leaving)
   elseif ids.account.none and WOW_PROJECT_ID ~= 18 and not doubtful and not DB.accountItems and not shut("account") then
     DB.accountItems = { at = now(), items = {}, none = true }
   end
+  if ns.InventoryPage then ns.InventoryPage.changed() end
 end
 
 -- What lies in a bank ("bank" the character's, "account" the shared one): fn(bag, slot, info) for each filled slot while it is
@@ -316,7 +317,6 @@ ns.On("BANKFRAME_OPENED", function()
     if this ~= visit or not bankOpen or not DB then return end
     settled = true
     safe(ScanBank)
-    if ns.InventoryPage then ns.InventoryPage.changed() end
   end
   if C_Timer and C_Timer.After then C_Timer.After(SETTLE, settle) else settle() end
   safe(ScheduleHoldings)

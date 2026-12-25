@@ -296,6 +296,18 @@ class Bank(Pages):
         self.assertEqual(self.ev('_n'), 0)
         self.do('PriceHeadAppData.at = PriceHeadAppData.at + 1; ns.Window.open("inventory")')
         self.assertEqual(self.ev('_n'), 2)                                                               # one thing in the bags, one in the bank
+        self.do('''_t = _t + 60; C_AuctionHouse = C_AuctionHouse or {}; C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end; C_AuctionHouse.HasFullCommoditySearchResults = function() return true end
+          C_AuctionHouse.GetCommoditySearchResultInfo = function() return { unitPrice = 90000, quantity = 50 } end; fire("COMMODITY_SEARCH_RESULTS_UPDATED", 8153)''')
+        self.do('PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(self.shown(), ['Wildvine ~ Auction ~ 2 ~ 9g 00s ~ 17g 10s ~ 18+'])              # just seen at the auction house
+
+    def test_a_warband_tab_bought_while_the_page_is_open(self):
+        self.start(retail=True, more='''Enum.BankType = { Character = 0, Account = 2 }; _tabsOf = {}
+          C_Bank = { FetchPurchasedBankTabData = function(t) return t == 0 and { { ID = 6 } } or _tabsOf end, CanViewBank = function() return true end }''')
+        self.do('lay(6, {}); visit(); look("Warband")')
+        self.assertEqual(self.message(), 'You have no Warband bank tabs yet')
+        self.do('_tick = function() PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1) end; _tabsOf = { { ID = 12 } }; lay(12, { { id = 8153 } }); fire("BANK_TABS_CHANGED"); _tick(); run_timers(); _tick()')
+        self.assertEqual(len(self.shown()), 1)
 
     def test_an_open_bank_is_followed_at_once(self):
         self.start()

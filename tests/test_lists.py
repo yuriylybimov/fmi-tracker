@@ -178,6 +178,14 @@ class Trades(Base):
         self.do('type_in(kinds("Search", nil, {})[1].box, "fel"); click(button("Purchases"))')
         self.assertEqual((self.items(), self.ev('_tab.message._text')), ([], 'Nothing found'))
 
+    def test_a_row_all_does_not_list_does_not_decide_a_search_there(self):
+        self.open()
+        self.do('_rows = { { n = "Felsteel Blade", bound = true }, { n = "Unfelted Cloth" } }; '
+                '_spec = { sort = "n", filters = { { id = "all" }, { id = "bound" } }, columns = { { id = "n", by = function(r) return r.n end } }, '
+                'is = function(r, id) return (r.bound or false) == (id == "bound") end, name = function(r) return r.n end }')
+        found = lambda where: [r['n'] for r in self.ev('ns.ListPage.choose(_spec, _rows, "%s", "fel", "n", false)' % where).values()]
+        self.assertEqual((found('all'), found('bound')), (['Unfelted Cloth'], ['Felsteel Blade']))
+
     def test_an_item_has_the_games_tooltip_a_repair_has_none(self):
         self.open()
         self.do('_ids = {}; GameTooltip = CreateFrame("Frame"); GameTooltip.SetHyperlink = function(_, l) _ids[#_ids + 1] = l end; '

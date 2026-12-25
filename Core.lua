@@ -249,7 +249,7 @@ local function noteError(err)
   end
   if told[text] or toldN >= SAY_ERRORS then return end
   told[text], toldN = true, toldN + 1
-  print("|cffff8844PriceHead|r: " .. text .. " (shown once; /ph status has the last one)")
+  print("|cffff8844PriceHead|r: " .. text .. " (shown once; /ph debug has the last one)")
 end
 local function safe(fn, ...)
   local ok, err = pcall(fn, ...)

@@ -71,6 +71,11 @@ class Inventory(Base):
         self.do('''_say = {}; for _, r in ipairs(_tab.rows) do local z = r.zones[5]
           if r:IsShown() and z and z:IsShown() then z._h.OnEnter(z); _say[#_say + 1] = find(PriceHeadWindow, function(k) return k._kind == "FontString" and k:IsVisible() and (k._text or ""):find("=") end)._text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""); z._h.OnLeave(z) end end''')
         self.assertEqual(list(self.ev('_say').values()), ['10 × 35s 19c − 5% = 3g 34s', '1 × 90s+ = 90s+', '14 × 1s 33c = 18s 62c'])
+        self.open('{ { id = 210, n = 200 } }', 'PriceHeadAppData.items[210] = { 12599, 12599, 9, 9 }')
+        self.do('_z = _tab.rows[1].zones[5]; _z._h.OnEnter(_z)')
+        said = self.ev('find(PriceHeadWindow, function(k) return k._kind == "FontString" and k:IsVisible() and (k._text or ""):find("=") end)._text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")')
+        self.assertEqual(said[0] if isinstance(said, tuple) else said, '200 × 1g 25s 99c − 5% = 239g 38s')          # the copper too: else they do not make the sum
+        self.do('_z._h.OnLeave(_z)')
         self.assertFalse(self.ev('find(PriceHeadWindow, function(k) return k._kind == "FontString" and k:IsVisible() and (k._text or ""):find("=") end)'))
 
     TIP = '''_tip = {}; GameTooltip = CreateFrame("Frame"); GameTooltip:Hide(); GameTooltip._width, GameTooltip._height = 300, 200
@@ -88,6 +93,12 @@ class Inventory(Base):
         self.do('_slots[0][2] = { id = 2592 }; over(1, true)')                       # it was moved a moment ago: still the same item
         self.assertEqual(self.ev('_tip[2]'), 'item:14121::::::1002')
         self.well()
+
+    def test_a_pets_tooltip_goes_when_an_item_takes_its_row(self):
+        self.open('{ { id = 2592 } }', '')
+        self.do(self.TIP + '; BattlePetTooltip = CreateFrame("Frame"); BattlePetTooltip:Hide(); BattlePetToolTip_Show = function() BattlePetTooltip:Show() end; '
+                'ns.Window.tip(_tab, { link = "|Hbattlepet:39:1:3:150:12:11:0|h[Mechanical Squirrel]|h" }); _pet = BattlePetTooltip:IsShown(); ns.Window.tip(_tab, { id = 2592 })')
+        self.assertEqual((self.ev('_pet'), self.ev('BattlePetTooltip:IsShown()'), self.ev('GameTooltip:IsShown()')), (True, False, True))
 
     def test_the_tooltip_leaves_the_numbers_of_the_row_in_sight(self):
         self.open('{ { id = 2592 } }')

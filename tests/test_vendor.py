@@ -38,6 +38,12 @@ class Vendor(unittest.TestCase):
     def test_the_bags_that_change_before_the_gold_wait_for_it(self):
         self.assertEqual(self.visit('_bags[2589] = nil', BAG, 'setmoney(_money + 500)'), [('vs', '2589', '500')])
 
+    def test_two_things_bought_back_at_once_each_cost_what_the_vendor_paid(self):
+        """Shared by units, neither price would be the sale's, and a buyback would count as a purchase."""
+        back = '_bags[2770] = 25; _bags[2589] = 30; setmoney(_money - %d)'
+        self.assertEqual(sorted(self.visit(back % 180, BAG)), [('vb', '2589', '130'), ('vb', '2770', '50')])
+        self.assertEqual(sorted(self.visit(back % 600, BAG)), [('vb', '2589', '400'), ('vb', '2770', '200')])      # a vendor's own goods
+
     def test_a_repair_that_took_nothing_does_not_take_the_next_purchase(self):
         buy = '_bags[4306] = 5; setmoney(_money - 700)'
         for cost in (0, 200000):                                 # nothing broken; more than the character has

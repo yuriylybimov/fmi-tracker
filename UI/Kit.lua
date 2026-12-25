@@ -191,9 +191,16 @@ local function flat(parent, layer, color, sublevel)
 end
 
 -- A line one unit thick, but never thinner than a pixel of the screen: a small scale would drop it.
+local thins = {}                                       -- line -> its side
 local function thin(t, side)
+  thins[t] = side
   local set = PixelUtil and PixelUtil["Set" .. side]
   if set then set(t, 1, 1) else t["Set" .. side](t, 1) end
+end
+-- A pixel is another part of a unit at another scale.
+local function rescale(f, scale)
+  f:SetScale(scale)
+  for t, side in pairs(thins) do thin(t, side) end
 end
 
 -- A line along the top of a row.
@@ -374,12 +381,12 @@ function K.Window(name, hint)
     local w, h = UIParent:GetSize()
     if self.own then                                       -- the player's choice stays what it is, however small the screen
       local least, most = limits()
-      self:SetScale(math.max(least, math.min(most, self.own)))
+      rescale(self, math.max(least, math.min(most, self.own)))
       return self:Place(self.x, self.y)
     end
     -- whole on a usual screen, never over nine tenths of a small one; on a large one it grows with it, letters and all
     local fits, grown = math.min(1, 0.9 * w / WIDTH, 0.9 * h / HEIGHT), math.min(1.35, 0.66 * w / WIDTH, 0.72 * h / HEIGHT)
-    self:SetScale(math.max(fits, grown))
+    rescale(self, math.max(fits, grown))
     self:Place(self.x, self.y)
   end
   function f:SetOwnScale(scale)
@@ -434,7 +441,7 @@ function K.Window(name, hint)
   end
   local function scaled(scale, x, y)
     local w, h = UIParent:GetSize()
-    f:SetScale(scale)
+    rescale(f, scale)
     f:Place(x + WIDTH * scale / 2 - w / 2, y - HEIGHT * scale / 2 - h / 2)
   end
   local function pull()

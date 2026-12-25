@@ -96,6 +96,13 @@ class Window(Base):
             self.run_('_w = K.Window(); _w:Show()')
             self.assertAlmostEqual(self.ev('_w:GetScale()'), scale)
 
+    def test_a_thin_line_is_measured_again_at_another_scale(self):
+        """A line one unit thick is under a pixel at 0.7: some of them would not be drawn."""
+        self.screen(1970, 1238)
+        self.run_('_n = 0; PixelUtil = { SetHeight = function(t, v) t:SetHeight(v); if t == _r then _n = _n + 1 end end, SetWidth = function(t, v) t:SetWidth(v) end }; '
+                  '_w = K.Window(); _r = K.Rule(_w); _w:Show(); _n = 0; _w:SetOwnScale(0.7)')
+        self.assertEqual(self.ev('_n'), 1)
+
     def test_a_saved_place_comes_back_onto_a_smaller_screen(self):
         self.screen(1970, 1238)
         self.run_('_w = K.Window(); _w:Place(300, -200); _w:Show()')

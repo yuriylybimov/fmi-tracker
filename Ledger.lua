@@ -589,9 +589,12 @@ local function logTrade(t, dm)
     for id, q in pairs(t.sold) do Log("vs", id, itemName(id), q, dm * weight[id] / total, 0, 0) end
     return true
   elseif t.nBought > 0 and t.nSold == 0 and dm < 0 then
-    local total = 0
-    for _, q in pairs(t.bought) do total = total + q end
-    for id, q in pairs(t.bought) do Log("vb", id, itemName(id), q, (-dm) * q / total, 0, 0) end
+    -- things bought back cost what the vendor paid for them; of other goods the price of each is not known
+    local units, back = 0, 0
+    for id, q in pairs(t.bought) do units, back = units + q, back + sellPriceOf(id) * q end
+    for id, q in pairs(t.bought) do
+      Log("vb", id, itemName(id), q, back == -dm and sellPriceOf(id) * q or (-dm) * q / units, 0, 0)
+    end
     return true
   end
   return false

@@ -85,8 +85,10 @@ end
 -- How the sum came: "10 × 35s 19c − 5% = 3g 34s"
 local function countText(r)
   if not r.from then return nil end
-  local function money(copper) return K.money(copper, true, true) .. (r.least and "+" or "") end
-  return (r.from == "auction" and L.countCut or L.count):format(K.count(r.have), money(r.each), money(r.get))
+  local plus = r.least and "+" or ""
+  -- a price whole, copper too: else the numbers shown do not make the sum
+  local each = r.each >= 10000 and math.floor(r.each + 0.5) % 100 > 0 and K.purse(r.each) or K.money(r.each, true, true)
+  return (r.from == "auction" and L.countCut or L.count):format(K.count(r.have), each .. plus, K.money(r.get, true, true) .. plus)
 end
 
 local function cells(r)

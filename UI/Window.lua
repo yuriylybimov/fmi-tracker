@@ -124,6 +124,7 @@ local function tip(anchor, item)
     return
   end
   tipped = true
+  if BattlePetTooltip then BattlePetTooltip:Hide() end      -- the list moved under a still mouse: the row before may have been a pet
   GameTooltip:SetOwner(anchor, "ANCHOR_NONE")
   local link = item.link
   local species, level, quality, health, power, speed = (link or ""):match("battlepet:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)")

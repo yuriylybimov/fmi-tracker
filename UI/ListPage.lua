@@ -38,8 +38,9 @@ local function begins(name, typed)
 end
 
 -- What a search finds: every typed word, in any order, begins a word of the name: "fel" is Felcloth and Pressed Felt Robe, not
--- Lifeless. When no row at all is found so, the words are looked for anywhere. nil: nothing is looked for
-local function finder(spec, rows, text)
+-- Lifeless. When no row is found so, the words are looked for anywhere; what counts are the rows of the filter and of the first one
+-- (All): "fel" means the same under Purchases, and a bound piece All does not list decides nothing there. nil: nothing is looked for
+local function finder(spec, rows, filter, text)
   local words = {}
   for word in fold(text):gmatch("%S+") do words[#words + 1] = word end
   if #words == 0 then return nil end
@@ -57,13 +58,15 @@ local function finder(spec, rows, text)
     end
   end
   local fits = by(begins)
-  for _, row in ipairs(rows) do if fits(row) then return fits end end
+  for _, row in ipairs(rows) do
+    if fits(row) and (spec.is(row, filter) or spec.is(row, spec.filters[1].id)) then return fits end
+  end
   return by(function(name, word) return name:find(word, 1, true) ~= nil end)
 end
 
 -- The rows that fit, sorted: a new list.
 local function choose(spec, rows, filter, text, sort, down)
-  local out, place, by, fits = {}, {}, nil, finder(spec, rows, text)
+  local out, place, by, fits = {}, {}, nil, finder(spec, rows, filter, text)
   for i, row in ipairs(rows) do
     if spec.is(row, filter) and (not fits or fits(row)) then
       out[#out + 1], place[row] = row, i

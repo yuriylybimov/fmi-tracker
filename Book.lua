@@ -224,8 +224,9 @@ local function read(b, line)
     if row then
       put(b.trades, row)
       if kind == "vs" and id > 0 and x > 0 then
-        b.kept[#b.kept + 1] = { id = id, units = qty, copper = x, row = row }
-        if #b.kept > BUYBACK_KEPT then table.remove(b.kept, 1) end
+        b.kept[#b.kept + 1] = { ts = ts, id = id, units = qty, copper = x, row = row }
+        -- sales of one second have no order among them (a bag emptied at once): they leave together
+        while #b.kept > BUYBACK_KEPT and b.kept[1].ts < b.kept[#b.kept - BUYBACK_KEPT + 1].ts do table.remove(b.kept, 1) end
       end
       if kind == "as" then b.sold = true end
     end

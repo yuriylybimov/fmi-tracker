@@ -98,7 +98,7 @@ class ProfessionWindow(unittest.TestCase):
         self.run_('pick(2); pick(1)')
         self.assertIsNone(self.shown())
         self.assertEqual(len(list(self.ev('PriceHead.craftLines')(self.ev('{{id = 2589, count = 6}}'), 2770, 1).values())), 1)
-        self.run_('_said = {}; SlashCmdList.PRICEHEAD("status")')     # the tooltip keeps its line; the state names the way back
+        self.run_('_said = {}; SlashCmdList.PRICEHEAD("debug")')     # the tooltip keeps its line; the state names the way back
         self.assertIn('/ph craft on', self.ev('table.concat(_said, " ")'))
         self.run_('SlashCmdList.PRICEHEAD("craft on"); SlashCmdList.PRICEHEAD("tooltip off")')
         self.assertEqual(self.shown(), 'Craft cost: 3s\nAH profit: +1g 16s 23c')     # the tooltips have a switch of their own

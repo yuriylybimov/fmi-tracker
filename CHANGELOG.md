@@ -4,13 +4,19 @@
 - **`/ph` opens a window.** Its first page, Gold ledger, shows what this character earned and spent in 7 days, 30 days or
   since the log began, the items sold and the best seller. The chart has two views: your gold at the end of each day, and what
   your auction sales brought each day after the cut. The gold of past days is known only since 0.31.3, so the sales come first
-  until a week of it is recorded; the window remembers your choice. Drag it by its header, Escape closes it.
-  The lines `/ph` used to print are in `/ph status`.
+  until a week of it is recorded; the window remembers your choice. Drag it by its header, Escape closes it. The corner at the bottom right makes the
+  whole window larger or smaller, for all your characters; a double-click brings the usual size back. It always opens in the
+  middle, on this page, with nothing searched.
+- **`/ph status` is short now**: the version, how old the prices are, the last auction house scan, how much is recorded and
+  whether there was an error. What it used to print, with the last lines of the log, is in `/ph debug`.
+- **App prices are called old after 3 hours**, not after one.
+- **What you sell to a vendor and buy back is no longer counted** as a sale and a purchase. The log itself is not changed.
 - **Trades and expenses** lists every sale, purchase and payment of this character, with a search, filters and sorting. A
-  sale is what is left after the auction house's cut.
+  search goes by the beginning of words, in any order. An item shows the game's own tooltip. A sale is what is left after the auction house's cut.
 - **Inventory** shows what is in your bags and where it brings the most: the auction house after its 5% cut, the vendor, or
-  disenchanting where its value is known. Bound pieces are never sent to the auction house, and suffixes, item levels and ranks have
-  rows of their own. What has no price stays in the list and is left out of the total. The bank is not counted.
+  disenchanting, when this character has Enchanting and the value is known. The mouse over a sum shows how it came. Suffixes, item
+  levels and ranks have rows of their own. Bound pieces a vendor buys are under Soulbound with a total of their own; what
+  nobody buys is not listed. What you could sell but has no known price stays, without a sum. The bank is not counted.
 - **Settings** has a switch for each thing PriceHead shows in the chat, the item tooltip, the profession window and the
   auction house, and an example of what you will see. A change works at once.
 - **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it
@@ -18,13 +24,13 @@
   the cheapest lot is known, the price and age of the scan or the app stay, unless even the cheapest lot costs more. The
   tooltip, the chat and the craft cost take the price from one place, and gear in the bags follows the same rule.
 - **The chat says what your loot is worth**: "You receive loot: [Wildvine]x2. · 3g 28s auction". It is the most the whole
-  stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known. The
+  stack brings: the auction house (weighed after its 5% cut), the vendor, or disenchanting where its data is known and the character has Enchanting. The
   game's own line stays as it was. `/ph loot off` turns it off. **Restart the game after this update**: `/reload` does not
   load new files.
 - **Gold taken from the mail is saved at once.** Until now the saved amount waited for a change in the bags, so the app
   could show less gold than the character had.
 - **Mails that old versions wrote twice (before 0.28.2) are counted once** in the window. The log itself is not changed.
-- `/ph status` shows the last entries whole: the chat took parts of them for its own codes.
+- `/ph debug` shows the last entries whole: the chat took parts of them for its own codes.
 
 ## 0.31.3 (24 Dec 2026)
 - **The addon now remembers how much gold each character had on every day you played.** Until now it kept only the latest

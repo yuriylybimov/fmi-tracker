@@ -28,7 +28,7 @@ class Settings(unittest.TestCase):
         self.do(R.PRELUDE + FIND)
         self.do('PriceHeadDB = nil')
         self.lua.globals().ns = R.load_addon(self.lua)
-        self.do('fire("ADDON_LOADED", "PriceHead"); fire("PLAYER_LOGIN"); _said = {}')
+        self.do('fire("ADDON_LOADED", "PriceHead"); fire("PLAYER_LOGIN"); _said = {}; PriceHeadDB.chars[ns.char()].prof = { [333] = 1 }')
 
     def open(self, de=True):
         self.do('PriceHeadAppData = { at = ns.now(), house = "H", region = "eu", items = { [1] = { 1 } }, de = { %s } }' % ('[1] = { 5, 1 }' if de else ''))
@@ -143,6 +143,14 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.ev('sample(1) .. sample(2)'), before)
         self.assertEqual(self.ev('kinds("Number", nil, {})[1].box:GetText()'), '0')
         self.assertIs(self.ev('PriceHeadDB.opt.autosync'), True)                       # not a setting of this page
+
+    def test_without_enchanting_the_chat_offers_no_disenchanting_the_tooltip_still_does(self):
+        self.do('PriceHeadDB.chars[ns.char()].prof = { [171] = 5 }')
+        self.open()
+        self.do('_shown = 0; for _, c in ipairs(kinds("Check", nil, {})) do if c.label._text == "Disenchant value" and c:IsShown() then _shown = _shown + 1 end end')
+        self.assertEqual(self.ev('_shown'), 1)
+        self.assertIn('40s auction', self.chat()[1])
+        self.assertIn('Disenchant', self.tip())
 
     def test_without_disenchant_data_nothing_promises_it(self):
         self.open(de=False)

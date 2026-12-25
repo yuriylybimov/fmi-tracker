@@ -214,8 +214,8 @@ end
 
 -- Builds the page on `page`, a frame of the window; returns what fills it again.
 local function build(page)
-  local days = 30                                      -- 0 is the whole record
-  local fill
+  local USUAL = 30                                     -- the days it opens with; 0 is the whole record
+  local days, fill = USUAL, nil
   K.Label(page, 17.5, "white", L.title, "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
   K.Label(page, 12.5, "faint", L.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
   local choice = K.Choice(page, { { id = 7, label = L.days:format(7) }, { id = 30, label = L.days:format(30) }, { id = 0, label = L.all } })
@@ -229,6 +229,8 @@ local function build(page)
     cards[i]:SetWidth(wide)
     cards[i]:SetPoint("TOPLEFT", (i - 1) * (wide + 11), -49)
   end
+  local best                                           -- the id of the best seller
+  cards[4].onTip = function(anchor, on) ns.Window.tip(anchor, on and best and { id = best } or nil) end
 
   local card = K.Card(page)
   card:SetPoint("TOPLEFT", 0, -142)
@@ -260,6 +262,7 @@ local function build(page)
       local d = v and v.cards[i] or {}
       local icon, quality
       if d.item then icon, quality = ns.Window.itemLook(d.id) end
+      if i == 4 then best = d.id end
       c:Set({ value = d.value, coin = COIN[d.unit], color = i == 3 and "white" or nil, note = d.note, icon = icon, quality = quality })
     end
     if v then sum:Set(v.sum, COIN[v.unit]) end
@@ -272,8 +275,11 @@ local function build(page)
     parts:Set(rows)
     chart:SetData(v and chartOf(v) or nil)
   end
-  return fill
+  return fill, function()
+    days = USUAL
+    choice:Select(days)
+  end
 end
 
 ns.GoldPage.build = build
-ns.Window.add({ key = "gold", label = L.title, group = "mine", build = build })
+ns.Window.add({ key = "gold", label = L.title, build = build })

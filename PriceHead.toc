@@ -27,6 +27,6 @@ UI/Kit.lua
 UI/Window.lua
 UI/ListPage.lua
 UI/GoldPage.lua
-UI/TradesPage.lua
 UI/InventoryPage.lua
+UI/TradesPage.lua
 UI/SettingsPage.lua

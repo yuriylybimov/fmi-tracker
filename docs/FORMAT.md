@@ -31,6 +31,7 @@ PriceHeadDB = {
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "off", loot = false, lootMin = 5000 },   -- how saving is offered; the settings away from their
   -- defaults only (0.32.0; the list is in Options.lua). `scan` was "on" | "off" before 0.32.0, now false when off
+  -- size = 1.1: the scale the player gave the window, missing: the screen's; chart = "gold" | "sales": what the Gold ledger shows (0.32.0)
   live = { [itemId] = { copper, quantity, ts, house, real, real ts, real units } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
   -- 0.32.0: real = the price at 15 % of the units, from the last search of which every row was loaded, with its own time and
   -- units; nil without one. A later sighting of the lowest lot alone keeps it.
@@ -133,6 +134,9 @@ PriceHead.addPrices{ house = "Twisting Nether", faction = "Horde", region = "EU"
 | `ab` | auction purchase (buyer invoice) | units | price paid for all units | 0 | 0 |
 | `vs` | vendor sale | units | copper received | 0 | 0 |
 | `vb` | vendor purchase | units | copper paid | 0 | 0 |
+
+A `vb` may be a buyback: the same character sold that item to a vendor at that very price among its last twelve such sales. The
+window and the app then count neither line (tests/buyback_examples.json); the log keeps both.
 | `cb` (0.27.0) | purchase by mail, cash on delivery, written when the gold has gone. A mail with different items: item 0, the names joined by a comma, units 1 | units | copper paid | 0 | 0 |
 | `rp` / `tx` / `tr` | repair / flight / trainer | 1 | copper paid | 0 | 0 |
 | `ae` / `ac` (0.14.0) | auction back unsold: expired / cancelled (the mail with the item) | units | 0 | 0 | when the mail was sent (estimated from its days left; an auction house mail lasts 30 days) |

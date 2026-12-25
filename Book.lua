@@ -6,6 +6,7 @@
 --   ns.Book.ledger(days)  what the page shows: the period, and before the first known gold what the log alone tells
 --   ns.Book.readTwice(log, char)   { [place in the log] = true } of the mails an old PriceHead wrote twice: rows() and
 --                         period() leave them out, the log itself stays as it is
+-- What was sold to a vendor and bought back is in none of the answers (buyback below).
 -- Both answers are this file's own tables: read them, never change them.
 local _, ns = ...
 local DB
@@ -127,6 +128,7 @@ local book                 -- what is read of DB.log for one character; every li
 
 local function newBook(log, char)
   return { log = log, n = 0, char = char, twice = readTwice(log, char),
+           kept = {},          -- the sales a vendor still keeps to be bought back
            trades = {}, moves = {}, deposits = {}, sales = {}, uncounted = {}, looks = {},
            ids = {},           -- name -> the only item id the log has for it; false: it has several
            nameless = {} }     -- name -> the rows that came without an id
@@ -149,6 +151,42 @@ local function learn(b, name, id)
   if known then id = nil end
   b.ids[name] = id or false
   for _, row in ipairs(b.nameless[name] or {}) do row.id = id end
+end
+
+-- A purchase from a vendor of a thing sold to one at that very price, among the last twelve sales not bought back yet, is
+-- that sale taken back: neither income nor a purchase (a vendor's own goods cost more than it pays for them). Of a sale
+-- bought back in part the rest stays. The site's rule: fmi/collect/tracker.py, drop_buybacks, on the same
+-- tests/buyback_examples.json.
+local BUYBACK_KEPT = 12
+
+local function without(list, row)
+  for i = #list, 1, -1 do
+    if list[i] == row then table.remove(list, i) return end
+  end
+end
+
+-- true: the purchase `e` was one, and its sales are taken out of the book
+local function buyback(b, e)
+  local need, taken = e.qty, {}
+  for i = #b.kept, 1, -1 do
+    local s = b.kept[i]
+    if need > 0 and s.id == e.id and math.abs(s.copper * e.qty - e.copper * s.units) < s.units then
+      local qty = math.min(need, s.row.qty)
+      taken[#taken + 1], need = { s = s, qty = qty }, need - qty
+    end
+  end
+  if need > 0 then return false end
+  local left = e.copper
+  for i, t in ipairs(taken) do
+    local row = t.s.row
+    local part = i == #taken and left or math.floor(e.copper * t.qty / e.qty + 0.5)
+    left, row.qty, row.total = left - part, row.qty - t.qty, row.total - part
+    if row.qty == 0 then
+      without(b.trades, row)
+      without(b.kept, t.s)
+    else row.each = row.total / row.qty end
+  end
+  return true
 end
 
 local function read(b, line)
@@ -182,8 +220,13 @@ local function read(b, line)
     else
       row = { ts = ts, kind = kind, name = name, qty = qty, total = -x }
     end
+    if row and kind == "vb" and id > 0 and buyback(b, { id = id, qty = qty, copper = x }) then row = nil end
     if row then
       put(b.trades, row)
+      if kind == "vs" and id > 0 and x > 0 then
+        b.kept[#b.kept + 1] = { id = id, units = qty, copper = x, row = row }
+        if #b.kept > BUYBACK_KEPT then table.remove(b.kept, 1) end
+      end
       if kind == "as" then b.sold = true end
     end
   end

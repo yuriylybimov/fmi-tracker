@@ -1,6 +1,8 @@
 -- PriceHead: the window (0.32.0), /ph. It holds the pages: each says its name and how it is built (ns.Window.add), and is
--- built when it is first opened. A page is in the menu when it is ready, under the name of its group ("mine", "trading"). A closed window
--- calculates nothing; an open one follows the gold, the log and what a page asks for, at most once a second.
+-- built when it is first opened. A page is in the menu when it is ready, in the order of the .toc. A closed window
+-- calculates nothing; an open one follows the gold, the log and what a page asks for, at most once a second. It always opens
+-- afresh (owner, 25 Dec 2026): in the middle, on the first page, with nothing searched and the usual filters. Only the size the
+-- player gave it is kept, for every character (DB.opt.size), and which chart the Gold ledger shows.
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.window
@@ -14,10 +16,10 @@ local win, nav
 local changed, waited = false, 0
 local lines = 0                        -- of the log, when the window was last filled
 
--- the character and its side; the game, or on Retail the realm
+-- the character and its side; on Retail the realm
 local function place()
   local name, side = ns.char():match("^[^%s-]+") or "", UnitFactionGroup and select(2, UnitFactionGroup("player")) or ""
-  return side ~= "" and L.who:format(name, side) or name, WOW_PROJECT_ID == 18 and L.forever or (GetRealmName and GetRealmName()) or L.retail
+  return side ~= "" and L.who:format(name, side) or name, WOW_PROJECT_ID ~= 18 and GetRealmName and GetRealmName() or nil
 end
 
 local function refresh()
@@ -35,7 +37,7 @@ local function show(key)
       page.get = page.get or K.BuildOnce(function(track)
         local f = track(CreateFrame("Frame", nil, win.page))
         f:SetAllPoints(win.page)
-        page.fill = page.build(f)
+        page.fill, page.reset = page.build(f)
         return f
       end)
       local f = page.get()
@@ -47,17 +49,25 @@ local function show(key)
   end
 end
 
+-- What the next opening finds. A window hidden with the whole interface (Alt-Z, a film) is still open.
+local function closed()
+  if win:IsShown() then return end
+  win:Place()
+  for _, page in ipairs(pages) do if page.reset then ns.safe(page.reset) end end
+  if shown then show(pages[1].key) end
+end
+
 local make = K.BuildOnce(function(track)
-  win = track(K.Window(NAME))
-  local at = type(ns.DB().opt.win) == "table" and ns.DB().opt.win or {}
-  win:Place(at.x, at.y)
-  function win.onMoved(x, y) ns.DB().opt.win = { x = x, y = y } end
+  win = track(K.Window(NAME, L.resize))
+  win:SetOwnScale(tonumber(ns.DB().opt.size))
+  function win.onSized(scale) ns.DB().opt.size = scale end
   nav = K.Nav(win.side)
   local items = {}
-  for i, page in ipairs(pages) do items[i] = { id = page.key, label = page.label, group = L.groups[page.group], bottom = page.bottom } end
+  for i, page in ipairs(pages) do items[i] = { id = page.key, label = page.label, bottom = page.bottom } end
   nav:SetItems(items)
   function nav.onSelect(key) show(key); refresh() end
   win:HookScript("OnShow", function() ns.safe(refresh) end)
+  win:HookScript("OnHide", function() ns.safe(closed) end)
   win:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
     if waited >= EVERY and #ns.DB().log ~= lines then changed = true end          -- a sale is logged before its gold is taken
@@ -91,7 +101,47 @@ local function itemLook(id)
   return icon or UNKNOWN, quality or 1
 end
 
-ns.Window = { add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook, ask = ask,
+-- ---------------------------------------------------------------- the game's own tooltip
+-- Where it stands: left of the icon, over the menu, so that the numbers of the row stay in sight; with no room there under the row,
+-- or over it at the foot of the screen. Its width is known only once it is shown.
+local function beside(tip, anchor)
+  local ours, its = anchor:GetEffectiveScale(), tip:GetEffectiveScale()
+  tip:ClearAllPoints()
+  if (anchor:GetLeft() or 0) * ours >= (tip:GetWidth() + 8) * its then tip:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -6, 0)
+  elseif (anchor:GetBottom() or 0) * ours >= (tip:GetHeight() + 8) * its then tip:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+  else tip:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 4) end
+end
+
+-- item: { bag =, slot = } that very piece, while it still lies there; else { link = } or { id = }. nil: nothing any more
+local tipped
+local function tip(anchor, item)
+  if not item then
+    if tipped then
+      GameTooltip:Hide()
+      if BattlePetTooltip then BattlePetTooltip:Hide() end
+    end
+    tipped = nil
+    return
+  end
+  tipped = true
+  GameTooltip:SetOwner(anchor, "ANCHOR_NONE")
+  local link = item.link
+  local species, level, quality, health, power, speed = (link or ""):match("battlepet:(%d+):(%d+):(%d+):(%d+):(%d+):(%d+)")
+  if species then                                      -- a caged pet has a tooltip of its own, placed by the item's
+    if not BattlePetToolTip_Show then return end
+    GameTooltip:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -6, 0)
+    BattlePetToolTip_Show(tonumber(species), tonumber(level), tonumber(quality), tonumber(health), tonumber(power), tonumber(speed), link:match("|h%[(.-)%]|h"))
+    if BattlePetTooltip then beside(BattlePetTooltip, anchor) end
+    return
+  end
+  local there = item.bag and C_Container.GetContainerItemInfo(item.bag, item.slot)
+  if there and there.itemID == item.id and there.hyperlink == link then GameTooltip:SetBagItem(item.bag, item.slot)
+  else GameTooltip:SetHyperlink(link and link:match("|H(item:.-)|h") or "item:" .. item.id) end
+  GameTooltip:Show()
+  beside(GameTooltip, anchor)
+end
+
+ns.Window = { tip = function(anchor, item) ns.safe(tip, anchor, item) end, add = function(page) pages[#pages + 1] = page end, open = open, toggle = toggle, itemLook = itemLook, ask = ask,
               stale = function(key) if shown and shown.key == key then changed = true end end }
 
 local function stale() changed = true end

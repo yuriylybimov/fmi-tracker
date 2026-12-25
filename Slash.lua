@@ -6,9 +6,10 @@ local safe, appData = ns.safe, ns.appData
 local agoText = ns.Tooltip.agoText
 
 SLASH_PRICEHEAD1 = "/ph"                         -- 0.15.0: PriceHead
--- 0.32.0: /ph opens the window (UI/Window.lua). /ph status is the state in three lines, what to do first (save, start the
--- app), a fourth with the way back for each switch away from its default, then the details and the last entries. /ph help
--- (also ?, or a word it does not know) lists every command by what it does, with each switch as it is now.
+-- 0.32.0: /ph opens the window (UI/Window.lua). /ph status is for the player: the version, the age of the prices, the last
+-- scan, how much is recorded and whether there was an error. /ph debug has the rest, for a bug report: what waits to be saved,
+-- each switch away from its default with the way back, the counters and the last lines of the log. /ph help (also ?, or a word
+-- it does not know) lists every command by what it does, with each switch as it is now.
 local function scanText()
   local S, wait = ns.L.state, ns.Scan.nextIn()
   return wait and S.scanIn:format(wait) or S.scanReady
@@ -30,6 +31,21 @@ local function appText()
   local house, region = tostring(A.house or "?"), tostring(A.region or ""):upper()
   if ns.Prices.age() == "old" then return S.appOld:format(house, region, agoText(A.at or 0)) end
   return S.app:format(house, region, n, agoText(A.at or 0))
+end
+
+local function Status()
+  local S, A = ns.L.state, appData()
+  local fresh, at = ns.Prices.age()
+  local own = A.items and not A.public and not A.away
+  local prices = appText()
+  if own then prices = (fresh == "old" and S.pricesOld or S.prices):format(tostring(A.house or "?"), tostring(A.region or ""):upper(), agoText(at or 0)) end
+  local scan, n, last = ns.Scan.last(), #ns.Book.rows(), DB.err and DB.err[#DB.err]
+  local who = ns.char():match("^[^%s-]+") or ""
+  print("|cff66ccffPriceHead " .. ns.VERSION .. "|r")
+  print("  " .. prices)
+  print("  " .. (scan and S.scanned:format(agoText(scan)) or ns.Options.get("scan") and S.notScanned or S.scanOff))
+  print("  " .. (n == 1 and S.recordedOne:format(who) or S.recorded:format(who, ns.Tooltip.count(n))))
+  print("  " .. (last and S.error:format(agoText(last.last)) or S.noError))
 end
 
 local function State()
@@ -65,6 +81,7 @@ local function Help()
     H.scan:format(onoff(ns.Options.get("scan"))),
     H.scanmsg:format(onoff(ns.Options.get("scanmsg"))),
     H.status,
+    H.debug,
   }) do print(line) end
 end
 
@@ -135,7 +152,8 @@ SlashCmdList["PRICEHEAD"] = function(msg)
     return
   end
   if msg == "" then ns.Window.toggle() return end
-  if msg ~= "status" then Help() return end
+  if msg == "status" then Status() return end
+  if msg ~= "debug" then Help() return end
   State()
   local n = #DB.log
   print("|cff66ccffPriceHead " .. ns.VERSION .. "|r: " .. n .. " entries (written to the file on /reload or logout). Mails looked at: " .. ns.stats.mails .. ", auction invoices found: " .. ns.stats.invoices .. ".")

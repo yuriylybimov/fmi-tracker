@@ -110,10 +110,10 @@ class Window(Base):
 
     def test_dragging_tells_the_place_in_the_screens_units(self):
         self.screen(1024, 768)
-        self.run_('_w = K.Window(); _w:Show(); _w.onMoved = function(x, y) _at = { x, y } end; '
+        self.run_('_w = K.Window(); _w:Show(); '
                   '_w.head._h.OnDragStart(_w.head); _w._cx, _w._cy = (512 + 20) / _w:GetScale(), (384 - 30) / _w:GetScale(); '
                   '_w.head._h.OnDragStop(_w.head)')
-        self.assertEqual(tuple(self.ev('_at').values()), (20, -30))
+        self.assertEqual((self.ev('_w.x'), self.ev('_w.y')), (20, -30))
 
     def test_hiding_it_ends_a_drag_and_only_a_drag(self):
         self.run_('_w = K.Window(); _n = 0; _w.StopMovingOrSizing = function() _n = _n + 1 end; _w._cx, _w._cy = 683, 384; '
@@ -222,13 +222,22 @@ class Bars(Base):
         self.assertIsNone(self.ev('_b.bars[1].fill._slice'))                          # no corners on one pixel
 
     def test_a_few_days_are_thin_bars_with_their_days_under_them(self):
-        self.chart([50] * 7, ', first = "18 Dec", middle = "21 Dec", last = "Today"')
-        for i, day in ((1, 'first'), (4, 'middle'), (7, 'last')):
+        self.chart([50] * 5, ', first = "18 Dec", middle = "21 Dec", last = "Today"')
+        for i, day in ((1, 'first'), (3, 'middle'), (5, 'last')):
             left = self.ev('_b.bars[%d]._points[1][2] + _b.bars[%d].fill._points[1][2]' % (i, i))
             self.assertEqual(self.ev('_b.bars[%d].fill:GetWidth()' % i), 32)
             self.assertEqual((left + 16, self.ev('_b.bars[%d].center' % i)), (self.ev('_b.%s._points[1][4]' % day),) * 2)
         self.chart([50] * 30, ', first = "26 Nov"')
         self.assertEqual(self.ev('_b.first._points[1][1]'), 'LEFT')
+
+    def test_a_week_fills_the_whole_width(self):
+        self.chart([50] * 7, ', first = "18 Dec", last = "Today"')
+        self.assertEqual(self.ev('_b.bars[1]._points[1][2]'), 0)
+        self.assertEqual(self.ev('_b.bars[7]._points[1][2] + _b.bars[7]:GetWidth()'), 740)
+        self.assertGreater(self.ev('_b.bars[4].fill:GetWidth()'), 0.7 * 740 / 7)
+        self.assertEqual(self.ev('_b.last._points[1][4]'), self.ev('_b.bars[7].center'))
+        self.chart([50] * 14)
+        self.assertEqual(self.ev('_b.bars[14]._points[1][2] + _b.bars[14]:GetWidth()'), 740)
 
     def test_the_hover_card_turns_left_near_the_right_edge(self):
         self.chart([50] * 30)
@@ -297,7 +306,7 @@ class Media(unittest.TestCase):
     def test_every_file_the_kit_names_is_there_and_no_other(self):
         code = (ROOT / 'UI/Kit.lua').read_text(encoding='utf-8')
         named = set(re.findall(r'"([\w-]+\.ttf)"', code)) - {'2002.ttf'}
-        named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Base10|Bar|Block|Close|Sign|Knob|Tick|Find|Down|Fill10|Line10|Fill13|Fill11|Fill3|Line3)\b', code)}
+        named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Base10|Bar|Block|Close|Sign|Knob|Tick|Find|Down|Grip|Fill10|Line10|Fill13|Fill11|Fill3|Line3)\b', code)}
         named |= {f'{kind}{r}.tga' for r in re.findall(r'panel\(\w+, (\d+)', code) for kind in ('Fill', 'Line')}
         self.assertEqual({p.name for p in (ROOT / 'Media').iterdir() if p.name[0] != '.'}, named | {'OFL.txt'})
 

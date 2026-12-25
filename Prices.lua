@@ -218,8 +218,9 @@ local function elsewhere(A)
 end
 
 -- How old the prices of this character's auction house are: "ok", "old" (there are newer ones to get) or "none"; and when
--- they are from. The app writes them all the time, PriceHead Data comes once a day.
-local APP_OLD, DATA_OLD = 3600, 2 * 86400
+-- they are from. The app writes them all the time, PriceHead Data comes once a day. An app that is a few hours behind is no
+-- reason to start it (owner, 25 Dec 2026: 3 hours, not one).
+local APP_OLD, DATA_OLD = 3 * 3600, 2 * 86400
 local function age()
   local A = ns.appData()
   if A.away then return "none" end

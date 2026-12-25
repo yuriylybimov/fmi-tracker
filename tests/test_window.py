@@ -195,12 +195,12 @@ class Age(Base):
         got = self.lua.eval('ns.Prices.age()')
         return got if isinstance(got, tuple) else (got, None)
 
-    def test_the_app_prices_are_old_after_an_hour_and_none_is_none(self):
+    def test_the_app_prices_are_old_after_three_hours_and_none_is_none(self):
         self.lua.execute('_n = ns.now()')
         data = '{ at = _n - %d, house = "H", region = "eu", items = { [1] = { 1 } } }'
         now = self.lua.eval('_n')
-        self.assertEqual(self.age(data % 3600), ('ok', now - 3600))
-        self.assertEqual(self.age(data % 3601), ('old', now - 3601))
+        self.assertEqual(self.age(data % 10800), ('ok', now - 10800))
+        self.assertEqual(self.age(data % 10801), ('old', now - 10801))
         self.assertEqual(self.age('nil'), ('none', None))
 
 
@@ -241,8 +241,7 @@ class Window(Base):
         self.ph()
         self.assertIs(self.ev('PriceHeadWindow:IsShown()'), False)
         self.ph('status')
-        self.assertIn('full scan: ready', self.said())
-        self.assertIn('entries', self.said())
+        self.assertIn('No errors', self.said())
         self.assertIs(self.ev('PriceHeadWindow:IsShown()'), False)
 
     def test_escape_knows_it_once(self):
@@ -254,10 +253,13 @@ class Window(Base):
         self.ph()
         texts = self.texts()
         for text in ("Torak's gold", '1,284', 'Your first day. Each sale and each day you play adds to this chart.', 'No auction sales yet',
-                     'Torak · Horde', 'WoW Forever', 'No prices yet'):
+                     'Torak · Horde', 'No prices yet'):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
-        self.assertIn('Trading', texts)                             # two groups: their names show
+        for text in ('WoW Forever', 'Trading', 'My gold'):          # the game is known, and four pages need no groups
+            self.assertNotIn(text, texts)
+        self.assertEqual([t for t in texts if t in ('Gold ledger', 'Inventory', 'Trades and expenses', 'Settings')][:4],
+                         ['Gold ledger', 'Inventory', 'Trades and expenses', 'Settings'])
 
     def test_a_month_has_periods_and_a_click_changes_them(self):
         self.do("""local me = PriceHeadDB.chars[ns.char()]
@@ -290,23 +292,135 @@ class Window(Base):
         self.do('UIParent._width = 1300; fire("DISPLAY_SIZE_CHANGED")')
         self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.9, 3)
 
-    def test_the_header_has_no_empty_silver(self):
-        self.do('GetMoney = function() return 870037 end')
-        self.ph()
-        self.assertIn('87|cffeda94bg|r', self.texts())
+    def test_the_header_has_the_whole_purse_and_on_retail_the_realm(self):
+        for copper, text in ((870160, '87g 1s 60c'), (12840000, '1,284g 0s 0c'), (870005, '87g 0s 5c'), (805, '8s 5c'), (7, '7c'), (0, '0c')):
+            self.do('GetMoney = function() return %d end; ns.Window.open("gold")' % copper)
+            self.assertEqual(self.ev('PriceHeadWindow.gold.label._text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")')[0], text)
+        self.do('WOW_PROJECT_ID = 1; GetRealmName = function() return "Example Realm" end; ns.Window.open("gold")')
+        self.assertIn('Example Realm', self.texts())
+        self.assertIs(self.ev('PriceHeadWindow.who._points[1][2] == PriceHeadWindow.where'), True)
+        self.do('WOW_PROJECT_ID = 18; ns.Window.open("gold")')
+        self.assertIs(self.ev('PriceHeadWindow.who._points[1][2] == PriceHeadWindow.prices'), True)          # no gap where a realm would be
 
-    def test_the_place_is_remembered_and_brought_back_to_a_smaller_screen(self):
-        self.do('UIParent._width, UIParent._height = 1970, 1238')
+    def test_the_best_seller_has_the_games_tooltip(self):
+        self.do(self.FIND + '''; _ids = {}; GameTooltip = CreateFrame("Frame"); GameTooltip.SetHyperlink = function(_, l) _ids[#_ids + 1] = l end
+          PriceHeadDB.log[1] = ("%d|as|2589|Linen Cloth|2|10000|500|0|%s"):format(ns.now() - 60, ns.char()); ns.Window.open("gold")
+          _z = find(PriceHeadWindow, function(k) return rawget(k, "kitKind") == "Counter" and k.zone:IsShown() end).zone; _z._h.OnEnter(_z)''')
+        self.assertEqual(list(self.ev('_ids').values()), ['item:2589'])
+        self.do('_z._h.OnLeave(_z)')
+        self.assertFalse(self.ev('GameTooltip:IsShown()'))
+
+    FIND = """function find(w, test) for _, k in ipairs(w._kids or {}) do if test(k) then return k end; local f = find(k, test); if f then return f end end end
+      function button(text) return find(PriceHeadWindow, function(k) return k._kind == "Button" and type(rawget(k, "label")) == "table" and k.label._text == text and k:IsVisible() end) end
+      function kind(name) return find(PriceHeadWindow, function(k) return rawget(k, "kitKind") == name and k:IsVisible() end) end"""
+
+    def test_it_opens_afresh_every_time(self):
+        """Owner, 25 Dec 2026: in the middle, on the Gold ledger, with nothing searched and the usual filters and sorting."""
+        self.do(self.FIND)
+        self.do("""for d = 20, 1, -1 do PriceHeadDB.log[#PriceHeadDB.log + 1] = ("%d|as|2589|Linen Cloth|2|10000|500|0|%s"):format(ns.now() - d * 86400, ns.char()) end""")
         self.ph()
-        self.do('PriceHeadWindow.onMoved(300, -200)')
-        self.assertEqual((self.ev('PriceHeadDB.opt.win.x'), self.ev('PriceHeadDB.opt.win.y')), (300, -200))
-        self.lua.globals().ns = self.ns = R.load_addon(self.lua)     # /reload
+        self.do('click(button("7D")); ns.Window.open("trades"); click(button("Purchases")); type_in(kind("Search").box, "linen"); click(kind("Table").heads[1])')
+        self.do('PriceHeadWindow:Place(100, -50)')
+        self.do('_real = PriceHeadWindow._h.OnHide; _real(PriceHeadWindow)')                # hidden with the whole interface (Alt-Z): nothing changes
+        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('kind("Search").box:GetText()')), (100, 'linen'))
+        self.ph()
+        self.ph()
+        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (0, 0))
+        self.assertIn('Items sold', self.texts())
+        self.assertEqual(self.ev('kind("Choice").selected'), 30)
+        self.do('ns.Window.open("trades")')
+        self.assertEqual((self.ev('kind("Choice").selected'), self.ev('kind("Search").box:GetText()'), self.ev('kind("Search").hint:IsShown()')), ('all', '', True))
+        self.assertEqual([self.ev('kind("Table").heads[%d].arrow:IsShown()' % i) for i in (1, 6)], [False, True])
+        self.assertEqual(self.ev('kind("Table").count'), 20)
+
+    def drag(self, dx, dy):
+        """The corner, pulled by so much of the screen."""
+        self.do('_g = PriceHeadWindow.grip; _mouse = { 1000, 200 }; _g._h.OnMouseDown(_g, "LeftButton"); _mouse = { 1000 + %f, 200 + %f }; _g._h.OnUpdate(_g); _g._h.OnMouseUp(_g)' % (dx, dy))
+
+    def edges(self):
+        s = self.ev('PriceHeadWindow:GetScale()')
+        return (self.ev('PriceHeadWindow.x') - 650 * s, self.ev('PriceHeadWindow.y') + 376 * s)
+
+    def reload(self):
+        self.lua.globals().ns = self.ns = R.load_addon(self.lua)
         self.lua.globals().fire('ADDON_LOADED', 'PriceHead')
         self.lua.globals().fire('PLAYER_LOGIN')
+
+    def test_the_corner_scales_it_and_the_size_is_kept_for_every_character(self):
+        self.do('UIParent._width, UIParent._height = 1970, 1238')
         self.ph()
-        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (300, -200))
-        self.do('UIParent._width, UIParent._height = 1500, 900; fire("UI_SCALE_CHANGED")')
-        self.assertEqual((self.ev('PriceHeadWindow.x'), self.ev('PriceHeadWindow.y')), (100, -74))
+        before = self.edges()
+        self.drag(130, -75.2)                                                              # a tenth of the window each way
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.1)
+        for a, b in zip(before, self.edges()):
+            self.assertAlmostEqual(a, b)                                                   # its top left did not move
+        self.assertAlmostEqual(self.ev('PriceHeadDB.opt.size'), 1.1)
+        self.ph()
+        self.ph()
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.1)
+        self.assertEqual(self.ev('PriceHeadWindow.x'), 0)
+        self.do('UnitFullName = function() return "Bob", "Elsewhere" end; UnitName = function() return "Bob" end')
+        self.reload()
+        self.ph()
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.1)
+        self.do('ns.Options.reset()')                                                      # the settings are not the window's size
+        self.assertAlmostEqual(self.ev('PriceHeadDB.opt.size'), 1.1)
+
+    def test_the_size_has_its_limits(self):
+        self.do('UIParent._width, UIParent._height = 1970, 1238')
+        self.ph()
+        self.drag(-3000, 3000)
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.7)
+        self.do('PriceHeadWindow:Place(-900, 600)')
+        self.drag(3000, -3000)
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.9 * 1970 / 1300)     # nine tenths of the screen come before 1.5
+        self.do('UIParent._width, UIParent._height = 4000, 3000; PriceHeadWindow:Place(-2000, 1500)')
+        self.drag(5000, -5000)
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.5)
+        self.do('UIParent._width, UIParent._height = 1970, 1238; PriceHeadWindow:SetOwnScale(1); PriceHeadWindow:Place(300, 0)')
+        before = self.edges()
+        self.drag(3000, -3000)                                                             # near the right edge: only up to it
+        self.assertAlmostEqual(self.edges()[0], before[0])
+        self.assertLessEqual(self.ev('PriceHeadWindow.x') + 650 * self.ev('PriceHeadWindow:GetScale()'), 985.001)
+
+    def test_a_smaller_screen_shrinks_it_but_the_choice_stays(self):
+        self.do('UIParent._width, UIParent._height = 1970, 1238')
+        self.ph()
+        self.drag(260, -150.4)
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.2)
+        self.do('UIParent._width, UIParent._height = 1000, 768; fire("UI_SCALE_CHANGED")')
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 0.9 * 1000 / 1300)
+        self.assertAlmostEqual(self.ev('PriceHeadDB.opt.size'), 1.2)
+        self.do('UIParent._width, UIParent._height = 1970, 1238; fire("DISPLAY_SIZE_CHANGED")')
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), 1.2)
+
+    def test_a_double_click_brings_the_size_of_the_screen_back_and_a_click_changes_nothing(self):
+        self.do('UIParent._width, UIParent._height = 1970, 1238')
+        self.ph()
+        own = self.ev('PriceHeadWindow:GetScale()')
+        self.drag(1, 0)
+        self.assertIsNone(self.ev('PriceHeadDB.opt.size'))
+        self.drag(-200, 100)
+        self.assertLess(self.ev('PriceHeadWindow:GetScale()'), own)
+        before = self.edges()
+        self.do('_g._h.OnMouseDown(_g, "LeftButton"); _g._h.OnMouseUp(_g); _g._h.OnDoubleClick(_g)')
+        self.assertIsNone(self.ev('PriceHeadDB.opt.size'))
+        self.assertAlmostEqual(self.ev('PriceHeadWindow:GetScale()'), own)
+        for a, b in zip(before, self.edges()):
+            self.assertAlmostEqual(a, b)
+
+    def test_the_corner_says_what_it_does_and_escape_ends_a_drag(self):
+        self.ph()
+        self.do('_g = PriceHeadWindow.grip; _grey = _g.icon._vertex[1]; _g._h.OnEnter(_g)')
+        self.assertIn('Drag to resize, double-click to reset', self.texts())
+        self.assertNotEqual(self.ev('_g.icon._vertex[1]'), self.ev('_grey'))
+        self.do('_g._h.OnLeave(_g)')
+        self.assertNotIn('Drag to resize, double-click to reset', self.texts())
+        self.assertEqual(self.ev('_g.icon._vertex[1]'), self.ev('_grey'))
+        self.do('_mouse = { 1000, 200 }; _g._h.OnMouseDown(_g, "LeftButton"); _mouse = { 800, 300 }; _g._h.OnUpdate(_g)')
+        self.ph()
+        self.assertIsNone(self.ev('_g._h.OnUpdate'))
+        self.assertIsNotNone(self.ev('PriceHeadDB.opt.size'))
 
     def test_it_follows_the_gold_once_a_second_and_closed_it_calculates_nothing(self):
         self.ph()
@@ -351,9 +465,9 @@ class Window(Base):
         self.ph()
         self.assertIn('Prices 12 min ago', self.texts())
         fresh = self.ev('PriceHeadWindow.prices.fill._vertex[1]')
-        self.do('PriceHeadAppData.at = ns.now() - 7200')
+        self.do('PriceHeadAppData.at = ns.now() - 14400')
         self.tick(61)
-        self.assertIn('Prices 2 h ago', self.texts())
+        self.assertIn('Prices 4 h ago', self.texts())
         self.assertNotEqual(self.ev('PriceHeadWindow.prices.fill._vertex[1]'), fresh)
 
 

@@ -153,8 +153,9 @@ local function build(page)
   end
 
   local hasDe = ns.Tooltip.hasDe
+  local function disenchants() return hasDe() and ns.Holdings.enchants() end        -- the chat's: for others it would do nothing
   local cards = {
-    group("loot", L.chat, L.chatAbout, { check("lootAh", L.auction), check("lootVendor", L.vendor), check("lootDe", L.disenchant, hasDe), quality, least }),
+    group("loot", L.chat, L.chatAbout, { check("lootAh", L.auction), check("lootVendor", L.vendor), check("lootDe", L.disenchant, disenchants), quality, least }),
     group("tooltip", L.tip, L.tipAbout, { check("tipSells", L.sells), check("tipCraft", L.craftCost), check("tipDe", L.disenchant, hasDe), check("tipTrade", L.trade) }),
     group("craft", L.craft, L.craftAbout, {}),
     group("scan", L.scan, L.scanAbout, { check("scanmsg", L.scanSays) }),

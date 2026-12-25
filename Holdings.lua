@@ -196,7 +196,13 @@ local function bagCounts()
   return counts
 end
 
-ns.Holdings = { bagCounts = bagCounts, bagSlots = bagSlots, schedule = ScheduleHoldings, mailItems = ScanMailItems }
+-- Can this character disenchant: it has Enchanting (its skill line; its English name on a client without the lines)
+local function enchants()
+  local me = DB and DB.chars[ns.char()]
+  return me and ((me.prof or {})[333] or (me.profNames or {}).Enchanting) and true or false
+end
+
+ns.Holdings = { enchants = enchants, bagCounts = bagCounts, bagSlots = bagSlots, schedule = ScheduleHoldings, mailItems = ScanMailItems }
 
 ns.On("PLAYER_ENTERING_WORLD", function() safe(ScheduleHoldings) end)
 ns.On("PLAYER_LOGOUT", function()

@@ -1,6 +1,7 @@
 -- PriceHead: the page "Inventory" (0.32.0): what is in the bags of this character and where it brings the most. The choice and the
 -- prices are those of the loot in the chat (Loot.lua), but the chat's own settings (quality, least sum, what to weigh) do not
--- count here. The bags alone: no bank.
+-- count here. The bags alone: no bank. Only what can be sold (owner, 25 Dec 2026): a bound piece has a filter and a sum of its own,
+-- what nobody takes is not here at all, and what the auction house takes without a known price stays with a dash.
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.inventory
@@ -21,9 +22,17 @@ local function nameOf(info)
   return name ~= "" and name or "#" .. info.itemID, rank
 end
 
+-- Made by magic and gone after a while: the item's data says nothing of it, only its tooltip does
+local function conjured(bag, slot)
+  if not (ITEM_CONJURED and C_TooltipInfo and C_TooltipInfo.GetBagItem) then return false end
+  local ok, data = pcall(C_TooltipInfo.GetBagItem, bag, slot)
+  for _, line in ipairs(ok and data and data.lines or {}) do if line.leftText == ITEM_CONJURED then return true end end
+  return false
+end
+
 local function rows()
-  local out, of, levels, free = {}, {}, {}, {}
-  ns.Holdings.bagSlots(function(_, _, info)
+  local found, out, of, levels, free = {}, {}, {}, {}, {}
+  ns.Holdings.bagSlots(function(bag, slot, info)
     local link = info.hyperlink
     local name, rank = nameOf(info)
     local pet, petLevel = nil, nil
@@ -35,8 +44,9 @@ local function rows()
     local row = of[key]
     if not row then
       row = { id = info.itemID, link = link, name = name, rank = rank, level = level, quality = info.quality, icon = info.iconFileID,
-              bound = bound, worthless = info.hasNoValue or false, look = table.concat({ name, rank or "", level or "" }, "|"), have = 0 }
-      of[key], out[#out + 1] = row, row
+              bound = bound, worthless = info.hasNoValue or false, look = table.concat({ name, rank or "", level or "" }, "|"), have = 0,
+              bag = bag, slot = slot }
+      of[key], found[#found + 1] = row, row
       if not bound then free[row.look] = true end
       if level then
         levels[name] = levels[name] or level
@@ -45,7 +55,7 @@ local function rows()
     end
     row.have = row.have + (info.stackCount or 1)
   end)
-  for _, row in ipairs(out) do
+  for _, row in ipairs(found) do
     -- what tells apart rows of one name: the level, and "bound" beside a free one
     row.tell = (row.level and levels[row.name] == 0 and " " .. row.level or "") .. (row.bound and free[row.look] and " " .. L.bound or "")
     local p = row.link and ns.Loot.prices(row.link, row.bound, row.worthless)
@@ -58,6 +68,8 @@ local function rows()
         if from == "auction" then row.sells = ns.Tooltip.sellsOf(row.id, row.link) end
       end
     end
+    -- what the client has not loaded yet may be anything: a free one waits in the list, a bound one is most often of no price
+    if row.from or not row.bound and (not p or p.free and not (row.worthless and conjured(row.bag, row.slot))) then out[#out + 1] = row end
   end
   return out
 end
@@ -70,20 +82,36 @@ local function sellsText(n)
   return week >= 1 and ns.L.tip.perWeek:format(week) or nil
 end
 
+-- How the sum came: "10 × 35s 19c − 5% = 3g 34s"
+local function countText(r)
+  if not r.from then return nil end
+  local function money(copper) return K.money(copper, true, true) .. (r.least and "+" or "") end
+  return (r.from == "auction" and L.countCut or L.count):format(K.count(r.have), money(r.each), money(r.get))
+end
+
 local function cells(r)
   local icon, quality = ns.Window.itemLook(r.id)
   local name = r.name .. (r.rank and " " .. r.rank or "") .. (r.tell ~= "" and "|cff949494" .. r.tell .. "|r" or "")
   local function money(copper) return copper and K.money(copper, true) .. (r.least and "+" or "") or nil end
-  return { icon = r.icon or icon, quality = r.quality or quality, name, r.from and { L[r.from], r.from == "auction" and "soft" or "pays" } or nil,
+  return { icon = r.icon or icon, quality = r.quality or quality, tip = true, hints = { [5] = countText(r) }, name, r.from and { L[r.from], r.from == "auction" and "soft" or "pays" } or nil,
            K.count(r.have), money(r.each), money(r.get), sellsText(r.sells) }
+end
+
+-- A bound piece is under Soulbound alone
+local function is(r, filter)
+  if filter == "soulbound" then return r.bound end
+  return not r.bound and (filter == "all" or r.from == filter)
+end
+local function any(list, filter)
+  for _, r in ipairs(list) do if is(r, filter) then return true end end
+  return false
 end
 
 local spec = {
   title = L.title, about = L.about, hint = L.hint, nothing = L.nothing, empty = L.empty, sort = "get",
   filters = { { id = "all", label = L.all }, { id = "auction", label = L.auction }, { id = "vendor", label = L.vendor },
-              { id = "disenchant", label = L.disenchant, when = function(list)
-                for _, r in ipairs(list) do if r.from == "disenchant" then return true end end
-              end } },
+              { id = "disenchant", label = L.disenchant, when = function(list) return any(list, "disenchant") end },
+              { id = "soulbound", label = L.soulbound, when = function(list) return any(list, "soulbound") end } },
   columns = {
     { id = "item", label = L.item, share = 0.36, first = "up", by = function(r) return ns.ListPage.fold(r.name) end },
     { id = "pays", label = L.pays, share = 0.14, first = "up", color = "soft", by = function(r) return r.from and L[r.from] end },
@@ -93,9 +121,10 @@ local spec = {
     { id = "sells", label = L.sells, share = 0.13, right = true, color = "soft", by = function(r) return r.sells end },
   },
   rows = rows,
-  is = function(r, filter) return r.from == filter end,
+  is = is,
   name = function(r) return r.name end,
   cells = cells,
+  tip = function(r) return { id = r.id, link = r.link, bag = r.bag, slot = r.slot } end,
 }
 function spec.foot(list, narrowed)
   local sum, priced, least = 0, 0, false
@@ -106,5 +135,5 @@ function spec.foot(list, narrowed)
 end
 
 ns.InventoryPage = { rows = rows, spec = spec }
-ns.Window.add({ key = "inventory", label = L.title, group = "trading", build = function(page) return ns.ListPage.build(page, spec) end })
+ns.Window.add({ key = "inventory", label = L.title, build = function(page) return ns.ListPage.build(page, spec) end })
 ns.On("BAG_UPDATE_DELAYED", function() ns.Window.stale("inventory") end)

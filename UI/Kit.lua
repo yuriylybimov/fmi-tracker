@@ -7,19 +7,26 @@
 --                                         (digits of one width, for a column); "mark": only the letters of "PriceHead"
 --   K.money(copper[, letters[, short]]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
 --                                         nil. letters: g, s and c in their colours
+--   K.purse(copper) -> text               every coin as the bags show them, the letters in their colours: 1,284g 0s 60c; "" for nil
 --   K.count(n) -> "12,345"
+--   K.Hint(host, anchor, text)            a small card with one line over the right end of `anchor`; host: the frame it is drawn
+--                                         on, one card for each. No text: it goes
 --   K.Label(parent, size, color[, text, weight]) -> font string, one line, aligned left
---   K.Window(name)                        1300 x 752, hidden, movable by its header; name: the global one, for Escape.
+--   K.Window(name, hint)                  1300 x 752, hidden, movable by its header; name: the global one, for Escape.
 --                                         :Toggle() :Place(x, y) (its centre from the screen's centre; nil: the middle)
 --                                         :Fit() (the scale for this screen; runs on every show) :SetPlace(who, where)
---                                         :SetPrices(text, "fresh" | "old" | nil) :SetGold(copper); .onMoved(x, y);
+--                                         :SetPrices(text, "fresh" | "old" | nil) :SetGold(copper)
 --                                         .side (the menu's place) .page (a page's place, 1078 x 666) .close
+--                                         .grip, the corner that scales it whole, its top left staying where it is; `hint` is
+--                                         said over it. :SetOwnScale(scale) the player's own size (nil: the screen's);
+--                                         .onSized(scale) after a drag, .onSized(nil) after a double-click
 --   K.Nav(parent)                         fills parent. :SetItems({ { id =, label =, group = name, bottom = true } ... }): the
 --                                         rows of a group come together; the names show when there are two groups. :Select(id)
 --                                         (marks it, no callback); a click selects and calls .onSelect(id)
 --   K.Card(parent)                        a dark panel with a thin border; the caller places and sizes it
 --   K.Counter(parent, caption)            a card 82 high. :Set{ value = text (nil: a grey dash), color = (gold), coin =
 --                                         "gold" | "silver" | "copper", note = text, icon = texture, quality = }
+--                                         .onTip(anchor, on): the mouse is over the icon and its note, or no more
 --   K.Sum(parent)                         the large sum over a chart. :Set(text[, coin])
 --   K.Rows(parent, width)                 a few names with a sum at the right edge, 18 high each. :Set({ { label =, text =, coin = } ... })
 --   K.Choice(parent, { { id =, label = } ... }[, height[, gap]])   buttons side by side, 30 high. :Select(id) :Offer(id, yes); a click selects
@@ -31,13 +38,15 @@
 --                                         :Allow(yes); .onChange(on)
 --   K.Number(parent, letter)              a field of up to 4 digits before "g" or "s". :Set(n) (not while it is typed in)
 --                                         :Allow(yes); .onChange(n), .onLeave(); K.Choice has :Allow(yes) too
---   K.Search(parent, hint)                a field with a glass and a cross; .onChange(text)
+--   K.Search(parent, hint)                a field with a glass and a cross; .onChange(text) :Clear() (calls nothing)
 --   K.Sample(parent, "chat" | "tooltip", width)  what the game will show, in the game's own letters and tooltip frame.
 --                                         :Set({ { left[, right[, { r, g, b }[, { r, g, b } of the right one]]] } ... });
 --                                         a tooltip also has :SetIcon(texture, r, g, b), its item in a bag slot
 --   K.Table(parent, { { id =, label =, share =, right = true, color =, money = true } ... })   a card with a head, rows 34 high and
 --                                         a foot. The first column has the icons. :SetRows(count, get) (get(i) -> { icon =,
---                                         quality =, [1] = text, [2] = text or { text, color } ... }, asked for what is seen alone)
+--                                         quality =, [1] = text, [2] = text or { text, color } ..., tip = true, hints = { [column]
+--                                         = text } }, asked for what is seen alone). tip: .onTip(anchor, i) while the mouse is over
+--                                         the icon and the name, .onTip(anchor, nil) after; hints: a line over that value
 --                                         :SetSort(id, down) (marks it); a click on a head calls .onSort(id); :Top()
 --                                         :SetFoot(text[, label, sum, color]) :SetMessage(text) (in place of the rows)
 --   K.Bars(parent)                        :SetData{ max =, bars = { { value =, title =, text =, coin =, note =, color = } ... },
@@ -53,6 +62,7 @@ ns.Kit = K
 
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 local WIDTH, HEIGHT, HEAD, SIDE = 1300, 752, 54, 188
+local LEAST, MOST = 0.7, 1.5                           -- how far the player may scale it, and never over nine tenths of the screen
 local MINUS, DASH = "\226\136\146", "\226\128\148"
 
 local function round(v) return math.floor(v + 0.5) end
@@ -159,6 +169,19 @@ function K.money(copper, letters, short)
   return (copper < 0 and n > 0 and MINUS or "") .. text
 end
 
+function K.purse(copper)
+  copper = tonumber(copper)
+  if not copper then return "" end
+  local n, text = round(copper), {}
+  for _, unit in ipairs({ { 10000, "g" }, { 100, "s" }, { 1, "c" } }) do
+    if n >= unit[1] or #text > 0 or unit[1] == 1 then
+      text[#text + 1] = thousands(math.floor(n / unit[1])) .. "|cff" .. COLORS[unit[2]] .. unit[2] .. "|r"
+      n = n % unit[1]
+    end
+  end
+  return table.concat(text, " ")
+end
+
 -- ---------------------------------------------------------------- shapes
 
 local function flat(parent, layer, color, sublevel)
@@ -209,11 +232,33 @@ local function coinOf(f, label, size)
   return t
 end
 
+local cards = {}                                       -- host -> its card
+function K.Hint(host, anchor, text)
+  local f = cards[host]
+  if not text then
+    if f then f:Hide() end
+    return
+  end
+  if not f then
+    f = CreateFrame("Frame", nil, host)
+    cards[host] = f
+    f:SetFrameLevel(host:GetFrameLevel() + 60)
+    panel(f, 6, "tip", "windowEdge")
+    f.label = K.Label(f, 13, "text")
+    f.label:SetPoint("CENTER")
+  end
+  f.label:SetText(text)
+  f:SetSize(math.ceil(f.label:GetStringWidth()) + 24, 30)
+  f:ClearAllPoints()
+  f:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 3)
+  f:Show()
+end
+
 -- ---------------------------------------------------------------- window
 
-function K.Window(name)
+function K.Window(name, hint)
   local f = CreateFrame("Frame", name, UIParent)
-  f.kitKind, f.onMoved, f.x, f.y = "Window", false, 0, 0
+  f.kitKind, f.onSized, f.own, f.x, f.y = "Window", false, false, 0, 0
   f:Hide()
   f:SetSize(WIDTH, HEIGHT)
   f:SetFrameStrata("HIGH")
@@ -266,7 +311,7 @@ function K.Window(name)
   close:SetScript("OnClick", function() f:Hide() end)
   f.close = close
 
-  -- the pills, from the right: the character's gold, the age of the prices, the game or realm, the character
+  -- the pills, from the right: the character's gold, the age of the prices, the realm (Retail), the character
   local function pill(right, gap, weight)
     local b = CreateFrame("Frame", nil, head)
     b:SetSize(1, 26)
@@ -293,13 +338,15 @@ function K.Window(name)
   function f:SetPlace(who, where)
     self.who:Set(who)
     self.where:Set(where)
+    self.who:ClearAllPoints()                            -- no realm to name: no gap where it would stand
+    self.who:SetPoint("RIGHT", (where or "") ~= "" and self.where or self.prices, "LEFT", -8, 0)
   end
   function f:SetPrices(text, state)
     self.prices:Set(text)
     self.prices.fill:SetVertexColor(K.color(state == "fresh" and "pillFresh" or state == "old" and "pillOld" or "pill"))
     self.prices.label:SetTextColor(K.color(state or "soft"))
   end
-  function f:SetGold(copper) self.gold:Set(copper and K.money(copper, true, true)) end
+  function f:SetGold(copper) self.gold:Set(K.purse(copper)) end
 
   f.side = CreateFrame("Frame", nil, f)
   f.side:SetPoint("TOPLEFT", 1, -1 - HEAD)
@@ -318,22 +365,35 @@ function K.Window(name)
     self:ClearAllPoints()
     self:SetPoint("CENTER", UIParent, "CENTER", self.x / scale, self.y / scale)
   end
+  local function limits()
+    local w, h = UIParent:GetSize()
+    local most = math.min(MOST, 0.9 * w / WIDTH, 0.9 * h / HEIGHT)
+    return math.min(LEAST, most), most
+  end
   function f:Fit()
     local w, h = UIParent:GetSize()
+    if self.own then                                       -- the player's choice stays what it is, however small the screen
+      local least, most = limits()
+      self:SetScale(math.max(least, math.min(most, self.own)))
+      return self:Place(self.x, self.y)
+    end
     -- whole on a usual screen, never over nine tenths of a small one; on a large one it grows with it, letters and all
     local fits, grown = math.min(1, 0.9 * w / WIDTH, 0.9 * h / HEIGHT), math.min(1.35, 0.66 * w / WIDTH, 0.72 * h / HEIGHT)
     self:SetScale(math.max(fits, grown))
     self:Place(self.x, self.y)
   end
+  function f:SetOwnScale(scale)
+    self.own = type(scale) == "number" and scale > 0 and scale or false
+    self:Fit()
+  end
   function f:Toggle() self:SetShown(not self:IsShown()) end
 
   local function stop()
     f:StopMovingOrSizing()
-    f:SetUserPlaced(false)                                 -- the place is ours to remember, not the client's
+    f:SetUserPlaced(false)                                 -- the client is not to remember the place
     local scale, cx, cy = f:GetScale(), f:GetCenter()
     local sx, sy = UIParent:GetCenter()
     f:Place(round(cx * scale - sx), round(cy * scale - sy))
-    if f.onMoved then f.onMoved(f.x, f.y) end
   end
   local moving = false
   head:SetScript("OnDragStart", function()
@@ -347,8 +407,82 @@ function K.Window(name)
     end
   end)
   f.head = head
+
+  -- the corner: in the free margin right of the page and under it
+  local grip = CreateFrame("Button", nil, f)
+  grip:SetSize(17, 17)
+  grip:SetPoint("BOTTOMRIGHT")
+  grip:SetFrameLevel(f:GetFrameLevel() + 20)
+  grip.icon = shape(grip, "ARTWORK", "Grip", nil, "thumb")
+  grip.icon:SetSize(10, 10)
+  grip.icon:SetPoint("BOTTOMRIGHT", -5, 5)
+  f.grip = grip
+  local over, held = false, nil
+  local function look()
+    grip.icon:SetVertexColor(K.color((over or held) and "bronze" or "thumb"))
+    K.Hint(f, grip, over and not held and hint or nil)
+  end
+  local function mouse()
+    local x, y = GetCursorPosition()
+    local scale = UIParent:GetEffectiveScale()
+    return x / scale, y / scale
+  end
+  -- the left and the top edge, in the screen's units; the window at a scale with these edges
+  local function edges()
+    local scale, w, h = f:GetScale(), UIParent:GetSize()
+    return w / 2 + f.x - WIDTH * scale / 2, h / 2 + f.y + HEIGHT * scale / 2
+  end
+  local function scaled(scale, x, y)
+    local w, h = UIParent:GetSize()
+    f:SetScale(scale)
+    f:Place(x + WIDTH * scale / 2 - w / 2, y - HEIGHT * scale / 2 - h / 2)
+  end
+  local function pull()
+    local x, y = mouse()
+    local w = UIParent:GetSize()
+    local least, most = limits()
+    most = math.max(least, math.min(most, (w - held.left) / WIDTH, held.top / HEIGHT))      -- its top left stays, so it ends at the screen's edge
+    local by = ((x - held.x) / WIDTH - (y - held.y) / HEIGHT) / 2
+    if math.abs(by) < 0.004 and not held.moved then return end                              -- a click is no drag
+    held.moved = true
+    -- by hundredths: each new size makes the game draw every letter anew
+    scaled(math.max(least, math.min(most, round((held.scale + by) * 100) / 100)), held.left, held.top)
+  end
+  local function drop()
+    local was = held
+    held = nil
+    grip:SetScript("OnUpdate", nil)
+    look()
+    if was and was.moved then
+      f.own = f:GetScale()
+      if f.onSized then f.onSized(f.own) end
+    end
+  end
+  grip:SetScript("OnEnter", function() over = true; look() end)
+  grip:SetScript("OnLeave", function() over = false; look() end)
+  grip:SetScript("OnMouseDown", function(_, button)
+    if button and button ~= "LeftButton" then return end
+    local x, y = mouse()
+    local left, top = edges()
+    held = { x = x, y = y, left = left, top = top, scale = f:GetScale(), moved = false }
+    grip:SetScript("OnUpdate", function() ns.safe(pull) end)
+    look()
+  end)
+  grip:SetScript("OnMouseUp", function() ns.safe(drop) end)
+  grip:SetScript("OnDoubleClick", function()
+    ns.safe(drop)
+    local left, top = edges()
+    f:SetOwnScale(nil)
+    scaled(f:GetScale(), left, top)
+    if f.onSized then f.onSized(nil) end
+  end)
+
   f:SetScript("OnShow", function(self) self:Fit() end)
-  f:SetScript("OnHide", function() head:GetScript("OnDragStop")(head) end)      -- Escape while it is dragged
+  f:SetScript("OnHide", function()                         -- Escape while it is dragged or scaled
+    head:GetScript("OnDragStop")(head)
+    over = false
+    ns.safe(drop)
+  end)
   f:Fit()
   return f
 end
@@ -470,7 +604,7 @@ end
 
 function K.Counter(parent, caption)
   local f = K.Card(parent)
-  f.kitKind = "Counter"
+  f.kitKind, f.onTip = "Counter", false
   f:SetHeight(82)
   f.caption = K.Label(f, 12, "soft", caption)
   f.caption:SetPoint("LEFT", f, "TOPLEFT", 14, -19)
@@ -481,6 +615,11 @@ function K.Counter(parent, caption)
   f.icon:SetSize(16, 16)
   f.icon:SetPoint("LEFT", f, "TOPLEFT", 14, -60)
   f.note = K.Label(f, 12, "muted")
+  f.zone = CreateFrame("Frame", nil, f)
+  f.zone:SetPoint("LEFT", f, "TOPLEFT", 12, -60)
+  f.zone:EnableMouse(true)
+  f.zone:SetScript("OnEnter", function(self) if f.onTip then f.onTip(self, true) end end)
+  f.zone:SetScript("OnLeave", function(self) if f.onTip then f.onTip(self, false) end end)
   function f:Set(d)
     self.value:SetText(d.value or DASH)
     self.value:SetTextColor(K.color(d.value and (d.color or "gold") or "muted"))
@@ -493,6 +632,8 @@ function K.Counter(parent, caption)
     self.note:ClearAllPoints()
     self.note:SetPoint("LEFT", self, "TOPLEFT", d.icon and 36 or 14, -60)
     self.note:SetPoint("RIGHT", self, "TOPRIGHT", -8, -60)
+    self.zone:SetSize(math.max(1, math.min(26 + math.ceil(self.note:GetStringWidth()), self:GetWidth() - 20)), 22)
+    self.zone:SetShown(d.icon ~= nil)
   end
   f:Set({})
   return f
@@ -768,8 +909,12 @@ function K.Search(parent, hint)
     f.box:ClearFocus()
     say("")
   end)
-  f.box:SetText("")
-  show("")
+  function f:Clear()
+    self.box:SetText("")
+    self.box:ClearFocus()
+    show("")
+  end
+  f:Clear()
   return f
 end
 
@@ -859,7 +1004,7 @@ end
 local TABLE_HEAD, TABLE_ROW, TABLE_FOOT, TABLE_PAD = 32, 34, 36, 14
 function K.Table(parent, columns)
   local f = K.Card(parent)
-  f.kitKind, f.onSort, f.rows, f.heads, f.count, f.get, f.at = "Table", false, {}, {}, 0, false, 0
+  f.kitKind, f.onSort, f.onTip, f.rows, f.heads, f.count, f.get, f.at = "Table", false, false, {}, {}, 0, false, 0
   local head = CreateFrame("Frame", nil, f)
   head:SetPoint("TOPLEFT", 1, -1)
   head:SetPoint("TOPRIGHT", -1, -1)
@@ -908,15 +1053,21 @@ function K.Table(parent, columns)
     end
   end
 
+  -- the sorted column is bronze, its name and its arrow
+  local function paint(b, over)
+    local r, g, bl = K.color(over and "light" or b.on and "bronze" or "muted")
+    b.label:SetTextColor(r, g, bl)
+    b.arrow:SetVertexColor(r, g, bl)
+  end
   for i, column in ipairs(columns) do
     local b = CreateFrame("Button", nil, head)
-    b.id = column.id
+    b.id, b.on = column.id, false
     b.label = K.Label(b, 12.5, "muted", column.label)
     b.arrow = shape(b, "ARTWORK", "Down", nil, "muted")
     b.arrow:SetSize(8, 8)
     b.arrow:Hide()
-    b:SetScript("OnEnter", function(self) self.label:SetTextColor(K.color("light")); self.arrow:SetVertexColor(K.color("light")) end)
-    b:SetScript("OnLeave", function(self) self.label:SetTextColor(K.color("muted")); self.arrow:SetVertexColor(K.color("muted")) end)
+    b:SetScript("OnEnter", function(self) paint(self, true) end)
+    b:SetScript("OnLeave", function(self) paint(self) end)
     b:SetScript("OnClick", function(self) if f.onSort then f.onSort(self.id) end end)
     f.heads[i] = b
   end
@@ -926,9 +1077,57 @@ function K.Table(parent, columns)
     row.back:SetShown(on or row.index % 2 == 0)
     row.strip:SetShown(on)
   end
+  -- A part of a row that says more under the mouse: the item's own tooltip (column 1) or a line over a value. The row stays lit.
+  local near = nil                                      -- the one the mouse is over
+  local function say(zone, on)
+    if zone.column > 1 then K.Hint(f, zone, on and zone.text or nil)
+    elseif f.onTip then f.onTip(zone, on and zone.row.index or nil) end
+  end
+  local function leave()
+    if near then say(near, false) end
+    near = nil
+  end
+  local function zoneOf(row, column)
+    local zone = row.zones[column]
+    if not zone then
+      zone = CreateFrame("Frame", nil, row)
+      zone.row, zone.column, zone.text = row, column, false
+      zone:EnableMouse(true)
+      zone:SetScript("OnEnter", function(self)
+        leave()
+        near = self
+        hover(row, true)
+        say(self, true)
+      end)
+      zone:SetScript("OnLeave", function() leave(); hover(row, false) end)
+      row.zones[column] = zone
+    end
+    return zone
+  end
+  local function setZones(row, d)
+    local left, right = span(1)
+    if d.tip then
+      local zone = zoneOf(row, 1)
+      zone:ClearAllPoints()
+      zone:SetPoint("LEFT", TABLE_PAD, 0)
+      zone:SetSize(math.min(right - left, 34 + math.ceil(row.cells[1]:GetStringWidth())), TABLE_ROW)
+      zone:Show()
+    elseif row.zones[1] then row.zones[1]:Hide() end
+    for k = 2, #columns do
+      local text = d.hints and d.hints[k]
+      if text then
+        local zone = zoneOf(row, k)
+        zone.text = text
+        zone:ClearAllPoints()
+        zone:SetPoint("RIGHT", row.cells[k], "RIGHT", 4, 0)
+        zone:SetSize(math.ceil(row.cells[k]:GetStringWidth()) + 8, TABLE_ROW)
+        zone:Show()
+      elseif row.zones[k] then row.zones[k]:Hide() end
+    end
+  end
   local function make()
     local row = CreateFrame("Frame", nil, body)
-    row.index = 1
+    row.index, row.zones = 1, {}
     row:SetHeight(TABLE_ROW)
     row:EnableMouse(true)
     row.back = flat(row, "BACKGROUND", "stripe")
@@ -1005,9 +1204,14 @@ function K.Table(parent, columns)
         cell:SetText(text or DASH)
         if k == 1 then cell:SetTextColor(K.color("quality", d.quality)) else cell:SetTextColor(K.color(text and color or "muted")) end
       end
+      setZones(row, d)
       hover(row, row:IsMouseOver() and true or false)
     end
     for i = used + 1, #f.rows do f.rows[i]:Hide() end
+    if near then                                        -- another item may have come under a still mouse
+      local zone = near
+      if zone:IsVisible() and zone:IsMouseOver() then say(zone, true) else leave() end
+    end
     local room, all = height - 8, range()
     bar:SetShown(all > 0)
     if all > 0 then
@@ -1026,6 +1230,7 @@ function K.Table(parent, columns)
   body:EnableMouseWheel(true)
   body:SetScript("OnMouseWheel", function(_, delta) ns.safe(scroll, f.at - delta * 3 * TABLE_ROW) end)
   body:SetScript("OnSizeChanged", function() ns.safe(draw) end)
+  body:SetScript("OnHide", leave)
 
   -- the bar follows the mouse; a press beside the thumb brings its middle there
   local held
@@ -1060,7 +1265,9 @@ function K.Table(parent, columns)
   function f:SetSort(id, down)
     for i, b in ipairs(self.heads) do
       local on = b.id == id
+      b.on = on
       b.arrow:SetShown(on)
+      paint(b)
       if down then b.arrow:SetTexCoord(0, 1, 0, 1) else b.arrow:SetTexCoord(0, 1, 1, 0) end
       if columns[i].right then
         b.label:ClearAllPoints()
@@ -1081,8 +1288,8 @@ end
 -- ---------------------------------------------------------------- bars
 
 -- inside the element: the values left of the plot, half a line above it, the days under it
--- the widest place of a day and the widest bar in it
-local AXIS, ABOVE, UNDER, WIDEST, BAR = 48, 14, 22, 104, 32
+-- A week and more fill the whole width. Fewer days: the widest place of a day and its bar, so that two or three are no walls
+local AXIS, ABOVE, UNDER, WEEK, WIDEST, BAR = 48, 14, 22, 7, 104, 32
 
 function K.Bars(parent)
   local f = CreateFrame("Frame", nil, parent)
@@ -1177,7 +1384,9 @@ function K.Bars(parent)
       f.lines[i].label:Hide()
     end
     -- few days: each has a wide place that answers the mouse, with its bar in the middle; one day stands at the axis
-    local step = #bars == 1 and BAR + 2 or math.min(WIDEST, width / math.max(1, #bars))
+    local step = width / math.max(1, #bars)
+    if #bars < WEEK then step = #bars == 1 and BAR + 2 or math.min(WIDEST, step) end
+    local widest = #bars < WEEK and BAR or math.max(BAR, round(step * 0.8))
     for i, b in ipairs(bars) do
       local bar = f.bars[i] or makeBar()
       f.bars[i], bar.data, bar.index = bar, b, i
@@ -1186,7 +1395,7 @@ function K.Bars(parent)
       bar:ClearAllPoints()
       bar:SetPoint("BOTTOMLEFT", from, 0)
       bar:SetSize(to - from, height)
-      local w, h = math.max(1, math.min(BAR, to - from - 2)), math.min(height, round(b.value / max * height))
+      local w, h = math.max(1, math.min(widest, to - from - 2)), math.min(height, round(b.value / max * height))
       if b.value > 0 then h = math.max(1, h) end
       bar.fill:SetTexture(MEDIA .. (w > 8 and h > 4 and "Bar" or "Block") .. ".tga")
       if w > 8 and h > 4 then bar.fill:SetTextureSliceMargins(4, 4, 4, 0) else bar.fill:ClearTextureSlice() end

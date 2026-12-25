@@ -74,6 +74,28 @@ class Book(unittest.TestCase):
         self.assertEqual(self.period()['purchases'], 1200)
         self.assertEqual(len(self.db.log), 4)                          # the log itself is not touched
 
+    def test_what_a_vendor_gave_back_is_neither_a_sale_nor_a_purchase(self):
+        """The site's rule (tracker.drop_buybacks) on the site's examples."""
+        for case in json.loads(Path(__file__).with_name('buyback_examples.json').read_text(encoding='utf-8')):
+            with self.subTest(case['name']):
+                self.boot(now=1798100000, who='Ann Example')
+                got = {}
+                for who in ('Ann Example', 'Bob Example'):
+                    self.boot(log=case['log'], now=1798100000, who=who)
+                    for r in self.rows():
+                        got[(int(r['ts']), r['kind'], r['id'], who)] = [r['qty'], abs(r['total'])]
+                        self.assertAlmostEqual(r['each'], abs(r['total']) / r['qty'])
+                    self.assertEqual(len(self.db.log), len(case['log']))
+                lines = [x.split('|') for x in case['log']]
+                want = {(int(lines[i][0]), lines[i][1], int(lines[i][2]), lines[i][8]): [qty, copper] for i, qty, copper in case['kept']}
+                self.assertEqual(got, want)
+
+    def test_a_buyback_that_comes_later_takes_the_shown_sale_away(self):
+        self.boot(log=[self.line(1796000000, 'vs', a=500)], now=1796000900)
+        self.assertEqual(len(self.rows()), 1)
+        self.db.log[2] = self.line(1796000005, 'vb', a=500)
+        self.assertEqual(self.rows(), [])
+
     def balanced(self, p):
         self.assertEqual(p['income'] - p['expenses'] + p['moved'] + p['unexplained'], p['change'])
         self.assertEqual(p['income'], p['auction'] + p['vendor'] + p['otherIn'])

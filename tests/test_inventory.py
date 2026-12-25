@@ -29,8 +29,10 @@ PriceHeadAppData = { at = _t, house = "H", region = "eu", de = { [9775] = { 8500
 
 
 class Inventory(Base):
-    def open(self, bag):
-        self.do(WORLD)
+    ENCHANTER = 'PriceHeadDB.chars[ns.char()].prof = { [333] = 1 }'
+
+    def open(self, bag, more=ENCHANTER):
+        self.do(WORLD + more)
         self.do('bag(%s)' % bag)
         self.do('ns.Window.open("inventory"); _tabs = PriceHeadWindow')
         self.sized()
@@ -45,17 +47,72 @@ class Inventory(Base):
         self.assertEqual(self.shown(), [
             'Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Wildvine ~ Auction ~ 2 ~ 1g 64s ~ 3g 11s ~ 18+',
             'Rigid Belt ~ Disenchant ~ 1 ~ 85s 00c ~ 85s 00c ~ —', 'Wool Cloth ~ Vendor ~ 14 ~ 1s 33c ~ 18s 62c ~ —',
-            'Broken Fang ~ Vendor ~ 3 ~ 6c ~ 18c ~ —', 'Hearthstone ~ — ~ 1 ~ — ~ — ~ —'])
-        self.assertEqual(self.foot(), '6 items in your bags, 1 without a price / If you sell it all 12g 70s')
+            'Broken Fang ~ Vendor ~ 3 ~ 6c ~ 18c ~ —'])
+        self.assertEqual(self.foot(), '5 items you can sell / If you sell it all 12g 70s')
+
+    def test_what_nobody_takes_is_not_there_and_what_has_no_known_price_is(self):
+        """Owner, 25 Dec 2026: a quest thing, the hearthstone and conjured water are not for sale; a tradable thing without a price may be."""
+        self.do('ITEM_CONJURED = "Conjured Item"; C_TooltipInfo = { GetBagItem = function(bag, slot) return { lines = { { leftText = "x" }, { leftText = _slots[bag][slot].magic and ITEM_CONJURED or "y" } } } end }')
+        self.open('{ { id = 5, bound = false }, { id = 6948, bound = true }, { id = 7 }, { id = 8, worthless = true, magic = true }, { id = 9, q = 0 }, { id = 2592 } }',
+                  '_item[5] = { "Quest Head", 1, 0, 4, 12 }; _item[7] = { "Rare Reagent", 2, 0, 0, 7 }; _item[8] = { "Example Water", 1, 0, 0, 0 }; _item[9] = { "Grey Stick", 0, 0, 0, 15 }')
+        self.assertEqual(self.shown(), ['Wool Cloth ~ Vendor ~ 1 ~ 1s 33c ~ 1s 33c ~ —', 'Rare Reagent ~ — ~ 1 ~ — ~ — ~ —'])
+        self.assertEqual(self.foot(), '2 items you can sell, 1 without a price / If you sell it all 1s 33c')
+        self.assertFalse(self.ev('button("Soulbound"):IsShown()'))                 # the hearthstone alone makes no such filter
+
+    def test_disenchanting_is_for_a_character_with_enchanting(self):
+        self.open('{ { id = 9775 } }', '')
+        self.assertEqual(self.shown(), ['Rigid Belt ~ Auction ~ 1 ~ 40s 00c ~ 38s 00c ~ —'])
+        self.do('PriceHeadDB.chars[ns.char()].profNames = { Enchanting = 20 }; ns.Window.open("inventory")')      # a client without skill lines
+        self.assertEqual(self.shown(), ['Rigid Belt ~ Disenchant ~ 1 ~ 85s 00c ~ 85s 00c ~ —'])
+
+    def test_a_sum_says_how_it_came(self):
+        self.open('{ { id = 210, n = 10 }, { id = 2592, n = 14 }, { id = 14121, n = 1 }, { id = 7 } }',
+                  self.ENCHANTER + '; _item[7] = { "Rare Reagent", 2, 0, 0, 7 }; PriceHeadAppData.items[210] = { 3519, 3519, 9, 9 }')
+        self.do('''_say = {}; for _, r in ipairs(_tab.rows) do local z = r.zones[5]
+          if r:IsShown() and z and z:IsShown() then z._h.OnEnter(z); _say[#_say + 1] = find(PriceHeadWindow, function(k) return k._kind == "FontString" and k:IsVisible() and (k._text or ""):find("=") end)._text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""); z._h.OnLeave(z) end end''')
+        self.assertEqual(list(self.ev('_say').values()), ['10 × 35s 19c − 5% = 3g 34s', '1 × 90s+ = 90s+', '14 × 1s 33c = 18s 62c'])
+        self.assertFalse(self.ev('find(PriceHeadWindow, function(k) return k._kind == "FontString" and k:IsVisible() and (k._text or ""):find("=") end)'))
+
+    TIP = '''_tip = {}; GameTooltip = CreateFrame("Frame"); GameTooltip:Hide(); GameTooltip._width, GameTooltip._height = 300, 200
+      GameTooltip.SetOwner = function(self, a) _owner, _tip = a, {}; self:ClearAllPoints() end
+      GameTooltip.SetBagItem = function(_, b, s) _tip = { "bag", b, s } end; GameTooltip.SetHyperlink = function(_, l) _tip = { "link", l } end
+      function over(i, on) local z = _tab.rows[i].zones[1]; z.GetLeft = function() return _left or 400 end; z.GetBottom = function() return _low or 500 end; z._h[on and "OnEnter" or "OnLeave"](z); return z end'''
+
+    def test_the_games_tooltip_is_of_that_very_piece(self):
+        self.open('{ { id = 2592 }, { id = 14121, link = L(14121, "Lodestone Hoop of the Eagle", "::::::1002") } }')
+        self.do(self.TIP + ' over(1, true)')
+        self.assertEqual(list(self.ev('_tip').values()), ['bag', 0, 2])
+        self.assertTrue(self.ev('_tab.rows[1].strip:IsShown()'))                    # the row stays lit
+        self.do('over(1, false)')
+        self.assertFalse(self.ev('GameTooltip:IsShown()'))
+        self.do('_slots[0][2] = { id = 2592 }; over(1, true)')                       # it was moved a moment ago: still the same item
+        self.assertEqual(self.ev('_tip[2]'), 'item:14121::::::1002')
+        self.well()
+
+    def test_the_tooltip_leaves_the_numbers_of_the_row_in_sight(self):
+        self.open('{ { id = 2592 } }')
+        self.do(self.TIP)
+        for left, low, point, to in ((400, 500, 'TOPRIGHT', 'TOPLEFT'), (200, 500, 'TOPLEFT', 'BOTTOMLEFT'), (200, 100, 'BOTTOMLEFT', 'TOPLEFT')):
+            self.do('_left, _low = %d, %d; over(1, true)' % (left, low))
+            self.assertEqual((self.ev('GameTooltip._points[1][1]'), self.ev('GameTooltip._points[1][3]')), (point, to))
+        self.do('PriceHeadWindow:Hide(); _tab.body._h.OnHide(_tab.body)')
+        self.assertFalse(self.ev('GameTooltip:IsShown()'))
 
     def test_a_bound_thing_is_never_for_the_auction_and_has_a_row_of_its_own(self):
         self.open('{ { id = 12345, bound = true }, { id = 12345 } }')
-        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week'])
+        self.assertEqual(self.foot(), '1 item you can sell / If you sell it all 8g 55s')
+        self.do('click(button("Vendor"))')
+        self.assertEqual(self.shown(), [])
+        self.do('click(button("Soulbound"))')
+        self.assertEqual(self.shown(), ['Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.foot(), '1 item / Shown here 50s')
 
     def test_a_bound_and_a_free_one_say_which_is_which(self):
-        self.open('{ { id = 12345, bound = true }, { id = 12345 }, { id = 6948, bound = true } }')
+        self.open('{ { id = 12345, bound = true }, { id = 12345 }, { id = 14121, bound = true } }')
+        self.do('click(button("Soulbound"))')
         self.do('_bound = 0; for _, r in ipairs(_tab.rows) do if r:IsShown() and r.cells[1]._text:find("bound", 1, true) then _bound = _bound + 1 end end')
-        self.assertEqual(self.ev('_bound'), 1)                                     # the stone has no free twin: nothing to tell
+        self.assertEqual(self.ev('_bound'), 1)                                     # the hoop has no free twin: nothing to tell
 
     def test_warbound_until_equipped_is_never_for_the_auction(self):
         """Retail: the game says "not bound, binds when equipped" of such a piece, and the auction house refuses it."""
@@ -63,7 +120,9 @@ class Inventory(Base):
         self.do(WORLD + 'WB = L(12345, nil, ":warb")')
         self.do('bag({ { id = 12345, link = WB }, { id = 12345 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
         self.sized()
-        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week'])
+        self.do('click(button("Soulbound"))')
+        self.assertEqual(self.shown(), ['Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
         self.assertEqual(self.ev('ns.Loot.best(WB, 1)')[:2], (5000, 'vendor'))          # and in the chat
         self.well()
 
@@ -104,9 +163,9 @@ class Inventory(Base):
         self.assertEqual(self.shown(), ['Wool Cloth ~ Vendor ~ 1 ~ 1s 33c ~ 1s 33c ~ —'])
 
     def test_a_part_of_the_disenchant_results_says_at_least(self):
-        self.open('{ { id = 14121, bound = true } }')
+        self.open('{ { id = 14121 } }')
         self.assertEqual(self.shown(), ['Lodestone Hoop ~ Disenchant ~ 1 ~ 90s 00c+ ~ 90s 00c+ ~ —'])
-        self.assertEqual(self.foot(), '1 item in your bags / If you sell it all 90s+')
+        self.assertEqual(self.foot(), '1 item you can sell / If you sell it all 90s+')
 
     def test_a_thing_the_client_has_not_loaded_is_in_the_list_and_gets_its_price_when_it_is(self):
         self.do(WORLD + '_item[8153].late = true')
@@ -142,7 +201,7 @@ class Inventory(Base):
 
     def test_empty_bags_say_so(self):
         self.open('{}')
-        self.assertEqual((self.shown(), self.ev('_tab.message._text')), ([], 'Your bags are empty'))
+        self.assertEqual((self.shown(), self.ev('_tab.message._text')), ([], 'Nothing in your bags to sell'))
 
 
 if __name__ == '__main__':

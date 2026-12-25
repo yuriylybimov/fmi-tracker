@@ -34,7 +34,7 @@ local function cells(r)
   local kind = KIND[r.kind]
   local icon, quality
   if kind[4] then icon, quality = "Interface\\Icons\\" .. kind[4], 1 else icon, quality = ns.Window.itemLook(r.id) end
-  return { icon = icon, quality = quality, nameOf(r), kind[1], not kind[3] and K.count(r.qty) or nil, r.each and K.money(r.each, true) or nil,
+  return { icon = icon, quality = quality, tip = not kind[3] and r.id ~= nil, nameOf(r), kind[1], not kind[3] and K.count(r.qty) or nil, r.each and K.money(r.each, true) or nil,
            { K.money(r.total, true), r.total < 0 and "minus" or "white" }, when(r.ts) }
 end
 
@@ -51,8 +51,9 @@ local spec = {
     { id = "when", label = L.when, share = 0.13, right = true, color = "soft", turned = true, by = function(r) return r.ts end },
   },
   rows = function() return ns.Book.rows() end,
-  is = function(r, filter) return KIND[r.kind][2] == filter end,
+  is = function(r, filter) return filter == "all" or KIND[r.kind][2] == filter end,
   name = nameOf, cells = cells,
+  tip = function(r) return not KIND[r.kind][3] and r.id and { id = r.id } or nil end,
 }
 function spec.foot(list)
   local sum = 0
@@ -62,4 +63,4 @@ function spec.foot(list)
 end
 
 ns.TradesPage = { spec = spec, when = when }
-ns.Window.add({ key = "trades", label = L.title, group = "mine", build = function(page) return ns.ListPage.build(page, spec) end })
+ns.Window.add({ key = "trades", label = L.title, build = function(page) return ns.ListPage.build(page, spec) end })

@@ -18,16 +18,20 @@ It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no 
 
 - **Size:** 1300 x 752: a larger window is more room, not larger letters. On a very large screen it grows, letters and all: the smaller of 66 % of its width and 72 % of its height, at most 1.35
   times. A screen too small for that keeps the plain size, and one smaller still gets nine tenths of itself (`Window:Fit`).
-- **Bars** are at most 32 wide. With few days each keeps a wide place that answers the mouse, its bar in the middle and its day under
+  The player may scale it by its corner, 0.7 to 1.5 and never over nine tenths of the screen; its top left stays. At 0.7 the main text is
+  13 px on a 1080p screen with the usual interface scale.
+- **Closing** forgets the place, the page, the search, the filters and the sorting. Only the player's own size is kept.
+- **Bars** of a week and more fill the whole width, four fifths of a day's place each. With fewer days a bar is at most 32 wide, each day keeps a wide place that answers the mouse, its bar in the middle and its day under
   it; a single day stands at the axis.
-- **Money** has its two highest units, the lower one padded (`49g 00s`), so that a column lines up. Alone, as in the header, an empty lower
-  unit is left out (`87g`): the third argument of `K.money`.
-- **Header:** four pills 26 high: the character and its side, the game or the realm, the age of the prices (green fresh, orange old), the gold.
-- **Menu:** a page joins it when it is ready, under the name of its group; the names show when there are two groups.
+- **Money** has its two highest units, the lower one padded (`49g 00s`), so that a column lines up. Alone, an empty lower
+  unit is left out (`87g`): the third argument of `K.money`. The header has every coin, as the bags do (`87g 1s 60c`, `K.purse`).
+- **Header:** four pills 26 high: the character and its side, the realm (Retail alone), the age of the prices (green fresh, orange old after 3 hours), the gold.
+- **Menu:** a page joins it when it is ready. `K.Nav` can name groups of rows; with four pages the names only looked like more pages, so none are given.
 - **Settings:** a control changes its setting at once. A group that is switched off is drawn at 0.4 and does not answer, but keeps what was chosen. Rows are 34 high, fields 40, letters 14. The sample on the right is the game's own tooltip of a real item (`C_TooltipInfo`, `TooltipBackdropTemplate`) and the chat's own font, with made-up prices.
 - **Typing:** a field gives the keyboard back on Escape, Enter, a click anywhere else, or when its page closes.
 - **Table:** rows 34 high, made only for what is seen and used again as it scrolls; a page gives the number of rows and a function for one
-  row. A number a row does not have is a dash and sorts last both ways. `UI/ListPage.lua` puts the search, the filters and the sorting on top of it.
+  row. A number a row does not have is a dash and sorts last both ways. The sorted column's name and arrow are bronze. The game's tooltip opens over the icon and the name, a line over a value
+  that has one (`K.Hint`), and neither covers the numbers of that row. `UI/ListPage.lua` puts the search, the filters and the sorting on top of it.
 - **The chat** takes two of the kit's colours after the game's line: a grey dot, the sum in `gold`, its source in `muted` (`L.loot.tail`).
 
 ## Media

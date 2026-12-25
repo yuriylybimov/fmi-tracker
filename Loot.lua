@@ -20,14 +20,14 @@ local function warbound(link)
   return C_Item and C_Item.IsItemBindToAccountUntilEquip and C_Item.IsItemBindToAccountUntilEquip(link) or false
 end
 
--- What one piece may bring, whatever the player chose to see: { quality =, auction =, vendor =, disenchant =, least = true when
--- only part of the disenchant results is known }. bound: the game says this very piece cannot be sold; worthless: that no vendor buys it. nil: the client has
+-- What one piece may bring, whatever the player chose to see: { quality =, auction =, vendor =, disenchant =, free = true when the
+-- auction house takes it, least = true when only part of the disenchant results is known }. bound: the game says this very piece cannot be sold; worthless: that no vendor buys it. nil: the client has
 -- not loaded the item yet
 local function pricesOf(link, bound, worthless)
   local species, petLevel, petQuality = link:match("battlepet:(%d+):(%d+):(%d+)")
   if species then
     species, petLevel, petQuality = tonumber(species), tonumber(petLevel), tonumber(petQuality)
-    return { quality = petQuality, auction = not bound and ns.Tooltip.petPrice(species, petLevel, petQuality) or nil }
+    return { quality = petQuality, free = not bound, auction = not bound and ns.Tooltip.petPrice(species, petLevel, petQuality) or nil }
   end
   local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local id = tonumber(link:match("item:(%d+)"))
@@ -35,21 +35,22 @@ local function pricesOf(link, bound, worthless)
   if not (id and name and quality) then return nil end
   local p, full = { quality = quality, vendor = vendor and vendor > 0 and not worthless and vendor or nil }, nil
   -- 2 and 3: bound once worn or used, so it can still be sold; grey and quest items are not for the auction house
-  local free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3)
-  if free and quality > 0 and class ~= 12 then p.auction = ns.Tooltip.priceOf(id, link) end
+  p.free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3) and quality > 0 and class ~= 12
+  if p.free then p.auction = ns.Tooltip.priceOf(id, link) end
   p.disenchant, full = ns.Tooltip.deOf(id)
   p.least = p.disenchant ~= nil and not full
   return p
 end
 
 -- Which of them brings the most, and what one brings then: the auction is weighed after its cut. allowed(from): may it be this
--- one; nil: any. The one choice of the addon: the chat and the Inventory page ask here.
+-- one; nil: any. Disenchanting is for a character with Enchanting alone (owner, 25 Dec 2026). The one choice of the addon: the
+-- chat and the Inventory page ask here.
 local WAYS = { { "auction", 1 - CUT }, { "vendor", 1 }, { "disenchant", 1 } }
 local function choose(p, allowed)
   local from, brings = nil, 0
   for _, way in ipairs(WAYS) do
     local unit = p[way[1]]
-    if unit and unit * way[2] > brings and (not allowed or allowed(way[1])) then from, brings = way[1], unit * way[2] end
+    if unit and unit * way[2] > brings and (way[1] ~= "disenchant" or ns.Holdings.enchants()) and (not allowed or allowed(way[1])) then from, brings = way[1], unit * way[2] end
   end
   return from, brings
 end
@@ -125,7 +126,7 @@ local function filter(_, _, msg, ...)
   return false                                                         -- the game keeps its line
 end
 
-ns.Loot = { best = best, prices = pricesOf, warbound = warbound, choose = choose, tail = tail, money = money, filter = filter }
+ns.Loot = { best = best, prices = pricesOf, warbound = warbound, choose = choose, CUT = CUT, tail = tail, money = money, filter = filter }
 
 ns.On("PLAYER_LOGIN", function()
   safe(function()

@@ -57,7 +57,7 @@ L.loot = { tail = " |cff949494·|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
 -- 0.32.0: the window's header
-L.window = { who = "%s · %s", groups = { mine = "My gold", trading = "Trading" }, forever = "WoW Forever", retail = "World of Warcraft", prices = "Prices %s", noPrices = "No prices yet" }
+L.window = { who = "%s · %s", resize = "Drag to resize, double-click to reset", prices = "Prices %s", noPrices = "No prices yet" }
 
 -- 0.32.0: the window's page "Gold ledger"
 L.gold = {
@@ -97,10 +97,11 @@ L.trades = {
 -- 0.32.0: the window's page "Inventory"
 L.inventory = {
   title = "Inventory", about = "What is in your bags and where it brings the most.", hint = "Find an item",
-  nothing = "Nothing found", empty = "Your bags are empty",
-  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
-  item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get", sells = "Sells a day",
-  one = "1 item in your bags", many = "%s items in your bags", without = ", %s without a price", sum = "If you sell it all",
+  nothing = "Nothing found", empty = "Nothing in your bags to sell",
+  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant", soulbound = "Soulbound",
+  item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get for all", sells = "Sells a day",
+  count = "%s × %s = %s", countCut = "%s × %s − 5%% = %s",
+  one = "1 item you can sell", many = "%s items you can sell", without = ", %s without a price", sum = "If you sell it all",
   oneShown = "1 item", manyShown = "%s items", shown = "Shown here", bound = "bound",
 }
 
@@ -136,6 +137,13 @@ L.state = {
   scanReady = "full scan: ready",
   scanIn = "next full scan in %d min",
   lastError = "Last error (%s, %d times, %s): %s",
+  -- what /ph status says
+  prices = "Prices: %s %s, %s",
+  pricesOld = "Prices: %s %s, %s. Start the PriceHead app, then /reload",
+  scanned = "Auction house scan: %s", notScanned = "Auction house scan: not yet. Open the auction house",
+  scanOff = "Auction house scan: off. /ph scan on turns it on",
+  recorded = "Recorded for %s: %s sales, purchases and payments", recordedOne = "Recorded for %s: 1 sale, purchase or payment",
+  noError = "No errors", error = "There was an error %s. /ph debug shows it",
   helpHint = "/ph help: all commands and settings.",
   changed = "Changed: %s.",
   loot = "loot prices in chat off (/ph loot on)",
@@ -161,7 +169,8 @@ L.help = {
   scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
   scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",
   window = " /ph: open or close the PriceHead window.",
-  status = " /ph status: what waits to be saved, the prices, the scan and the last entries (for a bug report).",
+  status = " /ph status: how old the prices are, the last scan, how much is recorded.",
+  debug = " /ph debug: the details for a bug report.",
   on = "on",
   off = "off",
 }

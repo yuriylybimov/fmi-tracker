@@ -112,6 +112,11 @@ def glass(d):
     stroke(((16, 16), (20.5, 20.5)), 2)(d)
 
 
+def grip(d):
+    for line in (((22, 3), (3, 22)), ((22, 13), (13, 22))):
+        stroke(line, 2.6)(d)
+
+
 def whole(form):
     """A form over the whole texture: "ellipse", or points of it as shares."""
     end = 16 * SMOOTH - 1
@@ -144,6 +149,7 @@ def main():
     tga(rounded(16, 4, (True, True, False, False)), 'Bar')
     tga(Image.new('RGBA', (8, 8), (255, 255, 255, 255)), 'Block')                    # a bar too small for corners
     tga(shape(32, cross), 'Close')
+    tga(shape(32, grip), 'Grip')                                                    # the corner that scales the window
     tga(Image.open(HERE / 'sign.png').convert('RGBA').resize((64, 64), Image.Resampling.LANCZOS), 'Sign')
     for path in sorted(MEDIA.iterdir()):
         print(f'{path.stat().st_size:7} {path.name}')

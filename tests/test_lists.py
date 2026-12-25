@@ -83,6 +83,8 @@ class Table(Base):
         self.do('_tab:SetSort("b", true)')
         self.assertEqual([self.ev('_tab.heads[%d].arrow:IsShown()' % i) for i in (1, 2)], [False, True])
         self.assertEqual(self.ev('_tab.heads[2].arrow._coord[3]'), 0)
+        for part in ('label._color', 'arrow._vertex'):
+            self.assertEqual([self.ev('_tab.heads[%d].%s[1]' % (i, part)) for i in (1, 2)], [self.ev('(K.color("muted"))'), self.ev('(K.color("bronze"))')])
         self.do('_tab:SetSort("a", false)')
         self.assertEqual([self.ev('_tab.heads[%d].arrow:IsShown()' % i) for i in (1, 2)], [True, False])
         self.assertEqual(self.ev('_tab.heads[1].arrow._coord[3]'), 1)
@@ -153,6 +155,45 @@ class Trades(Base):
         self.assertEqual(self.items()[-1], 'Profession trainer')
         self.head('When')
         self.assertEqual(self.items()[0], 'Black Lotus')
+
+    def names(self, typed, names):
+        self.do('_rows = {}; for n in (%r):gmatch("[^;]+") do _rows[#_rows + 1] = { n = n } end' % ';'.join(names))
+        self.do('_spec = { sort = "n", filters = { { id = "all" } }, columns = { { id = "n", by = function(r) return r.n end } }, '
+                'is = function() return true end, name = function(r) return r.n end }')
+        return [r['n'] for r in self.ev('ns.ListPage.choose(_spec, _rows, "all", %r, "n", false)' % typed).values()]
+
+    def test_a_search_goes_by_the_beginning_of_words(self):
+        names = ['Felcloth', 'Lifeless Skull', 'Pressed Felt Robe', "Hyjal's Mark", 'Two-Hand Axe', 'Сияние Рун']
+        self.assertEqual(self.names('fel', names), ['Felcloth', 'Pressed Felt Robe'])
+        self.assertEqual(self.names('robe  PRES', names), ['Pressed Felt Robe'])         # words in any order
+        self.assertEqual(self.names('hand', names), ['Two-Hand Axe'])
+        self.assertEqual(self.names('рун', names), ['Сияние Рун'])
+        self.assertEqual(self.names('ess', names), ['Lifeless Skull', 'Pressed Felt Robe'])          # no word begins so: inside them
+        self.assertEqual(self.names('s', names), ['Lifeless Skull'])                     # what follows an apostrophe is no word
+        self.assertEqual(self.names('ияние', names), ['Сияние Рун'])
+        self.assertEqual(self.names('  ', names), sorted(names))
+
+    def test_a_filter_does_not_change_what_a_search_means(self):
+        self.open('''for i, n in ipairs({ "Felcloth", "Lifeless Skull" }) do PriceHeadDB.log[i] = ("%d|%s|%d|%s|1|7|0|0|%s"):format(_t - 60 * i, i == 1 and "as" or "vb", i, n, ns.char()) end''')
+        self.do('type_in(kinds("Search", nil, {})[1].box, "fel"); click(button("Purchases"))')
+        self.assertEqual((self.items(), self.ev('_tab.message._text')), ([], 'Nothing found'))
+
+    def test_an_item_has_the_games_tooltip_a_repair_has_none(self):
+        self.open()
+        self.do('_ids = {}; GameTooltip = CreateFrame("Frame"); GameTooltip.SetHyperlink = function(_, l) _ids[#_ids + 1] = l end; '
+                'for _, r in ipairs(_tab.rows) do local z = r.zones[1]; if r:IsShown() and z and z:IsShown() then z._h.OnEnter(z); z._h.OnLeave(z) end end')
+        self.assertEqual(list(self.ev('_ids').values()), ['item:13468', 'item:12363', 'item:8170', 'item:2880'])
+        self.well()
+
+    def test_the_tooltip_follows_the_list_under_a_still_mouse(self):
+        self.open()
+        self.do('_ids = {}; GameTooltip = CreateFrame("Frame"); GameTooltip.SetHyperlink = function(_, l) _ids[#_ids + 1] = l end; '
+                '_z = _tab.rows[1].zones[1]; _z._over = true; _z._h.OnEnter(_z); '
+                'table.insert(PriceHeadDB.log, ("%d|vs|777|New Thing|1|7|0|0|%s"):format(_t, ns.char())); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(list(self.ev('_ids').values()), ['item:13468', 'item:777'])
+        self.do('type_in(kinds("Search", nil, {})[1].box, "repairs")')
+        self.assertFalse(self.ev('GameTooltip:IsShown()'))
+        self.well()
 
     def test_a_search_takes_signs_as_they_are(self):
         self.open()

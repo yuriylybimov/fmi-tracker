@@ -1,13 +1,14 @@
 -- PriceHead: what the pages with a table share (0.32.0): the name, a search, the filters, the table with its sorting and its
 -- foot. A page says what its rows are; nothing here knows what they mean.
 --
---   ns.ListPage(page, spec) -> fill
---     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (there are no rows at all)
---     spec.filters = { { id =, label =, when = function(rows) -> show it } ... }, the first one is every row; spec.is(row, id)
+--   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with)
+--     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for)
+--     spec.filters = { { id =, label =, when = function(rows) -> show it } ... }, the first one is what it opens with; spec.is(row, id)
 --     spec.columns  of K.Table, each with by = function(row) -> a number, a text or nil (nil goes last); first = "up": what its
 --                   first click does (else the largest first); turned = true: its arrow points the other way (a time: newest = least ago)
 --     spec.sort     the id of the column it opens with; spec.sorted = true: the rows come in that order
 --     spec.rows() -> every row, in the order equal ones keep; spec.name(row) -> what the search looks in
+--     spec.tip(row) -> what ns.Window.tip shows over the icon and the name; nil: nothing
 --     spec.cells(row) -> of K.Table; spec.foot(rows shown, narrowed) -> text, label, sum, color; narrowed = true: a filter or a search is on
 local _, ns = ...
 local K = ns.Kit
@@ -25,12 +26,46 @@ local function fold(name)
   return folded[name]
 end
 
+-- Does a word of the name begin with `typed`? A word begins after a space or a sign; "Hyjal's" is one word.
+local function begins(name, typed)
+  local at = name:find(typed, 1, true)
+  while at do
+    local before = at > 1 and name:sub(at - 1, at - 1) or " "
+    if before:byte() < 128 and not before:find("[%w']") then return true end
+    at = name:find(typed, at + 1, true)
+  end
+  return false
+end
+
+-- What a search finds: every typed word, in any order, begins a word of the name: "fel" is Felcloth and Pressed Felt Robe, not
+-- Lifeless. When no row at all is found so, the words are looked for anywhere. nil: nothing is looked for
+local function finder(spec, rows, text)
+  local words = {}
+  for word in fold(text):gmatch("%S+") do words[#words + 1] = word end
+  if #words == 0 then return nil end
+  local function by(has)
+    local known = {}                                     -- a log has thousands of rows and a few hundred names
+    return function(row)
+      local name = spec.name(row)
+      if known[name] == nil then
+        known[name] = true
+        for _, word in ipairs(words) do
+          if not has(fold(name), word) then known[name] = false; break end
+        end
+      end
+      return known[name]
+    end
+  end
+  local fits = by(begins)
+  for _, row in ipairs(rows) do if fits(row) then return fits end end
+  return by(function(name, word) return name:find(word, 1, true) ~= nil end)
+end
+
 -- The rows that fit, sorted: a new list.
 local function choose(spec, rows, filter, text, sort, down)
-  local out, place, by = {}, {}, nil
-  local all, looked = spec.filters[1].id, fold(text:match("^%s*(.-)%s*$"))
+  local out, place, by, fits = {}, {}, nil, finder(spec, rows, text)
   for i, row in ipairs(rows) do
-    if (filter == all or spec.is(row, filter)) and (looked == "" or fold(spec.name(row)):find(looked, 1, true)) then
+    if spec.is(row, filter) and (not fits or fits(row)) then
       out[#out + 1], place[row] = row, i
     end
   end
@@ -56,11 +91,10 @@ ns.On("ITEM_DATA_LOAD_RESULT", function() loads = loads + 1 end)
 local function build(page, spec)
   K.Label(page, 17.5, "white", spec.title, "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
   K.Label(page, 12.5, "faint", spec.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
-  local filter, text, sort, down = spec.filters[1].id, "", spec.sort, true
+  local filter, text, sort, down                       -- reset() below sets them
   local fill, last, list
   local choice = K.Choice(page, spec.filters)
   choice:SetPoint("TOPRIGHT", 0, -49)
-  choice:Select(filter)
   local search = K.Search(page, spec.hint)
   search:SetPoint("TOPLEFT", 0, -49)
   search:SetPoint("RIGHT", choice, "LEFT", -12, 0)
@@ -91,7 +125,15 @@ local function build(page, spec)
     mark()
     again()
   end
-  mark()
+  local function reset()
+    filter, text, sort, down = spec.filters[1].id, "", spec.sort, true
+    choice:Select(filter)
+    search:Clear()
+    mark()
+    tab:Top()
+  end
+  function tab.onTip(anchor, i) ns.Window.tip(anchor, i and spec.tip and spec.tip(list[i]) or nil) end
+  reset()
 
   function fill()
     local rows = spec.rows()
@@ -111,10 +153,11 @@ local function build(page, spec)
       list.asked = asked
     end
     tab:SetRows(#list, function(i) return spec.cells(list[i]) end)
-    tab:SetMessage(#rows == 0 and spec.empty or #list == 0 and spec.nothing or nil)
-    tab:SetFoot(spec.foot(list, filter ~= spec.filters[1].id or text:find("%S") ~= nil))
+    local narrowed = filter ~= spec.filters[1].id or text:find("%S") ~= nil
+    tab:SetMessage(#list == 0 and (narrowed and #rows > 0 and spec.nothing or spec.empty) or nil)
+    tab:SetFoot(spec.foot(list, narrowed))
   end
-  return fill
+  return fill, reset
 end
 
 ns.ListPage = { build = build, choose = choose, fold = fold }

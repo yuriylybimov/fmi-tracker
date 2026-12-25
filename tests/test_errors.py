@@ -35,9 +35,9 @@ class Errors(unittest.TestCase):
         self.assertEqual(self.lua.eval('#PriceHeadDB.err'), 20)
         self.assertEqual(self.lua.eval('PriceHeadDB.err[20].text'), 'error 59')
 
-    def test_status_names_the_last_error(self):
+    def test_debug_names_the_last_error(self):
         self.fail('one')
-        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("status")')
+        self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("debug")')
         self.assertIn('one', self.said())
 
     def test_a_full_mailbox_keeps_the_other_notes(self):

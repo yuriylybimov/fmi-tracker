@@ -327,6 +327,10 @@ local function nextIn()
 end
 ns.Scan = {
   nextIn = nextIn,
+  last = function()                                                  -- when the auction house of this character was last read whole
+    local s = DB and type(DB.scan) == "table" and DB.scan
+    return s and isHere(s.house) and tonumber(s.at) or nil
+  end,
   reading = function() return scanState == "reading" end,
   houseClosed = function() if scanState == "waiting" then scanState = nil end end,
   stop = function() scanGen, scanState = scanGen + 1, nil end,       -- /ph scan off: stops a read that is running

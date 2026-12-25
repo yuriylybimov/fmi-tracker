@@ -973,8 +973,23 @@ class Addon(unittest.TestCase):
         self.lua.execute('_said = {}; SlashCmdList["PRICEHEAD"]("%s")' % arg)
         return self.said()
 
-    def test_status_starts_with_the_state_in_three_lines(self):
+    def test_status_is_for_the_player(self):
+        """Owner, 25 Dec 2026: "a heap of ids, nothing is clear"."""
+        name = self.lua.eval('PriceHead.version')
+        self.assertEqual(self.ph(), ['|cff66ccffPriceHead %s|r' % name, '  No prices yet: install the addon PriceHead Data, or start the PriceHead app and /reload',
+                                     '  Auction house scan: not yet. Open the auction house', '  Recorded for Torak: 0 sales, purchases and payments', '  No errors'])
+        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 720, items = {[2770] = {}}}; '
+                         'PriceHeadDB.scan = { at = _t - 7200, items = {}, house = PriceHead.houseKey() }; PriceHeadDB.err = { { text = "secret 0x1", n = 2, last = _t - 60, version = "1" } }; '
+                         'for i = 1, 1234 do PriceHeadDB.log[i] = ("%d|vs|2589|Linen Cloth|1|7|0|0|%s"):format(_t - i, "Torak Gorehowl") end')
         said = self.ph()
+        self.assertEqual(said[1:], ['  Prices: Twisting Nether EU, 12 min ago', '  Auction house scan: 2 h ago',
+                                    '  Recorded for Torak: 1,234 sales, purchases and payments', '  There was an error 1 min ago. /ph debug shows it'])
+        self.lua.execute('PriceHeadDB.scan.house = "Elsewhere"; SlashCmdList["PRICEHEAD"]("scan off")')
+        self.assertIn('  Auction house scan: off. /ph scan on turns it on', self.ph())
+        self.assertIn('secret 0x1', '\n'.join(self.ph('debug')))
+
+    def test_debug_starts_with_the_state_in_three_lines(self):
+        said = self.ph('debug')
         self.assertIn('entries', said[3])                            # then the details
         self.assertIn('Nothing new to save', said[0])
         self.assertIn('No prices yet', said[1])
@@ -985,22 +1000,24 @@ class Addon(unittest.TestCase):
         self.lua.execute('_mail = {{sender="AH", subject="s", money=7600, daysLeft=29.5, invoice={type="seller",name="Copper Ore",'
                          'player="B",bid=8000,buyout=8000,deposit=300,cut=400,count=20}}}')
         self.g.fire('MAIL_SHOW')
-        self.assertRegex(self.ph()[0], r'1 new since the last save\. /ph save writes')
+        self.assertRegex(self.ph('debug')[0], r'1 new since the last save\. /ph save writes')
 
     def test_old_app_prices_say_what_to_do(self):
-        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600, items = {[2770] = {}}}')
-        line = self.ph()[1]
-        self.assertIn('Twisting Nether', line)
-        self.assertIn('start the app, then /reload', line)
-        self.lua.execute('PriceHeadAppData.at = _t - 600')
-        self.assertNotIn('start the app', self.ph()[1])
+        self.lua.execute('PriceHeadAppData = {house = "Twisting Nether", region = "eu", at = _t - 3 * 3600 - 1, items = {[2770] = {}}}')
+        for word in ('status', 'debug'):
+            line = self.ph(word)[1]
+            self.assertIn('Twisting Nether', line)
+            self.assertRegex(line, r'[Ss]tart the (PriceHead )?app, then /reload')
+        self.lua.execute('PriceHeadAppData.at = _t - 3 * 3600')            # a few hours are no reason
+        for word in ('status', 'debug'):
+            self.assertNotRegex(self.ph(word)[1], '[Ss]tart the')
 
     def test_a_switch_away_from_its_default_is_named_with_the_way_back(self):
         self.ph('tooltip off')
-        said = self.ph()
+        said = self.ph('debug')
         self.assertIn('/ph tooltip on', said[2])
         self.ph('tooltip on')
-        self.assertNotIn('/ph tooltip on', '\n'.join(self.ph()))
+        self.assertNotIn('/ph tooltip on', '\n'.join(self.ph('debug')))
 
     def test_help_is_every_command_by_group_with_its_state(self):
         self.ph('autosync on')
@@ -1019,19 +1036,19 @@ class Addon(unittest.TestCase):
     def test_every_command_the_help_names_is_one_the_addon_answers(self):
         import re
         words = {m.group(1) for l in self.ph('help') for m in [re.search(r'/ph (\w+)', l)] if m}
-        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'loot', 'tooltip', 'craft', 'why', 'status'})
+        self.assertEqual(words, {'save', 'autosync', 'reminder', 'scan', 'scanmsg', 'loot', 'tooltip', 'craft', 'why', 'status', 'debug'})
         for w in words - {'save'}:                                  # save reloads the interface
             arg = {'autosync': 'autosync off', 'reminder': 'reminder off', 'scan': 'scan on', 'scanmsg': 'scanmsg on',
-                   'tooltip': 'tooltip on', 'loot': 'loot on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status'}[w]
+                   'tooltip': 'tooltip on', 'loot': 'loot on', 'craft': 'craft on', 'why': 'why 2770', 'status': 'status', 'debug': 'debug'}[w]
             self.assertFalse(any('commands:' in l for l in self.ph(arg)), w)            # not the list again
 
-    def test_status_shows_an_entry_as_it_is_in_the_file(self):
+    def test_debug_shows_an_entry_as_it_is_in_the_file(self):
         """25 Dec, in the game: the chat read "|rp|", "|tx|" and "|as|" of an entry as its own codes and ate them."""
         self.lua.execute('PriceHeadDB.log[#PriceHeadDB.log + 1] = "1798145943|rp|0||1|46539|0|0|Torak"')
-        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Torak', self.ph('status'))
+        self.assertIn('  1798145943||rp||0||||1||46539||0||0||Torak', self.ph('debug'))
 
-    def test_status_shows_the_entries(self):
-        self.assertTrue(any('entries (written to the file' in l for l in self.ph('status')))
+    def test_debug_shows_the_entries(self):
+        self.assertTrue(any('entries (written to the file' in l for l in self.ph('debug')))
 
     # ------------------------------------------------------------ sync on its own (0.11.0)
     def test_closing_the_mailbox_syncs_on_its_own_at_most_every_20_min(self):

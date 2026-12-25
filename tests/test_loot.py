@@ -116,6 +116,8 @@ class LootPrice(unittest.TestCase):
 
     def test_disenchanting_counts_only_with_its_data(self):
         self.lua.execute('PriceHeadAppData.de = { [14121] = { 9000, 1 }, [12345] = { 9000, 0 } }')
+        self.assertPriced(self.loot(EAGLE), '80s auction')                 # a character who cannot disenchant is not told to
+        self.lua.execute('PriceHeadDB.chars[ns.char()].prof = { [333] = 1 }')
         self.assertPriced(self.loot(EAGLE), '90s disenchant')
         self.assertPriced(self.loot(link(12345)), '90s+ disenchant')       # only part of the results is known
         self.opt('lootDe', 'false')
@@ -152,6 +154,19 @@ class LootPrice(unittest.TestCase):
         msg = '2 Stück von %s erhalten.' % link(8153)
         self.assertPriced(msg, '3g 28s auction')
         self.assertPriced('Beute (%s)' % link(8153), '1g 64s auction')
+
+    def test_a_line_the_game_keeps_secret_stays_the_games(self):
+        """Retail hides chat texts from addons in places (12.0): such a value must not even be compared."""
+        self.lua.execute('canaccessvalue = function() return false end; _looked = 0; ns.Tooltip.priceOf = function() _looked = _looked + 1 end')
+        self.assertPriced(self.loot(link(8153)), None)
+        self.assertEqual(self.lua.eval('select("#", _filters[1][2](nil, "CHAT_MSG_LOOT", "x"))'), 1)      # nothing of ours in its place
+        self.assertEqual(self.lua.eval('_looked'), 0)
+
+    def test_one_piece_of_gear_at_two_levels_has_two_prices(self):
+        self.lua.execute('ns.Prices.levelOf = function(l) return tonumber(l:match("lvl(%d+)")) end; '
+                         'ns.Tooltip.priceOf = function(id, l) return id == 14121 and (l:find("lvl30") and 60000 or 90000) or nil end')
+        self.assertPriced(self.loot(link(14121, None, ':lvl30')), '6g auction')
+        self.assertPriced(self.loot(link(14121, None, ':lvl40')), '9g auction')
 
     def test_an_error_leaves_the_line_of_the_game(self):
         self.lua.execute('ns.Tooltip.priceOf = function() error("boom") end')

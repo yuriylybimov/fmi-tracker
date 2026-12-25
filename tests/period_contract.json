@@ -163,6 +163,17 @@
         "1798950000|mb|0||0|0|0|0|Ann Example"
       ],
       "expect": {"change": 970, "ah_sales": 950, "deposits": 20, "mail_known": true, "mail": 0, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 970, "expenses": 0, "since": null}
+    },
+    {
+      "name": "sold to a vendor, bought back and sold again: one sale, no purchase",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 6700]],
+      "log": [
+        "1798900000|vs|501|Example Helm|1|1700|0|0|Ann Example",
+        "1798900006|vb|501|Example Helm|1|1700|0|0|Ann Example",
+        "1798900009|vs|501|Example Helm|1|1700|0|0|Ann Example"
+      ],
+      "expect": {"change": 1700, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 1700, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 1700, "expenses": 0, "since": null}
     }
   ]
 }

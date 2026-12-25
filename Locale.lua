@@ -93,7 +93,7 @@ L.trades = {
   sale = "Sale", vendor = "Vendor", purchase = "Purchase", expense = "Expense",
   repairs = "Repairs", flight = "Flight", trainer = "Trainer", professions = "Profession trainer", unknown = "Unknown item",
   transfer = "Transfer", to = "To %s", from = "From %s", warband = "Warband bank",
-  one = "1 record", many = "%s records", shown = "Shown here", shownMoves = "Transfers not counted. Shown here", yesterday = "Yesterday", daysAgo = "%d days ago",
+  one = "1 record", many = "%s records", shown = "Shown here", shownMoves = "Transfers not counted. Shown here", movesOnly = "Transfers not counted", yesterday = "Yesterday", daysAgo = "%d days ago",
 }
 
 -- 0.32.0: the window's page "Inventory"

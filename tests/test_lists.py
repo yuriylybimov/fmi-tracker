@@ -135,6 +135,13 @@ class Trades(Base):
         self.do('click(button("Expenses"))')
         self.assertEqual(self.items(), ['Repairs'])
 
+    def test_on_retail_the_postage_of_transfers_alone_is_no_sum(self):
+        """"−<1s" said nothing (owner's screen, 25 Dec 2026)."""
+        self.do('K.COPPER = false')
+        self.open('''table.insert(PriceHeadDB.log, ("%d|mv|0|Eve-Realm|1|0|10000|30|%s"):format(_t - 60, ns.char()))''')
+        self.assertEqual(self.items(), ['To Eve'])
+        self.assertEqual(self.foot().strip(), '1 record / Transfers not counted')
+
     def test_filter_search_and_sorting_work_together_and_the_sum_is_of_what_is_shown(self):
         self.open()
         self.do('click(button("Purchases"))')

@@ -68,6 +68,10 @@ function spec.foot(list)
   for _, r in ipairs(list) do
     if r.kind == "mv" then sum, moves = sum - r.postage, true else sum = sum + r.total end
   end
+  -- transfers alone: their postage is nothing to show where the game has no copper
+  if moves and math.abs(sum) < (K.COPPER and 1 or 100) then
+    return #list == 1 and L.one or L.many:format(K.count(#list)), L.movesOnly
+  end
   return #list == 1 and L.one or L.many:format(K.count(#list)), #list > 0 and (moves and L.shownMoves or L.shown) or nil,
          #list > 0 and (sum > 0 and "+" or "") .. K.money(sum, true, true) or nil, sum > 0 and "plus" or sum < 0 and "minus" or "white"
 end

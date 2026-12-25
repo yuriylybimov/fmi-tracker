@@ -1,16 +1,17 @@
 -- PriceHead: the page "Gold Ledger" (0.32.0). First what it says: ns.Book.ledger's numbers as words, columns and an axis,
--- with no frames. Money here is one whole unit, gold; a sum under 1g is in silver, under 1s in copper, so that a new
--- character does not read a row of zeros.
+-- with no frames. A sum beside its coins has gold and silver, from 1,000g on gold alone; under 1g it is in silver and copper, so
+-- that a new character does not read a row of zeros. Among words it is one whole unit. Retail shows no copper (K.COPPER).
 local _, ns = ...
 local L = ns.L.gold
+local K = ns.Kit
 
 local ENOUGH = 7 * 86400    -- the gold has a chart once it is recorded for so long
 local WEEKLY = 180         -- more days than this: a column a week
-local UNITS = { { 10000, "g" }, { 100, "s" }, { 1, "c" } }
 
 local function unitOf(copper)
   copper = math.abs(copper)
-  for _, u in ipairs(UNITS) do if copper >= u[1] then return u[1], u[2] end end
+  if copper >= 10000 then return 10000, "g" end
+  if copper >= 100 or not K.COPPER then return 100, "s" end
   return 1, "c"
 end
 
@@ -21,11 +22,25 @@ local function thousands(n)
 end
 
 -- a sum beside its coin, which says the unit
-local function bare(copper) return thousands(math.floor(math.abs(copper) / (unitOf(copper)))) end
+local function bare(copper)
+  copper = math.abs(copper)
+  local size = unitOf(copper)
+  if copper > 0 and copper < size then return "<1" end                    -- copper on Retail
+  return thousands(math.floor(copper / size))
+end
+-- the unit under it, beside its own coin: 20g "9"; nil: none, or the sum is too large for it to matter
+local function low(copper)
+  copper = math.abs(copper)
+  local size, letter = unitOf(copper)
+  if letter == "c" or copper >= 10000000 or letter == "s" and not K.COPPER then return nil end
+  local rest = math.floor(copper % size / (size / 100))
+  return rest > 0 and tostring(rest) or nil
+end
+local function shown(copper) return bare(copper) .. select(2, unitOf(copper)) .. (low(copper) or "") end
 -- a sum among words: gold has no letter (the coin says it), the smaller units do
 local function short(copper)
-  local size, letter = unitOf(copper)
-  return thousands(math.floor(math.abs(copper) / size)) .. (letter == "g" and "" or letter)
+  local _, letter = unitOf(copper)
+  return bare(copper) .. (letter == "g" and "" or letter)
 end
 -- the same in a sentence with no coin near it: "688g"
 local function named(copper) return short(copper) .. (math.abs(copper) >= 10000 and "g" or "") end
@@ -60,8 +75,11 @@ end
 -- What the bars of a chart are made of: the groups of ns.Book, in the order they are said
 local FLOW = {
   income = { { "ahSales", L.auction }, { "vendor", L.vendor } },
-  expenses = { { "purchases", L.purchases }, { "repairs", L.repairs }, { "flights", L.flights }, { "trainers", L.trainers } },
+  expenses = { { "purchases", L.purchases }, { "repairs", L.repairs }, { "flights", L.flights }, { "trainers", L.trainers }, { "postage", L.postage } },
 }
+-- Postage under a hundredth of the expenses says nothing in a list of what they are made of.
+local function told(of, part, sum) return (of[part[1]] or 0) > 0 and (part[1] ~= "postage" or of.postage >= sum / 100) end
+
 local function sumOf(of, flow)
   local sum = 0
   for _, part in ipairs(flow) do sum = sum + (of[part[1]] or 0) end
@@ -70,9 +88,9 @@ end
 
 -- "Auction 30g · Vendor 12g"; nil: nothing
 local function madeOf(of, flow)
-  local out = {}
+  local out, all = {}, sumOf(of, flow)
   for _, part in ipairs(flow) do
-    if (of[part[1]] or 0) > 0 then out[#out + 1] = L.part:format(part[2], named(of[part[1]])) end
+    if told(of, part, all) then out[#out + 1] = L.part:format(part[2], named(of[part[1]])) end
   end
   return #out > 0 and table.concat(out, " · ") or nil
 end
@@ -96,7 +114,7 @@ local function columns(bars, chart)
     local _, unit = unitOf(copper)
     out[#out + 1] = {
       copper = copper, diff = diff, label = last == n and L.today or dayText(bars[i].day, today),
-      hover = (size == 1 or last == n) and name or L.weekTo:format(name), gold = copper > 0 and bare(copper) or "0", unit = unit,
+      hover = (size == 1 or last == n) and name or L.weekTo:format(name), gold = copper > 0 and bare(copper) or "0", low = low(copper), unit = unit,
       note = flow and (madeOf(all, flow) or L.nothing[chart]) or not flow and (diff == 0 and L.same or signed(diff)) .. " " .. (size == 1 and L.thatDay or L.thatWeek),
       tone = not flow and (diff > 0 and "plus" or diff < 0 and "minus") or "muted",
     }
@@ -139,7 +157,7 @@ local function expenseNote(p)
   if p.expenses <= 0 then return L.noExpenses end
   if p.purchases > 0 then return L.part:format(L.purchases, short(p.purchases)) end
   local list = {}
-  for i, part in ipairs({ { L.repairs, p.repairs }, { L.flights, p.flights }, { L.trainers, p.trainers }, { L.onlyOther, p.otherOut } }) do
+  for i, part in ipairs({ { L.repairs, p.repairs }, { L.flights, p.flights }, { L.trainers, p.trainers }, { L.postage, p.postage }, { L.onlyOther, p.otherOut } }) do
     if part[2] > 0 then part.i = i; list[#list + 1] = part end
   end
   table.sort(list, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a.i < b.i end)
@@ -148,8 +166,8 @@ local function expenseNote(p)
 end
 
 local function card(title, copper, note)
-  local size, letter = unitOf(copper)
-  return { title = title, value = thousands(math.floor(copper / size)), unit = copper > 0 and letter or nil, note = note }
+  local _, letter = unitOf(copper)
+  return { title = title, value = bare(copper), low = low(copper), unit = copper > 0 and letter or nil, note = note }
 end
 
 -- What the sum is made of, beside the chart. Other income is known only while the gold is recorded, and under a hundredth of the
@@ -158,10 +176,10 @@ local function partsOf(p, chart)
   local out = {}
   local function add(label, copper)
     local _, unit = unitOf(copper)
-    out[#out + 1] = { label = label, text = copper > 0 and bare(copper) or "0", unit = copper > 0 and unit or "g" }
+    out[#out + 1] = { label = label, text = copper > 0 and bare(copper) or "0", low = low(copper), unit = copper > 0 and unit or "g" }
   end
   for _, part in ipairs(FLOW[chart] or {}) do
-    if chart == "income" or p[part[1]] > 0 then add(part[2], p[part[1]]) end
+    if chart == "income" or told(p, part, sumOf(p, FLOW[chart])) then add(part[2], p[part[1]]) end
   end
   if chart == "income" and p.otherIn > 0 and p.otherIn >= incomeOf(p) / 100 then
     add(p.otherFrom and L.otherSince:format(dayText(ns.Gold.day(p.otherFrom), ns.Gold.day(ns.now()))) or L.onlyOther, p.otherIn)
@@ -182,7 +200,7 @@ local function whyNot(p, chart, sum)
     counter = p.expenses
     parts = { { L.paid, p.paid }, { L.rest, p.otherOut - p.paid } }
   end
-  if short(counter) == short(sum) then return nil end
+  if shown(counter) == shown(sum) then return nil end
   local out, least = {}, math.abs(counter - sum) / 100
   for _, part in ipairs(parts) do
     if part[2] ~= 0 and math.abs(part[2]) >= least then
@@ -216,11 +234,11 @@ local function view(p, days, chart)
       card(L.income, incomeOf(p), incomeNote(p)),
       card(L.expenses, p.expenses, expenseNote(p)),
       p.sold > 0 and { title = L.sold, value = thousands(p.sold), note = L.onAuction } or { title = L.sold, note = none or L.noSales },
-      best and { title = L.best, value = card("", best.copper).value, unit = card("", best.copper).unit, note = best.name, item = true, id = best.id }
+      best and { title = L.best, value = bare(best.copper), low = low(best.copper), unit = select(2, unitOf(best.copper)), note = best.name, item = true, id = best.id }
         or { title = L.best, note = none or L.firstSale },
     },
     parts = partsOf(p, chart),
-    sum = bare(sum), unit = sum > 0 and letter or "g",
+    sum = bare(sum), low = low(sum), unit = sum > 0 and letter or "g",
     why = #why > 0 and table.concat(why, " · ") or nil,
     first = first,
   }
@@ -242,7 +260,6 @@ end
 ns.GoldPage = { dayText = dayText, axis = axis, columns = columns, view = view, goldReady = goldReady }
 
 -- ---------------------------------------------------------------- the page itself
-local K = ns.Kit
 local COIN = { g = "gold", s = "silver", c = "copper" }
 
 local function chartOf(v)
@@ -250,7 +267,7 @@ local function chartOf(v)
   if #cols == 0 then return { message = v.message } end
   for i, c in ipairs(cols) do
     high = math.max(high, c.copper)
-    bars[i] = { value = c.copper, title = c.hover, text = c.gold, coin = COIN[c.copper > 0 and c.unit or "g"], note = c.note, color = c.tone }
+    bars[i] = { value = c.copper, title = c.hover, text = c.gold, low = c.low, coin = COIN[c.copper > 0 and c.unit or "g"], note = c.note, color = c.tone }
   end
   local a, lines = axis(high), {}
   for i, t in ipairs(a.ticks) do lines[i] = { value = t.at * a.top, label = t.text } end
@@ -311,15 +328,15 @@ local function build(page)
       local icon, quality
       if d.item then icon, quality = ns.Window.itemLook(d.id) end
       if i == 4 then best = d.id end
-      c:Set({ value = d.value, coin = COIN[d.unit], color = i == 3 and "white" or nil, note = d.note, icon = icon, quality = quality })
+      c:Set({ value = d.value, low = d.low, coin = COIN[d.unit], color = i == 3 and "white" or nil, note = d.note, icon = icon, quality = quality })
     end
-    if v then sum:Set(v.sum, COIN[v.unit]) end
+    if v then sum:Set(v.sum, COIN[v.unit], v.low) end
     title:SetText(v and v.title or "")
     under:SetText(v and v.under or L.unread)
     under:SetTextColor(K.color(v and v.tone or "muted"))
     why:SetText(v and v.why or "")
     local rows = {}
-    for i, part in ipairs(v and v.parts or {}) do rows[i] = { label = part.label, text = part.text, coin = COIN[part.unit] } end
+    for i, part in ipairs(v and v.parts or {}) do rows[i] = { label = part.label, text = part.text, low = part.low, coin = COIN[part.unit] } end
     parts:Set(rows)
     chart:SetPoint("TOPLEFT", 15, -99 - 18 * math.max(0, #rows - 3))          -- a fourth row needs the place of its own
     chart:SetData(v and chartOf(v) or nil)

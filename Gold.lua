@@ -67,7 +67,7 @@ end)
 -- not certain stays what it was, other gold, with a note in DB.dbg.
 local WAIT = 15               -- seconds the server has to answer
 local ASKED = 120             -- and the player, when the game asks them first
-local POSTAGE = 1000          -- the most a mail costs beside its gold (30c a thing in it): an ordinary expense
+local POSTAGE = 480           -- the most a mail costs beside its gold (30c a thing in it): an expense, in the line of the move or its own `po`
 
 local function same(a, b)
   return a == b or a:lower() == b:lower() or (type(strcmputf8i) == "function" and strcmputf8i(a, b) == 0)
@@ -105,11 +105,16 @@ local function own(name)
   return nil
 end
 
--- `copper` came (or went, below zero). The gold is read again: that reading holds the move, so it must not be older.
-local function move(copper, other)
-  ns.Log("mv", 0, other, 1, math.max(copper, 0), math.max(-copper, 0), 0)
+-- The gold is read again after a line: that reading holds it, so it must not be older.
+local function again()
   local held = GetMoney() or 0
   if held > 0 then note(held) end
+end
+
+-- `copper` came (or went, below zero); postage: what the mail itself cost.
+local function move(copper, other, postage)
+  ns.Log("mv", 0, other, 1, math.max(copper, 0), math.max(-copper, 0), postage or 0)
+  again()
 end
 
 -- What was asked of the server, oldest first: { money, who = the own side or nil, at, slack, paid }. What is not the
@@ -162,7 +167,7 @@ local function ask(list, e)
 end
 
 -- The entries a change of `sum` is of: the oldest ones that make it together, or one of that very sum. When it could be
--- several together or another one alone, none: not known.
+-- several together or another one alone, none: not known. A mail without gold makes no difference to whose the gold is.
 local function paidBy(list, sum)
   local function fits(all, slack) return sum >= all and sum - all <= slack end
   local wait, all, slack, first, one = {}, 0, 0, nil, nil
@@ -176,7 +181,9 @@ local function paidBy(list, sum)
       if not one and fits(e.money, e.slack or 0) then one = e end
     end
   end
-  if first and #first > 1 and one then return {} end
+  if first and #first > 1 and one then
+    for _, e in ipairs(first) do if e ~= one and e.money > 0 then return {} end end
+  end
   return first or { one }
 end
 
@@ -185,7 +192,13 @@ local function finish()
   local done = {}
   for _, e in ipairs(going) do if e.paid and e.sent then done[#done + 1] = e end end
   drop(going, function(e) return not (e.paid and e.sent) end)
-  for _, e in ipairs(done) do if e.who then move(-e.money, e.who) end end
+  for _, e in ipairs(done) do
+    if e.who then move(-e.money, e.who, e.postage)
+    elseif (e.postage or 0) > 0 then
+      ns.Log("po", 0, "", 1, e.postage, 0, 0)             -- whom it went to is nobody's business
+      again()
+    end
+  end
 end
 
 local function received()
@@ -208,7 +221,16 @@ local function changed()
   local by = held - purse
   purse = held
   if by < 0 then
-    for _, e in ipairs(paidBy(going, -by)) do e.paid = true end
+    local over, first = -by, nil
+    for _, e in ipairs(paidBy(going, -by)) do
+      e.paid, over = true, over - e.money
+      if e.slack and not first then first = e end
+    end
+    if first then
+      first.postage = over                                      -- of several mails told as one change: together, with the first
+      -- a sent mail without gold still waiting was most likely in this change: the next small expense must not be taken for its postage
+      drop(going, function(e) return e.paid or not e.sent or e.money > 0 end)
+    end
     finish()
   elseif by > 0 then
     for _, e in ipairs(paidBy(coming, by)) do e.paid = true end

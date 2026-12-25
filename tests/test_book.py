@@ -99,7 +99,7 @@ class Book(unittest.TestCase):
     def balanced(self, p):
         self.assertEqual(p['income'] - p['expenses'] + p['moved'] + p['unexplained'], p['change'])
         self.assertEqual(p['income'], p['auction'] + p['vendor'] + p['otherIn'])
-        self.assertEqual(p['expenses'], p['purchases'] + p['repairs'] + p['flights'] + p['trainers'] + p['otherOut'])
+        self.assertEqual(p['expenses'], p['purchases'] + p['repairs'] + p['flights'] + p['trainers'] + p['postage'] + p['otherOut'])
         self.assertEqual(sum(b[2] for b in p['bars']), p['change'])
 
     # ------------------------------------------------------------ the rows
@@ -110,6 +110,7 @@ class Book(unittest.TestCase):
             self.line(125, 'as', 4, 1000, 50, 20, who='Bob Example'), self.line(130, 'ap', 4, 9, 5, 24), self.line(140, 'mb', 0, 0, 0, 1, item=0, name=''),
             self.line(150, 'mv', 1, 500, 0, 0, item=0, name='Bob Example')])
         self.assertEqual(self.rows(), [
+            dict(ts=150, kind='mv', name='Bob Example', copper=500, postage=0, total=500),
             dict(ts=120, kind='rp', name='', qty=1, total=-70),
             dict(ts=110, kind='vb', id=2589, name='Linen Cloth', qty=2, each=15, total=-30),
             dict(ts=100, kind='as', id=2589, name='Linen Cloth', qty=4, each=237.5, total=950)])
@@ -118,6 +119,13 @@ class Book(unittest.TestCase):
         """The site skips them: a free purchase would be an invention."""
         self.boot(log=[self.line(1, 'as', 0, 100), self.line(2, 'ab', 5, 0), self.line(3, 'vb', 1, 0), self.line(4, 'cb', 1, 0)])
         self.assertEqual(self.rows(), [])
+
+    def test_postage_alone_or_before_the_first_gold_is_counted(self):
+        """A character that only sent mail was told it never spent; of a cut log the oldest postage was in no sum."""
+        t = self.clock()(20)
+        self.boot(gold=[(t, 5000)], log=[self.line(t - DAY, 'po', 1, 60, item=0, name='')], now=t + DAY)
+        p = self.ns.Book.ledger(None)
+        self.assertEqual((p.postage, p.expenses, p.hasTrades), (60, 60, True))
 
     def test_a_damaged_line_is_skipped(self):
         """One broken line in the file must not hide the rest or stop the window."""
@@ -195,7 +203,7 @@ class Book(unittest.TestCase):
             gold = sorted((rnd.randrange(start, at(24)), rnd.randrange(0, 10 ** rnd.randrange(2, 8))) for _ in range(rnd.randrange(1, 9)))
             log = []
             for ts in sorted(rnd.randrange(start - 3 * DAY, at(24)) for _ in range(rnd.randrange(0, 40))):
-                kind = rnd.choice(('as', 'as', 'mb', 'mb', 'ap', 'vs', 'ab', 'vb', 'cb', 'rp', 'tx', 'tr', 'tp', 'mv', 'ae'))
+                kind = rnd.choice(('as', 'as', 'mb', 'mb', 'ap', 'vs', 'ab', 'vb', 'cb', 'rp', 'tx', 'tr', 'tp', 'mv', 'po', 'ae'))
                 n = [rnd.randrange(0, 5000) for _ in range(3)]
                 if kind == 'mb':
                     n = [0, rnd.randrange(0, 5000), rnd.random() < 0.9]
@@ -414,7 +422,7 @@ class Book(unittest.TestCase):
                     self.assertEqual(p['best'].copper, best)
                 got = {'ah_sales': p['ahSales'], 'deposits': p['deposits'], 'mail_known': p['mailKnown'], 'mail': p.get('mail'), 'moved': p['moved'],
                        'other_in': p['otherIn'], 'other_out': p['otherOut'] - max(-p['deposits'], 0), 'since': p.get('since'),
-                       **{k: p[k] for k in ('change', 'vendor', 'purchases', 'repairs', 'flights', 'trainers', 'unexplained', 'income', 'expenses', 'sold')}}
+                       **{k: p[k] for k in ('change', 'vendor', 'purchases', 'repairs', 'flights', 'trainers', 'postage', 'unexplained', 'income', 'expenses', 'sold')}}
                 self.assertEqual({k: got[k] for k in want}, want)
 
 

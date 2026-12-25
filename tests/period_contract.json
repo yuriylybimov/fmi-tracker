@@ -191,11 +191,11 @@
       "gold": [[1798380000, 5000], [1798990000, 2470]],
       "log": [
         "1798379000|mv|0|Bob Example|1|0|900|0|Ann Example",
-        "1798900000|mv|0|Bob Example|1|0|3000|0|Ann Example",
+        "1798900000|mv|0|Bob Example|1|0|3000|30|Ann Example",
         "1798900100|mv|0|Bob Example|1|500|0|0|Ann Example",
         "1798900200|mv|0|Ann Example|1|7000|0|0|Bob Example"
       ],
-      "expect": {"change": -2530, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 30, "unexplained": 0, "income": 0, "expenses": 30, "since": null, "moved": -2500}
+      "expect": {"change": -2530, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 0, "expenses": 30, "since": null, "moved": -2500, "postage": 30}
     },
     {
       "name": "the Warband bank and sales in the same days",
@@ -207,6 +207,19 @@
         "1798900200|mv|0|warband|1|1500|0|0|Ann Example"
       ],
       "expect": {"change": -1300, "ah_sales": 0, "deposits": 0, "mail_known": true, "mail": 0, "vendor": 700, "other_in": 500, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": 0, "income": 1200, "expenses": 0, "since": 1798380000, "moved": -2500}
+    },
+    {
+      "name": "the postage of other mails is an expense also while the mailbox is not known",
+      "period": "7d",
+      "gold": [[1798380000, 5000], [1798990000, 4350]],
+      "log": [
+        "1798379000|po|0||1|700|0|0|Ann Example",
+        "1798900000|as|0|Linen Cloth|1|1000|50|0|Ann Example",
+        "1798900100|po|0||1|60|0|0|Ann Example",
+        "1798900200|mv|0|Bob Example|1|0|500|90|Ann Example",
+        "1798900300|po|0||1|30|0|0|Bob Example"
+      ],
+      "expect": {"change": -650, "ah_sales": 950, "deposits": 0, "mail_known": false, "mail": null, "vendor": 0, "other_in": 0, "purchases": 0, "repairs": 0, "flights": 0, "trainers": 0, "other_out": 0, "unexplained": -950, "income": 950, "expenses": 150, "since": null, "moved": -500, "postage": 150}
     }
   ]
 }

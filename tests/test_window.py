@@ -79,7 +79,7 @@ class Columns(Base):
 class Says(Base):
     """ns.GoldPage.view(period, days): the words and numbers of the page."""
     PERIOD = dict(now=1284 * G + 3600, change=642 * G, income=1018 * G, auction=861 * G, vendor=57 * G, otherIn=100 * G,
-                  expenses=376 * G, purchases=291 * G, repairs=38 * G, flights=17 * G, trainers=10 * G, otherOut=20 * G,
+                  expenses=376 * G, purchases=291 * G, repairs=38 * G, flights=17 * G, trainers=10 * G, postage=0, otherOut=20 * G,
                   moved=0, mail=0, mailKnown=True, sold=43, ahSales=861 * G, back=0, paid=20 * G, hasSales=True, hasTrades=True, first=1, start=1)
 
     def view(self, days=30, bars=30, best=(13468, 'Black Lotus', 294 * G), since=None, chart='income', **over):
@@ -134,6 +134,29 @@ class Says(Base):
         self.assertEqual(self.card(v, 1), ('3', 's', '10c a day'))
         self.assertEqual(self.parts(v), [('Auction', '0', 'g'), ('Vendor', '2', 's'), ('Other', '50', 'c')])
         self.assertEqual(self.card(v, 2), ('15', 's', 'Repairs 15 · other <1'))
+
+    def test_a_sum_has_its_silver_until_a_thousand_gold(self):
+        """20g 97s read as 20 (owner, 25 Dec 2026)."""
+        v = self.view(expenses=20 * G + 937, purchases=9 * G + 7696, repairs=0, flights=0, trainers=11 * G + 3240, otherOut=0, paid=0, chart='expenses')
+        self.assertEqual((v.cards[2].value, v.cards[2].low, v.sum, v.low), ('20', '9', '21', '9'))
+        self.assertEqual([(r.text, r.low) for r in v.parts.values()], [('9', '76'), ('11', '32')])
+        v = self.view(income=1000 * G + 9900)
+        self.assertEqual((v.cards[1].value, v.cards[1].low), ('1,000', None))
+        self.assertEqual(self.view(income=950).cards[1].low, '50')             # 9s 50c
+
+    def test_retail_shows_no_copper(self):
+        self.lua.execute('ns.Kit.COPPER = false')
+        v = self.view(income=950, expenses=30, purchases=0, repairs=0, flights=0, trainers=0, postage=30, otherOut=0, paid=0, chart='expenses')
+        self.assertEqual([(c.value, c.unit, c.low) for c in (v.cards[1], v.cards[2])], [('9', 's', None), ('<1', 's', None)])
+        self.assertEqual((v.sum, v.unit, v.message, self.parts(v)), ('<1', 's', None, [('Postage', '<1', 's')]))
+        for copper, money, purse in ((30, '<1s', '0s'), (-30, '−<1s', '−0s'), (0, '0s', '0s'), (1791, '17s', '17s'), (119492791, '11,949g 27s', '11,949g 27s')):
+            self.assertEqual(self.lua.eval('ns.Kit.money')(copper), money)
+            self.assertEqual(self.lua.eval('(ns.Kit.purse(%d):gsub("|c%%x%%x%%x%%x%%x%%x%%x%%x", ""):gsub("|r", ""))' % copper), purse)
+
+    def test_postage_is_named_only_when_it_is_a_hundredth_of_the_expenses(self):
+        for postage, named in ((3 * G, False), (4 * G, True)):
+            v = self.view(postage=postage, chart='expenses')
+            self.assertEqual('Postage' in [r.label for r in v.parts.values()], named)
 
     def test_the_parts_add_up_to_the_number_above_them(self):
         v = self.view(bars=1, income=1019 * G + 2000, auction=861 * G + 6000, vendor=0, otherIn=157 * G + 6000)

@@ -1,6 +1,7 @@
 -- PriceHead: what the character sold, bought and spent, and what a period brought (0.32.0). Numbers only, no frames.
 -- The rules are the site's (fmi/player/ledger.py, mail_gold.py); tests/period_contract.json is the same in both.
---   ns.Book.rows()        the trades and expenses, newest first
+--   ns.Book.rows()        the trades and expenses, newest first, and the gold moved between the player's own characters: kind "mv",
+--                         `total` with the postage of the mail, `postage` the only part of it that is spent
 --   ns.Book.period(days)  the last `days` calendar days, today included; nil: since the first known gold
 --   ns.Book.since(from)   the same from any moment
 --   ns.Book.ledger(days)  what the page shows: the period, and before the first known gold what the log alone tells
@@ -129,7 +130,7 @@ local book                 -- what is read of DB.log for one character; every li
 local function newBook(log, char)
   return { log = log, n = 0, char = char, twice = readTwice(log, char),
            kept = {},          -- the sales a vendor still keeps to be bought back
-           trades = {}, moves = {}, deposits = {}, sales = {}, uncounted = {}, looks = {},
+           trades = {}, moves = {}, postage = {}, deposits = {}, sales = {}, uncounted = {}, looks = {},
            ids = {},           -- name -> the only item id the log has for it; false: it has several
            nameless = {} }     -- name -> the rows that came without an id
 end
@@ -242,7 +243,10 @@ local function read(b, line)
   elseif kind == "mb" and (z > 0 or qty > 0 or x > 0) then   -- empty and not certain: the server had not sent the box
     put(b.looks, { ts = ts, gold = y, known = z > 0, whole = qty >= x })
   elseif kind == "mv" then                              -- gold between the player's own characters: came, went
-    put(b.moves, { ts = ts, copper = x - y })
+    put(b.moves, { ts = ts, kind = kind, name = name, copper = x - y, postage = z, total = x - y - z })
+    if z > 0 then put(b.postage, { ts = ts, copper = z }) end
+  elseif kind == "po" and x > 0 then                    -- what any other mail cost
+    put(b.postage, { ts = ts, copper = x })
   end
 end
 
@@ -262,8 +266,11 @@ end
 local function rows()
   local b = current()
   if not b.rows then
-    local out, n = {}, #b.trades
-    for i = 1, n do out[i] = b.trades[n + 1 - i] end
+    local out, i, k = {}, #b.trades, #b.moves
+    while i > 0 or k > 0 do
+      if k == 0 or i > 0 and b.trades[i].ts >= b.moves[k].ts then out[#out + 1], i = b.trades[i], i - 1
+      else out[#out + 1], k = b.moves[k], k - 1 end
+    end
     b.rows = out
   end
   return b.rows
@@ -407,7 +414,7 @@ local function since(begins)
     local group = GROUP[r.kind]
     p[group] = p[group] + (SALE[r.kind] and r.total or -r.total)
   end
-  p.moved = sum(b.moves, counted)
+  p.moved, p.postage = sum(b.moves, counted), sum(b.postage, counted)
   p.mail = mailGain(b, counted, now)
   p.mailKnown = p.mail ~= nil
   p.deposits = depositsOf(b, counted, p.mailKnown)
@@ -416,14 +423,14 @@ local function since(begins)
   p.back, p.paid = math.max(p.deposits, 0), paid        -- the deposits by their side: what the log's sales and purchases do not have
   -- the auction house: what really came from it, without the gold that waits in the mailbox
   p.auction = p.ahSales + math.max(p.deposits, 0) - mail
-  local other = p.change - p.moved - (p.auction + p.vendor) + p.purchases + p.repairs + p.flights + p.trainers + paid
+  local other = p.change - p.moved - (p.auction + p.vendor) + p.purchases + p.repairs + p.flights + p.trainers + p.postage + paid
   p.otherIn, p.otherOut, p.unexplained = math.max(other, 0), paid, 0
   -- gold of a sale may still lie in a box nobody looked into: what is missing then is no expense
   if other < 0 then
     if p.mailKnown then p.otherOut = paid - other else p.unexplained = other end
   end
   p.income = p.auction + p.vendor + p.otherIn
-  p.expenses = p.purchases + p.repairs + p.flights + p.trainers + p.otherOut
+  p.expenses = p.purchases + p.repairs + p.flights + p.trainers + p.postage + p.otherOut
   p.sold, p.best = sold(b, counted)
   p.bars = barsOf(gold, p.since or begins, start, now, held)
   return p
@@ -442,7 +449,7 @@ local function period(days) return since(days and dawn(days)) end
 -- since the last gold before the period belongs to its first day, as its gold does.
 local function flowOf(b, since, begins, now)
   local first, last = date("*t", math.max(begins, now - (MAX_BARS - 1) * 86400)), ns.Gold.day(now)
-  local bars, at = {}, from(b.trades, since)
+  local bars, at, mail = {}, from(b.trades, since), from(b.postage, since)
   for i = 0, MAX_BARS do
     local bar = { day = ns.Gold.day(time({ year = first.year, month = first.month, day = first.day + i, hour = 12 })) }
     local ends = time({ year = first.year, month = first.month, day = first.day + i + 1, hour = 0 })
@@ -451,6 +458,10 @@ local function flowOf(b, since, begins, now)
       local group = GROUP[r.kind]
       bar[group] = (bar[group] or 0) + math.abs(r.total)
       at = at + 1
+    end
+    while b.postage[mail] and (b.postage[mail].ts < ends or bar.day >= last) do
+      bar.postage = (bar.postage or 0) + b.postage[mail].copper
+      mail = mail + 1
     end
     bars[#bars + 1] = bar
     if bar.day >= last then break end
@@ -470,6 +481,8 @@ local function addEarlier(b, p, begins)
     elseif r.kind == "as" then p.auction, p.income = p.auction + copper, p.income + copper
     else p.expenses = p.expenses + copper end
   end
+  local postage = sum(b.postage, begins, till)
+  p.postage, p.expenses = p.postage + postage, p.expenses + postage
   local deposits = sum(b.deposits, math.max(begins, b.firstPaid or math.huge), till)
   -- gold that waited in the box at that moment is counted when it was taken, or waits there still
   local box = boxAt(b, p.first)
@@ -498,7 +511,7 @@ local function ledger(days)
   local p = period(days)
   if not p then return nil end
   local b, begins = current(), days and dawn(days)
-  local oldest = math.min(p.first, b.trades[1] and b.trades[1].ts or p.first, b.firstPaid or p.first)
+  local oldest = math.min(p.first, b.trades[1] and b.trades[1].ts or p.first, b.firstPaid or p.first, b.postage[1] and b.postage[1].ts or p.first)
   p.start = math.max(begins or oldest, oldest)
   if p.since and p.start < p.counted then
     addEarlier(b, p, p.start)
@@ -506,7 +519,7 @@ local function ledger(days)
     p.sold, p.best = sold(b, p.start)
   end
   p.flow = flowOf(b, p.counted, p.start, ns.now())
-  p.days, p.hasSales, p.hasTrades = #p.flow, b.sold or false, #b.trades > 0
+  p.days, p.hasSales, p.hasTrades = #p.flow, b.sold or false, #b.trades > 0 or #b.postage > 0
   return p
 end
 

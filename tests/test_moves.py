@@ -28,6 +28,11 @@ class Moves(unittest.TestCase):
         rows = [line.split('|') for line in R.log(self.lua)]
         return [(r[3], int(r[5]), int(r[6])) for r in rows if r[1] == 'mv']
 
+    def postage(self):
+        """[(the kind of the line, what the mail cost)]"""
+        rows = [line.split('|') for line in R.log(self.lua)]
+        return [(r[1], int(r[7] if r[1] == 'mv' else r[5])) for r in rows if r[1] in ('mv', 'po')]
+
     def kinds(self):
         return [line.split('|')[1] for line in R.log(self.lua)]
 
@@ -101,6 +106,39 @@ class Moves(unittest.TestCase):
         self.boot()
         self.send(self.bob, 0)
         self.assertEqual(self.moves(), [])
+
+    def test_the_postage_is_logged_once_and_never_says_to_whom(self):
+        """It was in no list and no chart, and while the mailbox was not known in no sum either (owner, 25 Dec 2026)."""
+        self.boot(money=1000000)
+        self.send(self.bob, 50000)
+        self.send('Zed Stranger', 50000, postage=360)
+        self.send(self.bob, 0, ('sent', 'gold'), postage=60)
+        self.send('Zed Stranger', 0, ('failed',))
+        self.assertEqual(self.postage(), [('mv', 30), ('po', 360), ('po', 60)])
+        self.assertNotIn('Zed', ' '.join(R.log(self.lua)))
+        self.g._t += 5
+        self.send('Zed Stranger', 1000, ('sent',))
+        self.send(self.bob, 2000, ('sent',))
+        self.g.setmoney(self.g._money - 3060)                                # two mails told as one change
+        self.assertEqual(self.postage()[3:], [('po', 60), ('mv', 0)])
+
+    def test_a_small_expense_after_a_mail_is_not_its_postage(self):
+        """Two mails told as one change left the second one waiting: a repair was logged twice, as postage too."""
+        self.boot(money=1000000)
+        self.send(self.bob, 0, ('sent',))
+        self.send(self.bob, 0, ('sent',))
+        self.g.setmoney(self.g._money - 60)
+        self.g._t += 5
+        self.g.setmoney(self.g._money - 400)
+        self.assertEqual(self.postage(), [('po', 60)])
+
+    def test_a_mail_without_gold_does_not_hide_the_gold_of_the_next_one(self):
+        self.boot(money=1000000)
+        self.send('Zed Stranger', 0, ('sent',))
+        self.send(self.bob, 50000, ('sent',))
+        self.g.setmoney(self.g._money - 50060)
+        self.assertEqual(self.moves(), [('Bob Example', 0, 50000)])
+        self.assertEqual(sum(paid for _, paid in self.postage()), 60)
 
     # ------------------------------------------------------------ mail taken
     def test_gold_taken_from_an_own_characters_mail(self):
@@ -236,7 +274,9 @@ class Moves(unittest.TestCase):
         self.g._t += 100
         self.send(self.bob, 50000)
         p = self.ns.Book.since(None)
-        self.assertEqual((p.change, p.moved, p.income, p.expenses), (-50030, -50000, 0, 30))
+        self.assertEqual((p.change, p.moved, p.income, p.expenses, p.postage, p.otherOut), (-50030, -50000, 0, 30, 30, 0))
+        flow = self.ns.Book.ledger(7).flow
+        self.assertEqual(flow[len(flow)].postage, 30)
 
 
 if __name__ == '__main__':

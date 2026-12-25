@@ -356,7 +356,7 @@ class Bank(Pages):
         self.do('look("Bank")')
         self.assertEqual(self.message(), 'Open your bank once to see it here')
         self.do('look("Warband")')
-        self.assertEqual(self.shown(), ['Rigid Belt warbound ~ Vendor ~ 1 ~ 11s 00c ~ 11s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Rigid Belt warbound ~ Vendor ~ 1 ~ 11s ~ 11s ~ —'])
         self.assertIn('Warband bank seen', self.foot())
 
     def test_a_bank_the_game_does_not_show_now_is_not_read(self):

@@ -7,7 +7,8 @@
 --                                         (digits of one width, for a column); "mark": only the letters of "PriceHead"
 --   K.money(copper[, letters[, short]]) -> text      the two highest units, the lower one padded: 49g 00s, 8s 00c, 45c; "" for
 --                                         nil. letters: g, s and c in their colours
---   K.purse(copper) -> text               every coin as the bags show them, the letters in their colours: 1,284g 0s 60c; "" for nil
+--   K.purse(copper) -> text               every coin as the bags show them, the letters in their colours: 1,284g 0s 60c; "" for nil.
+--                                         On Retail (K.COPPER false) neither of the two has copper: 17s, and money says <1s
 --   K.count(n) -> "12,345"
 --   K.Hint(host, anchor, text)            a small card with one line over the right end of `anchor`; host: the frame it is drawn
 --                                         on, one card for each. No text: it goes
@@ -25,10 +26,10 @@
 --                                         (marks it, no callback); a click selects and calls .onSelect(id)
 --   K.Card(parent)                        a dark panel with a thin border; the caller places and sizes it
 --   K.Counter(parent, caption)            a card 82 high. :Set{ value = text (nil: a grey dash), color = (gold), coin =
---                                         "gold" | "silver" | "copper", note = text, icon = texture, quality = }
+--                                         "gold" | "silver" | "copper", low = the smaller unit as text, with its own coin, note = text, icon = texture, quality = }
 --                                         .onTip(anchor, on): the mouse is over the icon and its note, or no more
---   K.Sum(parent)                         the large sum over a chart. :Set(text[, coin])
---   K.Rows(parent, width)                 a few names with a sum at the right edge, 18 high each. :Set({ { label =, text =, coin = } ... })
+--   K.Sum(parent)                         the large sum over a chart. :Set(text[, coin[, low]])
+--   K.Rows(parent, width)                 a few names with a sum at the right edge, 18 high each. :Set({ { label =, text =, coin =, low = } ... })
 --   K.Choice(parent, { { id =, label = } ... }[, height[, gap]])   buttons side by side, 30 high. :Select(id) :Offer(id, yes); a click selects
 --                                         and calls .onSelect(id)
 --   K.Tabs(parent, { { id =, label = } ... })   words in a row over a thin line, 35 high; the chosen one is white over a bronze
@@ -158,6 +159,7 @@ local function thousands(n)
 end
 
 K.count = thousands
+K.COPPER = WOW_PROJECT_ID == 18                         -- Retail shows no copper (owner, 25 Dec 2026)
 
 function K.money(copper, letters, short)
   copper = tonumber(copper)
@@ -167,6 +169,7 @@ function K.money(copper, letters, short)
   local function lower(v, letter) return short and v == 0 and "" or (" %02d"):format(v) .. unit(letter) end
   local text
   if n >= 10000 then text = thousands(math.floor(n / 10000)) .. unit("g") .. lower(math.floor(n / 100) % 100, "s")
+  elseif not K.COPPER then text = (n > 0 and n < 100 and "<1" or math.floor(n / 100)) .. unit("s")
   elseif n >= 100 then text = math.floor(n / 100) .. unit("s") .. lower(n % 100, "c")
   else text = n .. unit("c") end
   return (copper < 0 and n > 0 and MINUS or "") .. text
@@ -175,14 +178,15 @@ end
 function K.purse(copper)
   copper = tonumber(copper)
   if not copper then return "" end
-  local n, text = round(copper), {}
+  local n, text = round(math.abs(copper)), {}
+  local least = K.COPPER and 1 or 100
   for _, unit in ipairs({ { 10000, "g" }, { 100, "s" }, { 1, "c" } }) do
-    if n >= unit[1] or #text > 0 or unit[1] == 1 then
+    if unit[1] >= least and (n >= unit[1] or #text > 0 or unit[1] == least) then
       text[#text + 1] = thousands(math.floor(n / unit[1])) .. "|cff" .. COLORS[unit[2]] .. unit[2] .. "|r"
       n = n % unit[1]
     end
   end
-  return table.concat(text, " ")
+  return (copper < 0 and MINUS or "") .. table.concat(text, " ")
 end
 
 -- ---------------------------------------------------------------- shapes
@@ -240,6 +244,22 @@ local function coinOf(f, label, size)
   t:SetSize(round(size * 0.86), round(size * 0.86))
   t:SetPoint("LEFT", label, "RIGHT", 3, 0)
   return t
+end
+
+-- The smaller unit after a sum and its coin: 20 (gold) 9 (silver). :Set(coin of the sum, text or nil) -> how much wider it makes it
+local function lowOf(f, coin, size, color, weight)
+  local label = K.Label(f, size, color, "", weight)
+  label:SetPoint("LEFT", coin, "RIGHT", round(size * 0.3), 0)
+  local low = { label = label, coin = coinOf(f, label, size) }
+  function low:Set(of, text)
+    self.label:SetText(text or "")
+    self.label:SetShown(text ~= nil)
+    self.coin:SetShown(text ~= nil)
+    if not text then return 0 end
+    self.coin:SetTexture(COINS[of == "gold" and "silver" or "copper"])
+    return round(size * 0.3) + self.label:GetStringWidth() + 3 + round(size * 0.86)
+  end
+  return low
 end
 
 local cards = {}                                       -- host -> its card
@@ -624,6 +644,7 @@ function K.Counter(parent, caption)
   f.value = K.Label(f, 18, "gold", "", "sum")
   f.value:SetPoint("LEFT", f, "TOPLEFT", 14, -40)
   f.coin = coinOf(f, f.value, 18)
+  f.low = lowOf(f, f.coin, 18, "gold", "sum")
   f.icon = f:CreateTexture(nil, "ARTWORK")
   f.icon:SetSize(16, 16)
   f.icon:SetPoint("LEFT", f, "TOPLEFT", 14, -60)
@@ -638,6 +659,7 @@ function K.Counter(parent, caption)
     self.value:SetTextColor(K.color(d.value and (d.color or "gold") or "muted"))
     self.coin:SetShown(d.value ~= nil and d.coin ~= nil)
     if d.coin then self.coin:SetTexture(COINS[d.coin]) end
+    self.low:Set(d.coin, d.value and d.coin and d.low or nil)
     self.icon:SetShown(d.icon ~= nil)
     if d.icon then self.icon:SetTexture(d.icon) end
     self.note:SetText(d.note or "")
@@ -660,9 +682,11 @@ function K.Sum(parent)
   f.value = K.Label(f, 22, "gold", "", "sum")
   f.value:SetPoint("LEFT")
   f.coin = coinOf(f, f.value, 22)
-  function f:Set(text, coin)
+  f.low = lowOf(f, f.coin, 22, "gold", "sum")
+  function f:Set(text, coin, low)
     self.value:SetText(text)
     self.coin:SetTexture(COINS[coin or "gold"])
+    self.low:Set(coin or "gold", low)
   end
   return f
 end
@@ -679,16 +703,21 @@ function K.Rows(parent, width)
         row = { label = K.Label(self, 12.5, "muted"), text = K.Label(self, 12.5, "white", "", "table") }
         local y = -(i - 1) * 18 - 9
         row.label:SetPoint("LEFT", self, "TOPLEFT", 0, y)
-        row.text:SetPoint("RIGHT", self, "TOPRIGHT", -14, y)              -- the coin's place, so that the sums end together
-        row.coin = coinOf(self, row.text, 13)
+        row.y, row.coin = y, coinOf(self, row.text, 13)
+        row.low = lowOf(self, row.coin, 12.5, "white", "table")
         self.rows[i] = row
       end
       row.label:SetText(d.label)
       row.text:SetText(d.text)
       row.coin:SetTexture(COINS[d.coin or "gold"])
+      row.text:SetPoint("RIGHT", self, "TOPRIGHT", -14 - row.low:Set(d.coin or "gold", d.low), row.y)     -- the coins end together
     end
     for i, row in ipairs(self.rows) do
-      for _, part in pairs(row) do part:SetShown(list[i] ~= nil) end
+      local there = list[i] ~= nil
+      row.label:SetShown(there)
+      row.text:SetShown(there)
+      row.coin:SetShown(there)
+      if not there then row.low:Set() end
     end
     self:SetHeight(math.max(1, #list * 18))
   end
@@ -1394,6 +1423,7 @@ function K.Bars(parent)
   card.text = K.Label(card, 14, "gold", "", "sum")
   card.text:SetPoint("LEFT", card, "TOPLEFT", 13, -36)
   card.coin = coinOf(card, card.text, 14)
+  card.low = lowOf(card, card.coin, 14, "gold", "sum")
   card.note = K.Label(card, 12, "muted")
   card.note:SetPoint("LEFT", card, "TOPLEFT", 13, -55)
   card:Hide()
@@ -1418,9 +1448,10 @@ function K.Bars(parent)
     card.text:SetText(d.text or "")
     card.coin:SetShown(d.coin ~= nil)
     if d.coin then card.coin:SetTexture(COINS[d.coin]) end
+    local more = card.low:Set(d.coin, d.coin and d.low or nil)
     card.note:SetText(d.note or "")
     card.note:SetTextColor(K.color(d.color or "muted"))
-    local wide = math.max(card.title:GetStringWidth(), card.text:GetStringWidth() + (d.coin and 15 or 0), card.note:GetStringWidth())
+    local wide = math.max(card.title:GetStringWidth(), card.text:GetStringWidth() + (d.coin and 15 or 0) + more, card.note:GetStringWidth())
     card:SetSize(math.max(150, math.ceil(wide) + 26), d.note and 72 or 53)
     card:ClearAllPoints()
     if bar.center + 14 + card:GetWidth() > width then

@@ -72,7 +72,7 @@ L.gold = {
   day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
   income = "Income", expenses = "Expenses", sold = "Items sold", best = "Best seller",
   parts = "%s %s · %s %s",       -- "Auction 861 · other 157"
-  auction = "Auction", vendor = "Vendor", purchases = "Purchases", repairs = "Repairs", flights = "Flights", trainers = "Trainers",
+  auction = "Auction", vendor = "Vendor", purchases = "Purchases", repairs = "Repairs", flights = "Flights", trainers = "Trainers", postage = "Postage",
   other = "other", onlyOther = "Other",
   noIncome = "Nothing earned", noExpenses = "Nothing spent",
   onAuction = "On the auction house", noSales = "No auction sales yet", firstSale = "Your first sale shows here",
@@ -86,13 +86,14 @@ L.gold = {
 
 -- 0.32.0: the window's page "Trades & Expenses"
 L.trades = {
-  title = "Trades & Expenses", about = "Every sale, purchase and payment of this character.", hint = "Find an item",
+  title = "Trades & Expenses", about = "Every sale, purchase, payment and transfer of this character.", hint = "Find an item",
   nothing = "Nothing found", empty = "No trades yet. Your sales, purchases and payments show here.",
   all = "All", sales = "Sales", purchases = "Purchases", expenses = "Expenses",
   item = "Item", what = "What", qty = "Qty", each = "Each", total = "Total", when = "When",
   sale = "Sale", vendor = "Vendor", purchase = "Purchase", expense = "Expense",
   repairs = "Repairs", flight = "Flight", trainer = "Trainer", professions = "Profession trainer", unknown = "Unknown item",
-  one = "1 record", many = "%s records", shown = "Shown here", yesterday = "Yesterday", daysAgo = "%d days ago",
+  transfer = "Transfer", to = "To %s", from = "From %s", warband = "Warband bank",
+  one = "1 record", many = "%s records", shown = "Shown here", shownMoves = "Transfers not counted. Shown here", yesterday = "Yesterday", daysAgo = "%d days ago",
 }
 
 -- 0.32.0: the window's page "Inventory"

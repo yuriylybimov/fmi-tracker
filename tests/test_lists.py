@@ -122,6 +122,19 @@ class Trades(Base):
             'Trainer ~ Expense ~ — ~ — ~ −9s 00c ~ 5 days ago', 'Profession trainer ~ Expense ~ — ~ — ~ −1s 00c ~ 14 Nov'])
         self.assertEqual(self.foot(), '8 records / Shown here +22g 33s')
 
+    def test_a_transfer_is_one_row_with_its_postage_and_only_the_postage_counts(self):
+        """1g sent was nowhere in the list; in its sum it would read as lost (owner, 25 Dec 2026)."""
+        self.open('''local function add(ago, k, n, a, b, c) table.insert(PriceHeadDB.log, 1, ("%d|%s|0|%s|1|%d|%d|%d|%s"):format(_t - ago, k, n, a, b, c, ns.char())) end
+          add(60, "mv", "Bob Example", 0, 10000, 30); add(120, "po", "", 60, 0, 0); add(180, "mv", "Eve-Realm", 20000, 0, 0)
+          add(240, "mv", "warband", 0, 5000, 0); add(300, "rp", "", 100, 0, 0)''')
+        self.assertEqual([row.rsplit(' ~ ', 1)[0] for row in self.shown()], [
+            'To Bob ~ Transfer ~ — ~ — ~ −1g 0s 30c', 'From Eve ~ Transfer ~ — ~ — ~ +2g', 'To Warband bank ~ Transfer ~ — ~ — ~ −50s',
+            'Repairs ~ Expense ~ — ~ — ~ −1s 00c'])
+        self.assertEqual(self.foot(), '4 records / Transfers not counted. Shown here −1s 30c')
+        self.assertEqual(self.ev('_tab.rows[1].cells[5]._color[1]'), self.ev('(K.color("muted"))'))
+        self.do('click(button("Expenses"))')
+        self.assertEqual(self.items(), ['Repairs'])
+
     def test_filter_search_and_sorting_work_together_and_the_sum_is_of_what_is_shown(self):
         self.open()
         self.do('click(button("Purchases"))')

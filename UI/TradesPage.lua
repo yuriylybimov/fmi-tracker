@@ -10,9 +10,13 @@ local KIND = {
   ab = { L.purchase, "purchases" }, vb = { L.purchase, "purchases" }, cb = { L.purchase, "purchases" },
   rp = { L.expense, "expenses", L.repairs, "Trade_BlackSmithing" }, tx = { L.expense, "expenses", L.flight, "Ability_Hunter_EagleEye" },
   tr = { L.expense, "expenses", L.trainer, "INV_Misc_Book_09" }, tp = { L.expense, "expenses", L.professions, "INV_Misc_Book_11" },
+  mv = { L.transfer, "transfers", true, "INV_Misc_Coin_01" },      -- between the player's own characters: only among all
 }
 
 local function nameOf(r)
+  if r.kind == "mv" then
+    return (r.copper < 0 and L.to or L.from):format(r.name == "warband" and L.warband or r.name:match("^[^%s-]+") or r.name)
+  end
   if KIND[r.kind][3] then return KIND[r.kind][3] end
   if r.name and r.name ~= "" then return r.name end
   local known = r.id and ns.itemName(r.id) or ""
@@ -33,9 +37,13 @@ end
 local function cells(r)
   local kind = KIND[r.kind]
   local icon, quality
-  if kind[4] then icon, quality = "Interface\\Icons\\" .. kind[4], 1 else icon, quality = ns.Window.itemLook(r.id) end
+  if kind[4] then icon, quality = "Interface\\Icons\\" .. kind[4], r.kind == "mv" and 0 or 1 else icon, quality = ns.Window.itemLook(r.id) end
+  local total = { K.money(r.total, true), r.total < 0 and "minus" or "white" }
+  if r.kind == "mv" then                                 -- neither lost nor earned; with postage to the last copper
+    total = { (r.total > 0 and "+" or "") .. (r.postage > 0 and K.COPPER and K.purse(r.total) or K.money(r.total, true, true)), "muted" }
+  end
   return { icon = icon, quality = quality, tip = not kind[3] and r.id ~= nil, nameOf(r), kind[1], not kind[3] and K.count(r.qty) or nil, r.each and K.money(r.each, true) or nil,
-           { K.money(r.total, true), r.total < 0 and "minus" or "white" }, when(r.ts) }
+           total, when(r.ts) }
 end
 
 local spec = {
@@ -56,9 +64,11 @@ local spec = {
   tip = function(r) return not KIND[r.kind][3] and r.id and { id = r.id } or nil end,
 }
 function spec.foot(list)
-  local sum = 0
-  for _, r in ipairs(list) do sum = sum + r.total end
-  return #list == 1 and L.one or L.many:format(K.count(#list)), #list > 0 and L.shown or nil,
+  local sum, moves = 0, false
+  for _, r in ipairs(list) do
+    if r.kind == "mv" then sum, moves = sum - r.postage, true else sum = sum + r.total end
+  end
+  return #list == 1 and L.one or L.many:format(K.count(#list)), #list > 0 and (moves and L.shownMoves or L.shown) or nil,
          #list > 0 and (sum > 0 and "+" or "") .. K.money(sum, true, true) or nil, sum > 0 and "plus" or sum < 0 and "minus" or "white"
 end
 

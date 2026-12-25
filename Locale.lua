@@ -61,8 +61,12 @@ L.window = { who = "%s · %s", resize = "Drag to resize, double-click to reset",
 
 -- 0.32.0: the window's page "Gold ledger"
 L.gold = {
-  title = "Gold ledger", about = "What this character earned and spent.", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold", sales = "Sales",
-  byDay = "Auction sales by day", byWeek = "Auction sales by week", oneSold = "1 item sold", manySold = "%s items sold", noneSold = "No auction sales",
+  title = "Gold ledger", about = "What this character earned and spent.", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold",
+  byDay = { income = "Income by day", expenses = "Expenses by day" }, byWeek = { income = "Income by week", expenses = "Expenses by week" },
+  nothing = { income = "No sales", expenses = "No expenses" }, never = "Your first sale or expense shows here",
+  noneIn = { income = "No sales in %d days", expenses = "No purchases or payments in %d days" }, noneYet = { income = "No sales yet", expenses = "No purchases or payments yet" },
+  above = { income = "Income above: %s", expenses = "Expenses above: %s" },       -- why it is not the sum of the bars: "+12g other"
+  waits = "%s still in the mailbox", came = "%s from earlier sales", back = "%s deposits back", paid = "%s auction deposits", rest = "%s other",
   aDay = "%s a day", part = "%s %s", otherSince = "Other since %s",
   months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
   day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
@@ -76,11 +80,8 @@ L.gold = {
   inDays = "in %d days", since = "since %s", noChange = "No change %s",
   movedIn = "%s from your other characters", movedOut = "%s to your other characters",
   mailWaits = "%s from your sales is still in the mailbox",
-  mailCame = "Auction includes %s from earlier sales",
   mail = "Some sale gold may still be in the mailbox",
   unread = "The game has not told your gold yet",
-  firstDay = "Your first day. Each sale and each day you play adds to this chart.",
-  goldStarts = "Your gold is recorded from today on.",
 }
 
 -- 0.32.0: the window's page "Trades and expenses"
@@ -96,13 +97,18 @@ L.trades = {
 
 -- 0.32.0: the window's page "Inventory"
 L.inventory = {
-  title = "Inventory", about = "What is in your bags and where it brings the most.", hint = "Find an item",
+  title = "Inventory", about = "What you have and where it brings the most.", hint = "Find an item",
   nothing = "Nothing found", empty = "Nothing in your bags to sell",
-  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant", soulbound = "Soulbound",
+  all = "All", auction = "Auction", vendor = "Vendor", disenchant = "Disenchant",
+  bags = "Bags", bank = "Bank", account = "Warband", soulbound = "soulbound", warbound = "warbound",
   item = "Item", pays = "Pays most", have = "Have", each = "Each", get = "You get for all", sells = "Sells a day",
   count = "%s × %s = %s", countCut = "%s × %s − 5%% = %s",
   one = "1 item you can sell", many = "%s items you can sell", without = ", %s without a price", sum = "If you sell it all",
-  oneShown = "1 item", manyShown = "%s items", shown = "Shown here", bound = "bound",
+  oneShown = "1 item", manyShown = "%s items", shown = "Shown here",
+  bankSeen = "Bank seen %s", accountSeen = "Warband bank seen %s",
+  bankUnseen = "Open your bank once to see it here", accountUnseen = "Open your Warband bank once to see it here",
+  bankEmpty = "Your bank is empty", accountEmpty = "Your Warband bank is empty", accountNone = "You have no Warband bank tabs yet",
+  bankNothing = "Nothing in your bank to sell", accountNothing = "Nothing in your Warband bank to sell",
 }
 
 -- 0.32.0: the window's page "Settings"

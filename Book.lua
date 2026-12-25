@@ -413,6 +413,7 @@ local function since(begins)
   p.deposits = depositsOf(b, counted, p.mailKnown)
 
   local mail, paid = p.mail or 0, math.max(-p.deposits, 0)
+  p.back, p.paid = math.max(p.deposits, 0), paid        -- the deposits by their side: what the log's sales and purchases do not have
   -- the auction house: what really came from it, without the gold that waits in the mailbox
   p.auction = p.ahSales + math.max(p.deposits, 0) - mail
   local other = p.change - p.moved - (p.auction + p.vendor) + p.purchases + p.repairs + p.flights + p.trainers + paid
@@ -437,17 +438,18 @@ end
 local function period(days) return since(days and dawn(days)) end
 
 -- ---------------------------------------------------------------- the page
--- What the auction sales brought each day of the player's calendar, a day without one included. A sale counted since the
--- last gold before the period belongs to its first day, as its gold does.
-local function salesOf(b, since, begins, now)
+-- What the log has of each day of the player's calendar, by the groups of GROUP, a day without anything included. A line counted
+-- since the last gold before the period belongs to its first day, as its gold does.
+local function flowOf(b, since, begins, now)
   local first, last = date("*t", math.max(begins, now - (MAX_BARS - 1) * 86400)), ns.Gold.day(now)
   local bars, at = {}, from(b.trades, since)
   for i = 0, MAX_BARS do
-    local bar = { day = ns.Gold.day(time({ year = first.year, month = first.month, day = first.day + i, hour = 12 })), copper = 0, qty = 0 }
+    local bar = { day = ns.Gold.day(time({ year = first.year, month = first.month, day = first.day + i, hour = 12 })) }
     local ends = time({ year = first.year, month = first.month, day = first.day + i + 1, hour = 0 })
     while b.trades[at] and (b.trades[at].ts < ends or bar.day >= last) do
       local r = b.trades[at]
-      if r.kind == "as" then bar.copper, bar.qty = bar.copper + r.total, bar.qty + r.qty end
+      local group = GROUP[r.kind]
+      bar[group] = (bar[group] or 0) + math.abs(r.total)
       at = at + 1
     end
     bars[#bars + 1] = bar
@@ -481,11 +483,12 @@ local function addEarlier(b, p, begins)
   local came = math.max(deposits, 0) - waited
   p.auction, p.income = p.auction + came, p.income + came
   p.otherOut, p.expenses = p.otherOut + math.max(-deposits, 0), p.expenses + math.max(-deposits, 0)
+  p.back, p.paid = p.back + math.max(deposits, 0), p.paid + math.max(-deposits, 0)
   if p.mail then p.mail = p.mail + waited end
 end
 
--- days: calendar days with any record in the period; sales: a bar for each of them; hasSales: whether the character ever
--- sold on the auction house; otherFrom: "other" is known only since then
+-- days: calendar days with any record in the period; flow: { day =, ahSales =, vendor =, purchases = ... } for each of them;
+-- hasSales: whether the character ever sold on the auction house; hasTrades: whether the log has anything of it; otherFrom: "other" is known only since then
 local function ledger(days)
   local p = period(days)
   if not p then return nil end
@@ -497,8 +500,8 @@ local function ledger(days)
     p.counted = p.start
     p.sold, p.best = sold(b, p.start)
   end
-  p.sales = salesOf(b, p.counted, p.start, ns.now())
-  p.days, p.hasSales = #p.sales, b.sold or false
+  p.flow = flowOf(b, p.counted, p.start, ns.now())
+  p.days, p.hasSales, p.hasTrades = #p.flow, b.sold or false, #b.trades > 0
   return p
 end
 

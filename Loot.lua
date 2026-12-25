@@ -21,7 +21,7 @@ local function warbound(link)
 end
 
 -- What one piece may bring, whatever the player chose to see: { quality =, auction =, vendor =, disenchant =, free = true when the
--- auction house takes it, least = true when only part of the disenchant results is known }. bound: the game says this very piece cannot be sold; worthless: that no vendor buys it. nil: the client has
+-- auction house takes it, least = true when only part of the disenchant results is known, bind = the game's kind of binding }. bound: the game says this very piece cannot be sold; worthless: that no vendor buys it. nil: the client has
 -- not loaded the item yet
 local function pricesOf(link, bound, worthless)
   local species, petLevel, petQuality = link:match("battlepet:(%d+):(%d+):(%d+)")
@@ -33,7 +33,7 @@ local function pricesOf(link, bound, worthless)
   local id = tonumber(link:match("item:(%d+)"))
   local name, _, quality, _, _, _, _, _, _, _, vendor, class, _, bind = info(link)
   if not (id and name and quality) then return nil end
-  local p, full = { quality = quality, vendor = vendor and vendor > 0 and not worthless and vendor or nil }, nil
+  local p, full = { quality = quality, bind = bind, vendor = vendor and vendor > 0 and not worthless and vendor or nil }, nil
   -- 2 and 3: bound once worn or used, so it can still be sold; grey and quest items are not for the auction house
   p.free = not bound and not warbound(link) and (bind == 0 or bind == 2 or bind == 3) and quality > 0 and class ~= 12
   if p.free then p.auction = ns.Tooltip.priceOf(id, link) end

@@ -4,7 +4,7 @@
 local _, ns = ...
 local L = ns.L.gold
 
-local NEW = 7 * 86400       -- a younger record of the gold shows the sales first
+local ENOUGH = 7 * 86400    -- the gold has a chart once it is recorded for so long
 local WEEKLY = 180         -- more days than this: a column a week
 local UNITS = { { 10000, "g" }, { 100, "s" }, { 1, "c" } }
 
@@ -20,6 +20,8 @@ local function thousands(n)
   return s
 end
 
+-- a sum beside its coin, which says the unit
+local function bare(copper) return thousands(math.floor(math.abs(copper) / (unitOf(copper)))) end
 -- a sum among words: gold has no letter (the coin says it), the smaller units do
 local function short(copper)
   local size, letter = unitOf(copper)
@@ -55,28 +57,48 @@ local function dayText(key, today)
   return year == math.floor(today / 10000) and text or text .. " " .. year
 end
 
-local function soldText(qty)
-  return qty == 0 and L.noneSold or qty == 1 and L.oneSold or L.manySold:format(thousands(qty))
+-- What the bars of a chart are made of: the groups of ns.Book, in the order they are said
+local FLOW = {
+  income = { { "ahSales", L.auction }, { "vendor", L.vendor } },
+  expenses = { { "purchases", L.purchases }, { "repairs", L.repairs }, { "flights", L.flights }, { "trainers", L.trainers } },
+}
+local function sumOf(of, flow)
+  local sum = 0
+  for _, part in ipairs(flow) do sum = sum + (of[part[1]] or 0) end
+  return sum
 end
 
--- bars, oldest first, the last is today: { day, copper, diff } of the gold, or { day, copper, qty } of the sales. A week has
--- the gold of its last day, and the sales of all its days.
-local function columns(bars, sales)
+-- "Auction 30g · Vendor 12g"; nil: nothing
+local function madeOf(of, flow)
+  local out = {}
+  for _, part in ipairs(flow) do
+    if (of[part[1]] or 0) > 0 then out[#out + 1] = L.part:format(part[2], named(of[part[1]])) end
+  end
+  return #out > 0 and table.concat(out, " · ") or nil
+end
+
+-- bars, oldest first, the last is today: { day, copper, diff } of the gold, or with chart "income" or "expenses" ns.Book's flow.
+-- A week has the gold of its last day, and what was earned or spent on all its days.
+local function columns(bars, chart)
+  local flow = FLOW[chart]
   local out, n = {}, #bars
   local size = n > WEEKLY and 7 or 1
   local today = n > 0 and bars[n].day
   local i = 1
   while i <= n do
     local last = i + (n - i) % size                  -- the first week may be short, the last one ends today
-    local diff, qty, brought = 0, 0, 0
-    for k = i, last do diff, qty, brought = diff + (bars[k].diff or 0), qty + (bars[k].qty or 0), brought + bars[k].copper end
-    local copper, name = sales and brought or bars[last].copper, last == n and L.today or dayText(bars[last].day, today)
+    local diff, all = 0, {}
+    for k = i, last do
+      diff = diff + (bars[k].diff or 0)
+      for _, part in ipairs(flow or {}) do all[part[1]] = (all[part[1]] or 0) + (bars[k][part[1]] or 0) end
+    end
+    local copper, name = flow and sumOf(all, flow) or bars[last].copper, last == n and L.today or dayText(bars[last].day, today)
     local _, unit = unitOf(copper)
     out[#out + 1] = {
       copper = copper, diff = diff, label = last == n and L.today or dayText(bars[i].day, today),
-      hover = (size == 1 or last == n) and name or L.weekTo:format(name), gold = copper > 0 and short(copper) or "0", unit = unit,
-      note = sales and soldText(qty) or (diff == 0 and L.same or signed(diff)) .. " " .. (size == 1 and L.thatDay or L.thatWeek),
-      tone = not sales and (diff > 0 and "plus" or diff < 0 and "minus") or "muted",
+      hover = (size == 1 or last == n) and name or L.weekTo:format(name), gold = copper > 0 and bare(copper) or "0", unit = unit,
+      note = flow and (madeOf(all, flow) or L.nothing[chart]) or not flow and (diff == 0 and L.same or signed(diff)) .. " " .. (size == 1 and L.thatDay or L.thatWeek),
+      tone = not flow and (diff > 0 and "plus" or diff < 0 and "minus") or "muted",
     }
     i = last + 1
   end
@@ -130,25 +152,49 @@ local function card(title, copper, note)
   return { title = title, value = thousands(math.floor(copper / size)), unit = copper > 0 and letter or nil, note = note }
 end
 
--- What the income came from, beside the chart. Other gold is known only while the gold is recorded.
-local function partsOf(p)
-  local other = p.otherFrom and L.otherSince:format(dayText(ns.Gold.day(p.otherFrom), ns.Gold.day(ns.now()))) or L.onlyOther
+-- What the sum is made of, beside the chart. Other income is known only while the gold is recorded, and under a hundredth of the
+-- income it says nothing (owner, 25 Dec 2026).
+local function partsOf(p, chart)
   local out = {}
-  for _, part in ipairs({ { L.auction, math.max(p.auction, 0), true }, { L.vendor, p.vendor, true }, { other, p.otherIn } }) do
-    if part[2] > 0 or part[3] then
-      local _, unit = unitOf(part[2])
-      out[#out + 1] = { label = part[1], text = part[2] > 0 and short(part[2]) or "0", unit = part[2] > 0 and unit or "g" }
-    end
+  local function add(label, copper)
+    local _, unit = unitOf(copper)
+    out[#out + 1] = { label = label, text = copper > 0 and bare(copper) or "0", unit = copper > 0 and unit or "g" }
+  end
+  for _, part in ipairs(FLOW[chart] or {}) do
+    if chart == "income" or p[part[1]] > 0 then add(part[2], p[part[1]]) end
+  end
+  if chart == "income" and p.otherIn > 0 and p.otherIn >= incomeOf(p) / 100 then
+    add(p.otherFrom and L.otherSince:format(dayText(ns.Gold.day(p.otherFrom), ns.Gold.day(ns.now()))) or L.onlyOther, p.otherIn)
   end
   return out
 end
 
--- The sales first while the gold is known for less than a week, then the gold; no sale ever: the gold.
-local function firstChart(p)
-  return p.hasSales and ns.now() - p.first < NEW and "sales" or "gold"
+-- Why the counter above is not the sum of the bars: "Income above: −300g still in the mailbox · +12g other"; nil: it is, as far as
+-- the two are shown.
+local function whyNot(p, chart, sum)
+  local counter, parts
+  if chart == "income" then
+    counter = incomeOf(p)
+    local mail = p.ahSales + p.back - math.max(p.auction, 0)
+    parts = { { mail > 0 and L.waits or L.came, -mail }, { L.back, p.back }, { L.rest, p.otherIn } }
+  else
+    counter = p.expenses
+    parts = { { L.paid, p.paid }, { L.rest, p.otherOut - p.paid } }
+  end
+  if short(counter) == short(sum) then return nil end
+  local out, least = {}, math.abs(counter - sum) / 100
+  for _, part in ipairs(parts) do
+    if part[2] ~= 0 and math.abs(part[2]) >= least then
+      out[#out + 1] = part[1]:format(signed(part[2]) .. (math.abs(part[2]) >= 10000 and "g" or ""))
+    end
+  end
+  return #out > 0 and L.above[chart]:format(table.concat(out, " · ")) or nil
 end
 
--- p: ns.Book.ledger(days); days nil is the whole record; chart: "gold" or "sales"
+-- A chart of the gold needs a week of it.
+local function goldReady(p) return ns.now() - p.first >= ENOUGH end
+
+-- p: ns.Book.ledger(days); days nil is the whole record; chart: "income", "expenses" or "gold"
 local function view(p, days, chart)
   local first, today = p.days <= 1, ns.Gold.day(ns.now())
   local function since(ts)
@@ -156,13 +202,14 @@ local function view(p, days, chart)
     return day == today and L.today:lower() or L.since:format(dayText(day, today))
   end
   local none = p.hasSales and days and not first and L.noSalesIn:format(days)
+  local flow = FLOW[chart]
+  local best, sum = p.best, flow and sumOf(p, flow) or p.now
   local why = {}
-  if p.moved ~= 0 then why[1] = (p.moved > 0 and L.movedIn or L.movedOut):format(named(p.moved)) end
-  if not p.mailKnown then why[#why + 1] = L.mail
-  elseif p.mail > 0 then why[#why + 1] = L.mailWaits:format(named(p.mail))
-  elseif p.mail < 0 and chart == "sales" then why[#why + 1] = L.mailCame:format(named(p.mail)) end
-  local best, sum = p.best, chart == "sales" and p.ahSales or p.now
-  local size, letter = unitOf(sum)
+  if flow then why[1] = whyNot(p, chart, sum)
+  elseif p.moved ~= 0 then why[1] = (p.moved > 0 and L.movedIn or L.movedOut):format(named(p.moved)) end
+  if chart ~= "expenses" and not p.mailKnown then why[#why + 1] = L.mail
+  elseif not flow and p.mail > 0 then why[#why + 1] = L.mailWaits:format(named(p.mail)) end
+  local _, letter = unitOf(sum)
   local v = {
     cards = {
       card(L.income, incomeOf(p), incomeNote(p)),
@@ -171,28 +218,27 @@ local function view(p, days, chart)
       best and { title = L.best, value = card("", best.copper).value, unit = card("", best.copper).unit, note = best.name, item = true, id = best.id }
         or { title = L.best, note = none or L.firstSale },
     },
-    parts = not first and partsOf(p) or {},
-    sum = thousands(math.floor(sum / size)), unit = sum > 0 and letter or "g",
+    parts = partsOf(p, chart),
+    sum = bare(sum), unit = sum > 0 and letter or "g",
     why = #why > 0 and table.concat(why, " · ") or nil,
     first = first,
   }
-  if chart == "sales" then
-    v.columns = p.ahSales > 0 and columns(p.sales, true) or {}
-    v.title = #p.sales > WEEKLY and L.byWeek or L.byDay
+  if flow then
+    v.columns = sum > 0 and columns(p.flow, chart) or {}
+    v.title = (#p.flow > WEEKLY and L.byWeek or L.byDay)[chart]
     v.under = days and p.days >= days and L.inDays:format(days) or since(p.start)
-    v.message = p.ahSales <= 0 and (none or L.noSales) or nil
+    if sum <= 0 then v.message = not p.hasTrades and L.never or days and not first and L.noneIn[chart]:format(days) or L.noneYet[chart] end
   else
     v.columns = columns(p.bars)
     v.title = L.whose:format((ns.char():match("^[^%s-]+")))
     local when = first and L.today:lower() or (p.since or not days) and since(p.since or p.from) or L.inDays:format(days)
     v.under = p.change == 0 and L.noChange:format(when) or signed(p.change) .. " " .. when
     v.tone = p.change > 0 and "plus" or p.change < 0 and "minus" or nil
-    v.message = first and L.firstDay or #p.bars == 1 and L.goldStarts or nil
   end
   return v
 end
 
-ns.GoldPage = { dayText = dayText, axis = axis, columns = columns, view = view, firstChart = firstChart }
+ns.GoldPage = { dayText = dayText, axis = axis, columns = columns, view = view, goldReady = goldReady }
 
 -- ---------------------------------------------------------------- the page itself
 local K = ns.Kit
@@ -216,6 +262,7 @@ end
 local function build(page)
   local USUAL = 30                                     -- the days it opens with; 0 is the whole record
   local days, fill = USUAL, nil
+  local chosen = "income"
   K.Label(page, 17.5, "white", L.title, "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
   K.Label(page, 12.5, "faint", L.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
   local choice = K.Choice(page, { { id = 7, label = L.days:format(7) }, { id = 30, label = L.days:format(30) }, { id = 0, label = L.all } })
@@ -240,20 +287,20 @@ local function build(page)
   sum:SetPoint("LEFT", card, "TOPLEFT", 15, -52)
   under:SetPoint("LEFT", card, "TOPLEFT", 15, -75)
   why:SetPoint("LEFT", card, "TOPLEFT", 15, -92)
-  local kind = K.Choice(card, { { id = "gold", label = L.gold }, { id = "sales", label = L.sales } }, 29, 5)
+  local kind = K.Choice(card, { { id = "income", label = L.income }, { id = "expenses", label = L.expenses }, { id = "gold", label = L.gold } }, 29, 5)
   kind:SetPoint("TOPRIGHT", -15, -13)
-  function kind.onSelect(id) ns.DB().opt.chart = id; ns.safe(fill) end
+  function kind.onSelect(id) chosen = id; ns.safe(fill) end
   local parts = K.Rows(card, 196)
   parts:SetPoint("TOPRIGHT", -15, -51)
   local chart = K.Bars(card)
-  chart:SetPoint("TOPLEFT", 15, -99)
   chart:SetPoint("BOTTOMRIGHT", -15, 12)
 
   function fill()
     local p = ns.Book.ledger(days > 0 and days or nil)
-    local chosen = ns.DB().opt.chart
-    if chosen ~= "gold" and chosen ~= "sales" then chosen = p and firstChart(p) or "gold" end
+    local ready = p ~= nil and goldReady(p)
+    if chosen == "gold" and not ready then chosen = "income" end
     local v = p and view(p, days > 0 and days or nil, chosen)
+    kind:Offer("gold", ready)
     kind:Select(chosen)
     kind:SetShown(v ~= nil)
     choice:SetShown(v ~= nil and not v.first)
@@ -273,10 +320,11 @@ local function build(page)
     local rows = {}
     for i, part in ipairs(v and v.parts or {}) do rows[i] = { label = part.label, text = part.text, coin = COIN[part.unit] } end
     parts:Set(rows)
+    chart:SetPoint("TOPLEFT", 15, -99 - 18 * math.max(0, #rows - 3))          -- a fourth row needs the place of its own
     chart:SetData(v and chartOf(v) or nil)
   end
   return fill, function()
-    days = USUAL
+    days, chosen = USUAL, "income"
     choice:Select(days)
   end
 end

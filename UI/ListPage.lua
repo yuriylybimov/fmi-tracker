@@ -2,14 +2,17 @@
 -- foot. A page says what its rows are; nothing here knows what they mean.
 --
 --   ns.ListPage.build(page, spec) -> fill, reset (the search, the filter and the sorting it opens with)
---     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for)
+--     spec.title, spec.about, spec.hint (the search), spec.nothing (no row fits), spec.empty (nothing to show, and nothing is looked for;
+--                   a text, or function(place, seen) -> text)
+--     spec.places = { { id =, label =, when = function() -> show it } ... }: what the page lists one at a time, a choice beside the title;
+--                   it opens with the first. nil: one place, no choice
 --     spec.filters = { { id =, label =, when = function(rows) -> show it } ... }, the first one is what it opens with; spec.is(row, id)
 --     spec.columns  of K.Table, each with by = function(row) -> a number, a text or nil (nil goes last); first = "up": what its
 --                   first click does (else the largest first); turned = true: its arrow points the other way (a time: newest = least ago)
 --     spec.sort     the id of the column it opens with; spec.sorted = true: the rows come in that order
---     spec.rows() -> every row, in the order equal ones keep; spec.name(row) -> what the search looks in
+--     spec.rows(place) -> every row, in the order equal ones keep[, seen: whatever spec.empty and spec.foot want to know]; spec.name(row) -> what the search looks in
 --     spec.tip(row) -> what ns.Window.tip shows over the icon and the name; nil: nothing
---     spec.cells(row) -> of K.Table; spec.foot(rows shown, narrowed) -> text, label, sum, color; narrowed = true: a filter or a search is on
+--     spec.cells(row) -> of K.Table; spec.foot(rows shown, narrowed, place, seen) -> text, label, sum, color; narrowed = true: a filter or a search is on
 local _, ns = ...
 local K = ns.Kit
 
@@ -38,9 +41,8 @@ local function begins(name, typed)
 end
 
 -- What a search finds: every typed word, in any order, begins a word of the name: "fel" is Felcloth and Pressed Felt Robe, not
--- Lifeless. When no row is found so, the words are looked for anywhere; what counts are the rows of the filter and of the first one
--- (All): "fel" means the same under Purchases, and a bound piece All does not list decides nothing there. nil: nothing is looked for
-local function finder(spec, rows, filter, text)
+-- Lifeless. When no row at all is found so, whatever the filter, the words are looked for anywhere. nil: nothing is looked for
+local function finder(spec, rows, text)
   local words = {}
   for word in fold(text):gmatch("%S+") do words[#words + 1] = word end
   if #words == 0 then return nil end
@@ -58,15 +60,13 @@ local function finder(spec, rows, filter, text)
     end
   end
   local fits = by(begins)
-  for _, row in ipairs(rows) do
-    if fits(row) and (spec.is(row, filter) or spec.is(row, spec.filters[1].id)) then return fits end
-  end
+  for _, row in ipairs(rows) do if fits(row) then return fits end end
   return by(function(name, word) return name:find(word, 1, true) ~= nil end)
 end
 
 -- The rows that fit, sorted: a new list.
 local function choose(spec, rows, filter, text, sort, down)
-  local out, place, by, fits = {}, {}, nil, finder(spec, rows, filter, text)
+  local out, place, by, fits = {}, {}, nil, finder(spec, rows, text)
   for i, row in ipairs(rows) do
     if spec.is(row, filter) and (not fits or fits(row)) then
       out[#out + 1], place[row] = row, i
@@ -96,8 +96,13 @@ local function build(page, spec)
   K.Label(page, 12.5, "faint", spec.about):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
   local filter, text, sort, down                       -- reset() below sets them
   local fill, last, list
+  local place, places = nil, nil
   local choice = K.Choice(page, spec.filters)
   choice:SetPoint("TOPRIGHT", 0, -49)
+  if spec.places then
+    places = K.Choice(page, spec.places)
+    places:SetPoint("TOPRIGHT", 0, -4)
+  end
   local search = K.Search(page, spec.hint)
   search:SetPoint("TOPLEFT", 0, -49)
   search:SetPoint("RIGHT", choice, "LEFT", -12, 0)
@@ -110,6 +115,7 @@ local function build(page, spec)
     tab:Top()
   end
   function choice.onSelect(id) filter = id; again() end
+  if places then function places.onSelect(id) place = id; again() end end
   function search.onChange(typed) text = typed; again() end
   local function mark()
     for _, c in ipairs(spec.columns) do
@@ -131,6 +137,11 @@ local function build(page, spec)
   local function reset()
     filter, text, sort, down = spec.filters[1].id, "", spec.sort, true
     choice:Select(filter)
+    if places then
+      place = spec.places[1].id
+      places:Select(place)
+      for _, p in ipairs(spec.places) do if p.when then places:Offer(p.id, p.when() and true or false) end end
+    end
     search:Clear()
     mark()
     tab:Top()
@@ -139,7 +150,7 @@ local function build(page, spec)
   reset()
 
   function fill()
-    local rows = spec.rows()
+    local rows, seen = spec.rows(place)
     for _, f in ipairs(spec.filters) do
       if f.when then
         local there = f.when(rows) and true or false
@@ -157,8 +168,8 @@ local function build(page, spec)
     end
     tab:SetRows(#list, function(i) return spec.cells(list[i]) end)
     local narrowed = filter ~= spec.filters[1].id or text:find("%S") ~= nil
-    tab:SetMessage(#list == 0 and (narrowed and #rows > 0 and spec.nothing or spec.empty) or nil)
-    tab:SetFoot(spec.foot(list, narrowed))
+    tab:SetMessage(#list == 0 and (narrowed and #rows > 0 and spec.nothing or type(spec.empty) == "function" and spec.empty(place, seen) or spec.empty) or nil)
+    tab:SetFoot(spec.foot(list, narrowed, place, seen))
   end
   return fill, reset
 end

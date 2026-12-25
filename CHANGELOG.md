@@ -2,21 +2,24 @@
 
 ## Unreleased
 - **`/ph` opens a window.** Its first page, Gold ledger, shows what this character earned and spent in 7 days, 30 days or
-  since the log began, the items sold and the best seller. The chart has two views: your gold at the end of each day, and what
-  your auction sales brought each day after the cut. The gold of past days is known only since 0.31.3, so the sales come first
-  until a week of it is recorded; the window remembers your choice. Drag it by its header, Escape closes it. The corner at the bottom right makes the
-  whole window larger or smaller, for all your characters; a double-click brings the usual size back. It always opens in the
-  middle, on this page, with nothing searched.
+  since the log began, the items sold and the best seller. The chart shows your income by day (auction house after its cut,
+  and vendors) or your expenses (purchases, repairs, flights, training); the mouse over a day says what it is made of. When the
+  number of the chart is not the one above, a line says why: gold still in the mailbox, deposits, other gold. Your gold by day
+  has a chart too, after a week of it is recorded. Drag the window by its header, Escape closes it. The corner at the bottom
+  right makes the whole window larger or smaller, for all your characters; a double-click brings the usual size back. It
+  always opens in the middle, on this page, with nothing searched.
 - **`/ph status` is short now**: the version, how old the prices are, the last auction house scan, how much is recorded and
   whether there was an error. What it used to print, with the last lines of the log, is in `/ph debug`.
 - **App prices are called old after 3 hours**, not after one.
 - **What you sell to a vendor and buy back is no longer counted** as a sale and a purchase. The log itself is not changed.
 - **Trades and expenses** lists every sale, purchase and payment of this character, with a search, filters and sorting. A
   search goes by the beginning of words, in any order. An item shows the game's own tooltip. A sale is what is left after the auction house's cut.
-- **Inventory** shows what is in your bags and where it brings the most: the auction house after its 5% cut, the vendor, or
-  disenchanting, when this character has Enchanting and the value is known. The mouse over a sum shows how it came. Suffixes, item
-  levels and ranks have rows of their own. Bound pieces a vendor buys are under Soulbound with a total of their own; what
-  nobody buys is not listed. What you could sell but has no known price stays, without a sum. The bank is not counted.
+- **Inventory** shows what you have and where it brings the most: the auction house after its 5% cut, the vendor, or
+  disenchanting, when this character has Enchanting and the value is known. Bags, Bank and on Retail Warband are listed one at
+  a time, each with its own total. A closed bank is shown as it was when you last opened it, with the time; open your bank once
+  after this update. The mouse over a sum shows how it came. Suffixes, item levels and ranks have rows of their own. A bound
+  piece that a vendor buys says "soulbound" or "warbound"; what nobody buys is not listed. What you could sell but has no
+  known price stays, without a sum.
 - **Settings** has a switch for each thing PriceHead shows in the chat, the item tooltip, the profession window and the
   auction house, and an example of what you will see. A change works at once.
 - **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it

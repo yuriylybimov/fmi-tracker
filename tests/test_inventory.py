@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_lists import Base  # noqa: E402
+from test_lists import Base, R  # noqa: E402
 
 # id: name, quality, vendor price, bind type, class
 WORLD = '''
@@ -28,7 +28,7 @@ PriceHeadAppData = { at = _t, house = "H", region = "eu", de = { [9775] = { 8500
 '''
 
 
-class Inventory(Base):
+class Pages(Base):
     ENCHANTER = 'PriceHeadDB.chars[ns.char()].prof = { [333] = 1 }'
 
     def open(self, bag, more=ENCHANTER):
@@ -41,6 +41,8 @@ class Inventory(Base):
     def foot(self):
         return self.ev('(_tab.foot.text._text .. " / " .. _tab.foot.label._text .. " " .. _tab.foot.sum._text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")')[0]
 
+
+class Inventory(Pages):
     def test_where_each_thing_brings_the_most(self):
         """The auction after its cut, against the vendor and disenchanting: the choice of the chat (Loot.lua)."""
         self.open('{ { id = 2592, n = 10 }, { id = 8153, n = 2 }, { id = 2592, n = 4 }, { id = 9775 }, { id = 7073, n = 3, q = 0 }, { id = 6948, bound = true }, { id = 12345 } }')
@@ -57,7 +59,6 @@ class Inventory(Base):
                   '_item[5] = { "Quest Head", 1, 0, 4, 12 }; _item[7] = { "Rare Reagent", 2, 0, 0, 7 }; _item[8] = { "Example Water", 1, 0, 0, 0 }; _item[9] = { "Grey Stick", 0, 0, 0, 15 }')
         self.assertEqual(self.shown(), ['Wool Cloth ~ Vendor ~ 1 ~ 1s 33c ~ 1s 33c ~ —', 'Rare Reagent ~ — ~ 1 ~ — ~ — ~ —'])
         self.assertEqual(self.foot(), '2 items you can sell, 1 without a price / If you sell it all 1s 33c')
-        self.assertFalse(self.ev('button("Soulbound"):IsShown()'))                 # the hearthstone alone makes no such filter
 
     def test_disenchanting_is_for_a_character_with_enchanting(self):
         self.open('{ { id = 9775 } }', '')
@@ -109,21 +110,22 @@ class Inventory(Base):
         self.do('PriceHeadWindow:Hide(); _tab.body._h.OnHide(_tab.body)')
         self.assertFalse(self.ev('GameTooltip:IsShown()'))
 
-    def test_a_bound_thing_is_never_for_the_auction_and_has_a_row_of_its_own(self):
-        self.open('{ { id = 12345, bound = true }, { id = 12345 } }')
-        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week'])
-        self.assertEqual(self.foot(), '1 item you can sell / If you sell it all 8g 55s')
+    def test_a_bound_thing_goes_to_the_vendor_with_the_rest_and_says_it_is_bound(self):
+        """Owner, 25 Dec 2026: no filter of its own; sold to a vendor like anything else."""
+        self.open('{ { id = 12345, bound = true }, { id = 12345 }, { id = 9775, bound = true } }', '')
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade soulbound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —',
+                                        'Rigid Belt soulbound ~ Vendor ~ 1 ~ 11s 00c ~ 11s 00c ~ —'])
+        self.assertEqual(self.foot(), '3 items you can sell / If you sell it all 9g 16s')
+        self.assertIsNone(self.ev('button("Soulbound")'))
         self.do('click(button("Vendor"))')
-        self.assertEqual(self.shown(), [])
-        self.do('click(button("Soulbound"))')
-        self.assertEqual(self.shown(), ['Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
-        self.assertEqual(self.foot(), '1 item / Shown here 50s')
+        self.assertEqual(len(self.shown()), 2)
+        self.do('click(button("All")); ' + self.ENCHANTER + '; ns.Window.open("inventory")')
+        self.assertIn('Rigid Belt soulbound ~ Disenchant ~ 1 ~ 85s 00c ~ 85s 00c ~ —', self.shown())
 
-    def test_a_bound_and_a_free_one_say_which_is_which(self):
-        self.open('{ { id = 12345, bound = true }, { id = 12345 }, { id = 14121, bound = true } }')
-        self.do('click(button("Soulbound"))')
-        self.do('_bound = 0; for _, r in ipairs(_tab.rows) do if r:IsShown() and r.cells[1]._text:find("bound", 1, true) then _bound = _bound + 1 end end')
-        self.assertEqual(self.ev('_bound'), 1)                                     # the hoop has no free twin: nothing to tell
+    def test_on_retail_what_the_account_shares_is_warbound(self):
+        self.do('WOW_PROJECT_ID = 1')
+        self.open('{ { id = 12345, bound = true }, { id = 9775, bound = true } }', '_item[9775][4] = 8')
+        self.assertEqual([r.split(' ~ ')[0] for r in self.shown()], ['Example Blade soulbound', 'Rigid Belt warbound'])
 
     def test_warbound_until_equipped_is_never_for_the_auction(self):
         """Retail: the game says "not bound, binds when equipped" of such a piece, and the auction house refuses it."""
@@ -131,9 +133,7 @@ class Inventory(Base):
         self.do(WORLD + 'WB = L(12345, nil, ":warb")')
         self.do('bag({ { id = 12345, link = WB }, { id = 12345 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
         self.sized()
-        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week'])
-        self.do('click(button("Soulbound"))')
-        self.assertEqual(self.shown(), ['Example Blade bound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
+        self.assertEqual(self.shown(), ['Example Blade ~ Auction ~ 1 ~ 9g 00s ~ 8g 55s ~ 3+/week', 'Example Blade warbound ~ Vendor ~ 1 ~ 50s 00c ~ 50s 00c ~ —'])
         self.assertEqual(self.ev('ns.Loot.best(WB, 1)')[:2], (5000, 'vendor'))          # and in the chat
         self.well()
 
@@ -213,6 +213,111 @@ class Inventory(Base):
     def test_empty_bags_say_so(self):
         self.open('{}')
         self.assertEqual((self.shown(), self.ev('_tab.message._text')), ([], 'Nothing in your bags to sell'))
+
+
+class Bank(Pages):
+    """Bags / Bank / Warband (owner, 25 Dec 2026): each on its own; a closed bank is what it was when it was last open."""
+    OPEN = '''function lay(tab, list) _slots[tab] = {}; for i, s in ipairs(list) do s.link = s.link or L(s.id); _slots[tab][i] = s end end
+      C_Container.GetContainerNumSlots = function(b) return _slots[b] and 40 or 0 end
+      function visit() fire("BANKFRAME_OPENED"); run_timers() end
+      function leave() fire("BANKFRAME_CLOSED"); _slots[6], _slots[7], _slots[12] = nil, nil, nil end
+      function look(place) ns.Window.open("inventory"); click(button(place)) end '''
+
+    def start(self, retail=False, more=''):
+        self.do('WOW_PROJECT_ID = %d' % (1 if retail else 18))
+        self.do(WORLD + self.OPEN + more)
+        self.do('bag({ { id = 8153, n = 2 } }); ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+        self.sized()
+
+    def message(self):
+        return self.ev('_tab.message._text')
+
+    def test_a_bank_nobody_opened_is_not_an_empty_one(self):
+        self.start()
+        self.assertIsNone(self.ev('button("Warband") and button("Warband"):IsShown() or nil'))          # WoW Forever has none
+        self.do('look("Bank")')
+        self.assertEqual((self.shown(), self.message(), self.ev('_tab.foot.text._text')), ([], 'Open your bank once to see it here', ''))
+        self.do('PriceHeadDB.chars[ns.char()].bank = { [2592] = 4 }; PriceHeadDB.chars[ns.char()].bankAt = _t; look("Bank")')      # an older addon saw it, by number alone
+        self.assertEqual(self.message(), 'Open your bank once to see it here')
+        self.do('lay(6, {}); PriceHeadDB.chars[ns.char()].bank = nil; visit(); leave(); look("Bank")')
+        self.assertEqual((self.shown(), self.message(), self.foot()), ([], 'Your bank is empty', '0 items you can sell · Bank seen 1 min ago /  '))
+        self.do('lay(6, { { id = 6948, bound = true } }); visit(); leave(); look("Bank")')
+        self.assertEqual(self.message(), 'Nothing in your bank to sell')
+        self.do('ns.Window.open(); PriceHeadWindow:Hide(); ns.Window.open("inventory")')
+        self.assertEqual(self.shown(), ['Wildvine ~ Auction ~ 2 ~ 1g 64s ~ 3g 11s ~ 18+'])               # it opens with the bags
+        self.well()
+
+    def test_a_closed_bank_keeps_suffixes_levels_ranks_and_binding_and_says_when_it_was_seen(self):
+        self.start()
+        self.do('''lay(6, { { id = 14121, link = L(14121, "Lodestone Hoop of the Eagle", "::::::1002") }, { id = 14121, link = L(14121, "Lodestone Hoop of the Bear", "::::::1003") },
+          { id = 9775, link = L(9775, nil, ":lvl30") }, { id = 2592, n = 20 } })
+          lay(7, { { id = 2592, n = 5 }, { id = 9775, link = L(9775, nil, ":lvl40"), bound = true }, { id = 7073, q = 0, worthless = true } }); visit(); look("Bank")''')
+        rows = ['Lodestone Hoop of the Bear ~ Auction ~ 1 ~ 9g 90s ~ 9g 40s ~ —', 'Lodestone Hoop of the Eagle ~ Auction ~ 1 ~ 8g 00s ~ 7g 60s ~ —',
+                'Rigid Belt 30 ~ Auction ~ 1 ~ 40s 00c ~ 38s 00c ~ —', 'Wool Cloth ~ Vendor ~ 25 ~ 1s 33c ~ 33s 25c ~ —', 'Rigid Belt 40 soulbound ~ Vendor ~ 1 ~ 11s 00c ~ 11s 00c ~ —']
+        self.assertEqual(self.shown(), rows)
+        self.assertEqual(self.foot(), '5 items you can sell / If you sell it all 17g 82s')               # open: no time
+        self.do('leave(); _t = _t + 2 * 3600; ns.Window.open("inventory")')
+        self.assertEqual(self.shown(), rows)
+        self.assertEqual(self.foot(), '5 items you can sell · Bank seen 2 h ago / If you sell it all 17g 82s')
+        self.do('_t = _t + 5 * 86400; ns.Window.open("inventory")')
+        self.assertIn('Bank seen 5 d', self.foot())
+        self.do('look("Bags")')
+        self.assertEqual(self.foot(), '1 item you can sell / If you sell it all 3g 11s')                 # never one sum
+        self.well()
+
+    def test_an_open_bank_is_followed_at_once(self):
+        self.start()
+        self.do('lay(6, { { id = 2592, n = 4 } }); fire("BANKFRAME_OPENED"); look("Bank"); lay(6, { { id = 2592, n = 4 }, { id = 8153 } }); fire("BAG_UPDATE_DELAYED"); PriceHeadWindow._h.OnUpdate(PriceHeadWindow, 1.1)')
+        self.assertEqual(len(self.shown()), 2)
+        self.do('leave(); ns.Window.open("inventory")')                                                  # closed before the second was over: nothing is lost
+        self.assertEqual(len(self.shown()), 2)
+
+    def test_a_logout_and_a_reload_do_not_wipe_it(self):
+        self.start()
+        self.do('lay(6, { { id = 2592, n = 4 } }); visit(); _slots[6] = {}; fire("PLAYER_LOGOUT")')      # the slots answer, the things are gone already
+        self.assertEqual(list(self.ev('PriceHeadDB.chars[ns.char()].bankItems.items').values()), ['2592|4||' + self.ev('L(2592)')])
+        self.assertEqual(self.ev('PriceHeadDB.chars[ns.char()].bank[2592]'), 4)
+        self.do('leave(); fire("BANKFRAME_OPENED"); fire("BANKFRAME_CLOSED"); lay(6, {}); fire("BANKFRAME_OPENED"); fire("BANKFRAME_CLOSED")')     # no slots; slots before their things came
+        self.assertEqual(self.ev('#PriceHeadDB.chars[ns.char()].bankItems.items'), 1)
+        self.do('visit()')                                                                               # a second later it is empty still: so it is
+        self.assertEqual(self.ev('#PriceHeadDB.chars[ns.char()].bankItems.items'), 0)
+
+    def test_the_bank_is_the_characters_the_warband_bank_the_accounts(self):
+        self.start(retail=True)
+        self.do('look("Warband")')
+        self.assertEqual(self.message(), 'Open your Warband bank once to see it here')
+        self.do('lay(6, { { id = 2592, n = 4 } }); lay(12, { { id = 9775, bound = true } }); visit(); leave(); UnitFullName = function() return "Bob", "Elsewhere" end; UnitName = function() return "Bob" end')
+        self.lua.globals().ns = R.load_addon(self.lua)
+        self.do('fire("ADDON_LOADED", "PriceHead"); fire("PLAYER_LOGIN"); PriceHeadWindow = nil; ns.Window.open("inventory"); _tabs = PriceHeadWindow')
+        self.sized()
+        self.do('look("Bank")')
+        self.assertEqual(self.message(), 'Open your bank once to see it here')
+        self.do('look("Warband")')
+        self.assertEqual(self.shown(), ['Rigid Belt warbound ~ Vendor ~ 1 ~ 11s 00c ~ 11s 00c ~ —'])
+        self.assertIn('Warband bank seen', self.foot())
+
+    def test_a_bank_the_game_does_not_show_now_is_not_read(self):
+        """A Warband bank opened from afar shows no bank of the character: its slots are there, with nothing in them."""
+        self.start(retail=True, more='''Enum.BankType = { Character = 0, Account = 2 }; _see = { [0] = true, [2] = true }
+          C_Bank = { FetchPurchasedBankTabData = function(t) return t == 0 and { { ID = 6 } } or _tabsOf or { { ID = 12 } } end, CanViewBank = function(t) return _see[t] end, FetchBankLockedReason = function() return _locked end }''')
+        self.do('lay(6, { { id = 2592, n = 4 } }); lay(12, { { id = 8153, n = 3 } }); visit(); leave()')
+        self.do('_see[0] = false; lay(6, {}); lay(12, { { id = 8153, n = 5 } }); visit(); look("Bank")')
+        self.assertEqual([r.split(' ~ ')[:3] for r in self.shown()], [['Wool Cloth', 'Vendor', '4']])
+        self.assertIn('Bank seen', self.foot())
+        self.do('look("Warband")')
+        self.assertEqual([r.split(' ~ ')[:3] for r in self.shown()], [['Wildvine', 'Auction', '5']])
+        self.do('leave(); _see[0], _locked = true, 1; lay(6, { { id = 2592 } }); lay(12, {}); visit(); ns.Window.open("inventory")')      # another character has it open
+        self.assertEqual(len(self.shown()), 1)
+        self.do('leave(); _locked, _tabsOf, PriceHeadDB.account, PriceHeadDB.accountItems = nil, {}, nil, nil; lay(6, {}); visit(); leave(); ns.Window.open("inventory")')
+        self.assertEqual(self.message(), 'You have no Warband bank tabs yet')
+
+    def test_a_pet_and_conjured_water_in_a_closed_bank(self):
+        self.do('ns.Prices.pet = function(A, species, level, quality) if species == 39 and level == 25 and quality == 3 then return { 70000, 69000, 1 }, {} end return nil, {} end')
+        self.do('ITEM_CONJURED = "Conjured Item"; C_TooltipInfo = { GetBagItem = function(b, s) return { lines = { { leftText = _slots[b][s].magic and ITEM_CONJURED or "y" } } } end }')
+        self.start(more='PriceHeadAppData.pets = "x"; _item[8] = { "Example Water", 1, 0, 0, 0 }')
+        self.do('lay(6, { { id = 82800, link = "|cff0070dd|Hbattlepet:39:25:3:1546:276:244:0000|h[Example Rabbit]|h|r", q = 3 }, { id = 8, worthless = true, magic = true } }); visit(); leave(); look("Bank")')
+        self.assertEqual(self.shown(), ['Example Rabbit ~ Auction ~ 1 ~ 7g 00s ~ 6g 65s ~ —'])
+        self.well()
 
 
 if __name__ == '__main__':

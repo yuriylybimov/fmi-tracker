@@ -31,7 +31,7 @@ PriceHeadDB = {
   savedAt = ts,                         -- 0.4.0: when the game last wrote this file (set at logout / reload)
   opt = { save = "button" | "off", loot = false, lootMin = 5000 },   -- how saving is offered; the settings away from their
   -- defaults only (0.32.0; the list is in Options.lua). `scan` was "on" | "off" before 0.32.0, now false when off
-  -- size = 1.1: the scale the player gave the window, missing: the screen's; chart = "gold" | "sales": what the Gold ledger shows (0.32.0)
+  -- size = 1.1: the scale the player gave the window, missing: the screen's (0.32.0)
   live = { [itemId] = { copper, quantity, ts, house, real, real ts, real units } },   -- 0.6.0: the newest auction price the player saw (lowest per unit), 3000 items at most
   -- 0.32.0: real = the price at 15 % of the units, from the last search of which every row was loaded, with its own time and
   -- units; nil without one. A later sighting of the lowest lot alone keeps it.
@@ -63,6 +63,14 @@ not certain, nothing is written.
   second line says what is left, certain: of two lines in one second the certain one is the later. With more on the server than shown it is the gold of the mails shown.
 * `ts` is server time (UTC epoch seconds). Money is copper.
 * `bank` is read only while the bank window is open (0.2.0: from the purchased bank tabs). `bankAt` says when; a missing `bank` means "never seen", not "empty". A new login keeps it.
+* 0.32.0: `chars[...].bankItems` and the top-level `accountItems` (the Warband bank, one for the account) = `{ at = ts, items = { "itemId|units|flags|link", ... } }`:
+  the same bank as `bank` / `account`, piece by piece, for the page Inventory. Equal stacks are one entry. `flags` are letters, none or
+  several: `b` bound, `v` no vendor buys it, `c` conjured. `link` is the game's item link (suffix, item level, rank; it has `|` inside and is
+  the last field; empty when the client gave none; the link of a crafted piece may name its maker by the game's id). `at` is when it was read; a missing table
+  means "never seen", empty `items` an empty bank. `accountItems.none = true`: the player has bought no tab of the Warband bank. `bank`, `account`,
+  their bound counts and times stay as they were.
+* 0.32.0: when the bank opens and at a logout, slots with nothing in them do not replace a bank that had things (nor `bank` / `account`):
+  the client may not have sent them yet, or have dropped them already.
 
 ## The app's craft recipes (PriceHeadAppData, 0.24.0 reads `craftsr`)
 

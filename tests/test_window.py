@@ -80,11 +80,12 @@ class Says(Base):
     """ns.GoldPage.view(period, days): the words and numbers of the page."""
     PERIOD = dict(now=1284 * G + 3600, change=642 * G, income=1018 * G, auction=861 * G, vendor=57 * G, otherIn=100 * G,
                   expenses=376 * G, purchases=291 * G, repairs=38 * G, flights=17 * G, trainers=10 * G, otherOut=20 * G,
-                  moved=0, mail=0, mailKnown=True, sold=43, ahSales=900 * G, hasSales=True, first=1, start=1)
+                  moved=0, mail=0, mailKnown=True, sold=43, ahSales=861 * G, back=0, paid=20 * G, hasSales=True, hasTrades=True, first=1, start=1)
 
-    def view(self, days=30, bars=30, best=(13468, 'Black Lotus', 294 * G), since=None, chart='gold', **over):
+    def view(self, days=30, bars=30, best=(13468, 'Black Lotus', 294 * G), since=None, chart='income', **over):
         p = self.lua.table_from({'days': bars, **self.PERIOD, **over})
-        p.sales = self.lua.table_from([self.lua.table_from({'day': int((date(2026, 12, 1) + timedelta(i)).strftime('%Y%m%d')), 'copper': 30 * G, 'qty': i % 3}) for i in range(p.days)])
+        flow = {'ahSales': 30 * G, 'vendor': 39, 'purchases': 9 * G, 'repairs': 50}
+        p.flow = self.lua.table_from([self.lua.table_from({'day': int((date(2026, 12, 1) + timedelta(i)).strftime('%Y%m%d')), **(flow if i % 3 else {})}) for i in range(p.days)])
         p.bars = self.lua.table_from([self.lua.table_from({'day': 20261201 + i, 'copper': 1, 'diff': 0}) for i in range(bars)])
         if best:
             p.best = self.lua.table_from(dict(zip(('id', 'name', 'copper'), best)))
@@ -105,8 +106,13 @@ class Says(Base):
         self.assertEqual(self.card(v, 3), ('43', None, 'On the auction house'))
         self.assertEqual(self.card(v, 4), ('294', 'g', 'Black Lotus'))
         self.assertEqual(v.cards[4].id, 13468)
-        self.assertEqual((v.title, v.sum, v.unit, v.under, v.tone, v.why), ("Torak's gold", '1,284', 'g', '+642 in 30 days', 'plus', None))
+        self.assertEqual((v.title, v.sum, v.unit, v.under, v.tone, v.why), ('Income by day', '918', 'g', 'in 30 days', None, 'Income above: +100g other'))
         self.assertEqual(self.parts(v), [('Auction', '861', 'g'), ('Vendor', '57', 'g'), ('Other', '100', 'g')])
+        v = self.view(chart='expenses')
+        self.assertEqual((v.title, v.sum, v.unit, v.under, v.why), ('Expenses by day', '356', 'g', 'in 30 days', 'Expenses above: +20g auction deposits'))
+        self.assertEqual(self.parts(v), [('Purchases', '291', 'g'), ('Repairs', '38', 'g'), ('Flights', '17', 'g'), ('Trainers', '10', 'g')])
+        v = self.view(chart='gold')
+        self.assertEqual((v.title, v.sum, v.unit, v.under, v.tone, v.why, self.parts(v)), ("Torak's gold", '1,284', 'g', '+642 in 30 days', 'plus', None, []))
 
     def test_the_first_day_with_no_auction_sale(self):
         v = self.view(bars=1, best=None, sold=0, now=38 * G, change=23 * G, income=26 * G, auction=0, vendor=4 * G,
@@ -115,7 +121,7 @@ class Says(Base):
         self.assertEqual(self.card(v, 2)[2], 'Flights 2 · repairs 1')
         self.assertEqual(self.card(v, 3), (None, None, 'No auction sales yet'))
         self.assertEqual(self.card(v, 4), (None, None, 'Your first sale shows here'))
-        self.assertEqual((v.under, v.first, self.parts(v)), ('+23 today', True, []))
+        self.assertEqual((v.sum, v.first, self.parts(v)), ('4', True, [('Auction', '0', 'g'), ('Vendor', '4', 'g'), ('Other', '22', 'g')]))
 
     def test_a_week_without_sales_does_not_say_there_were_never_any(self):
         v = self.view(days=7, bars=7, best=None, sold=0, ahSales=0)
@@ -123,10 +129,10 @@ class Says(Base):
 
     def test_a_new_character_with_silver_is_not_all_zeros(self):
         v = self.view(now=4250, change=-1250, income=300, auction=0, vendor=250, otherIn=50, expenses=1550, purchases=0,
-                      repairs=1500, flights=0, trainers=0, otherOut=50)
-        self.assertEqual((v.sum, v.unit, v.under, v.tone), ('42', 's', '−12s in 30 days', 'minus'))
+                      repairs=1500, flights=0, trainers=0, otherOut=50, ahSales=0, paid=0)
+        self.assertEqual((v.sum, v.unit, v.why), ('2', 's', 'Income above: +50c other'))
         self.assertEqual(self.card(v, 1), ('3', 's', '10c a day'))
-        self.assertEqual(self.parts(v), [('Auction', '0', 'g'), ('Vendor', '2s', 's'), ('Other', '50c', 'c')])
+        self.assertEqual(self.parts(v), [('Auction', '0', 'g'), ('Vendor', '2', 's'), ('Other', '50', 'c')])
         self.assertEqual(self.card(v, 2), ('15', 's', 'Repairs 15 · other <1'))
 
     def test_the_parts_add_up_to_the_number_above_them(self):
@@ -134,9 +140,9 @@ class Says(Base):
         self.assertEqual(self.card(v, 1)[0::2], ('1,019', 'Auction 861 · other 158'))
 
     def test_income_is_never_below_zero_while_the_sales_wait_in_the_mailbox(self):
-        v = self.view(income=-3 * G, auction=-7 * G, vendor=4 * G, otherIn=0, mail=50 * G)
-        self.assertEqual((self.card(v, 1)[0], self.parts(v)[0]), ('4', ('Auction', '0', 'g')))
-        self.assertEqual(v.why, '50g from your sales is still in the mailbox')
+        v = self.view(income=-3 * G, auction=-7 * G, vendor=4 * G, otherIn=0, mail=50 * G, ahSales=43 * G)
+        self.assertEqual((self.card(v, 1)[0], self.parts(v)[0]), ('4', ('Auction', '43', 'g')))
+        self.assertEqual((v.sum, v.why), ('47', 'Income above: −43g still in the mailbox'))
 
     def test_large_parts_are_short_and_still_add_up(self):
         for income, auction, note in ((5999, 3010, 'Auction 3.0k · other 2.9k'), (13579, 12345, 'Auction 12k · other 1k'),
@@ -148,45 +154,70 @@ class Says(Base):
         v = self.view(income=0, auction=0, vendor=0, otherIn=0, expenses=0, purchases=0, repairs=0, flights=0, trainers=0,
                       otherOut=0, change=0)
         self.assertEqual((self.card(v, 1), self.card(v, 2)), (('0', None, 'Nothing earned'), ('0', None, 'Nothing spent')))
+        v = self.view(change=0, chart='gold')
         self.assertEqual((v.under, v.tone), ('No change in 30 days', None))
 
     def test_a_record_younger_than_the_period_and_the_whole_record_name_their_first_day(self):
         since = self.lua.eval('os.time{ year = 2026, month = 12, day = 24, hour = 12 }')
         self.lua.execute('_now = os.time{ year = 2026, month = 12, day = 28, hour = 12 }; ns.now = function() return _now end')
-        self.assertEqual(self.view(since=since).under, '+642 since 24 Dec')
-        self.assertEqual(self.view(days=None, since=since).under, '+642 since 24 Dec')
+        self.assertEqual(self.view(since=since, chart='gold').under, '+642 since 24 Dec')
+        self.assertEqual(self.view(days=None, since=since, chart='gold').under, '+642 since 24 Dec')
 
-    def test_why_income_less_expenses_is_not_the_change(self):
-        self.assertEqual(self.view(moved=100 * G).why, '100g from your other characters')
-        self.assertEqual(self.view(moved=-100 * G).why, '100g to your other characters')
-        self.assertEqual(self.view(mail=688 * G).why, '688g from your sales is still in the mailbox')
-        self.assertIsNone(self.view(mail=-688 * G).why)                  # older sales were taken: they are in the income
-        self.assertEqual(self.view(mail=-688 * G, chart='sales').why, 'Auction includes 688g from earlier sales')
-        self.assertEqual(self.view(mailKnown=False, mail=None).why, 'Some sale gold may still be in the mailbox')
-        self.assertEqual(self.view(moved=100 * G, mailKnown=False).why,
+    def test_why_the_gold_did_not_change_by_income_less_expenses(self):
+        def why(**over):
+            return self.view(chart='gold', **over).why
+        self.assertEqual(why(moved=100 * G), '100g from your other characters')
+        self.assertEqual(why(moved=-100 * G), '100g to your other characters')
+        self.assertEqual(why(mail=688 * G), '688g from your sales is still in the mailbox')
+        self.assertIsNone(why(mail=-688 * G))                            # older sales were taken: they are in the income
+        self.assertEqual(why(moved=100 * G, mailKnown=False),
                          '100g from your other characters · Some sale gold may still be in the mailbox')
 
+    def test_why_the_number_of_the_chart_is_not_the_counter_above(self):
+        """The bars are what the log says; the counter is what really came: without the gold in the mailbox, with the rest."""
+        def why(chart='income', **over):
+            return self.view(chart=chart, **over).why
+        same = dict(income=918 * G, otherIn=0)
+        self.assertIsNone(why(**same))
+        self.assertIsNone(why(income=918 * G + 39, otherIn=39))           # both are shown as 918
+        self.assertEqual(why(ahSales=1161 * G, mail=300 * G, **same), 'Income above: −300g still in the mailbox')
+        self.assertEqual(why(ahSales=811 * G, back=0, **same), 'Income above: +50g from earlier sales')
+        self.assertEqual(why(ahSales=841 * G, back=20 * G, income=1018 * G), 'Income above: +20g deposits back · +100g other')
+        self.assertEqual(why(mailKnown=False, mail=None, **same), 'Some sale gold may still be in the mailbox')
+        self.assertEqual(why('expenses', expenses=388 * G, otherOut=32 * G), 'Expenses above: +20g auction deposits · +12g other')
+        self.assertIsNone(why('expenses', expenses=356 * G, otherOut=0, paid=0, mailKnown=False))
 
-    def test_the_chart_of_the_sales(self):
-        v = self.view(chart='sales')
-        self.assertEqual((v.title, v.sum, v.under, v.tone, v.message), ('Auction sales by day', '900', 'in 30 days', None, None))
-        self.assertEqual([v.columns[i].note for i in (1, 2, 3)], ['No auction sales', '1 item sold', '2 items sold'])
-        v = self.view(chart='sales', bars=3, days=7, start=self.lua.eval('os.time{ year = 2026, month = 12, day = 1, hour = 12 }'))
+    def test_the_bars_of_income_and_expenses(self):
+        v = self.view()
+        self.assertEqual([(c.gold, c.unit, c.note) for c in list(v.columns.values())[:2]], [('0', 'c', 'No sales'), ('30', 'g', 'Auction 30g · Vendor 39c')])
+        v = self.view(chart='expenses')
+        self.assertEqual([c.note for c in list(v.columns.values())[:2]], ['No expenses', 'Purchases 9g · Repairs 50c'])
+        v = self.view(bars=3, days=7, start=self.lua.eval('os.time{ year = 2026, month = 12, day = 1, hour = 12 }'))
         self.assertTrue(v.under.startswith('since 1 Dec'), v.under)        # the log is younger than the week
-        v = self.view(chart='sales', sold=0, ahSales=0, best=None)
-        self.assertEqual((v.message, len(v.columns)), ('No auction sales in 30 days', 0))
-        v = self.view(chart='sales', days=None, bars=400)
-        self.assertEqual((v.title, v.columns[2].copper, v.columns[2].note), ('Auction sales by week', 210 * G, '7 items sold'))
+        v = self.view(days=None, bars=400)
+        self.assertEqual(v.title, 'Income by week')
+        self.assertIn(v.columns[2].copper, (4 * (30 * G + 39), 5 * (30 * G + 39)))
+        self.assertIn(' · Vendor ', v.columns[2].note)
+
+    def test_a_chart_with_nothing_in_it_says_so_without_an_axis(self):
+        for chart, never, month, ever in (('income', 'Your first sale or expense shows here', 'No sales in 30 days', 'No sales yet'),
+                                          ('expenses', 'Your first sale or expense shows here', 'No purchases or payments in 30 days', 'No purchases or payments yet')):
+            none = dict(chart=chart, ahSales=0, vendor=0, purchases=0, repairs=0, flights=0, trainers=0, best=None, sold=0)
+            for text, more in ((never, dict(hasTrades=False)), (month, {}), (ever, dict(days=None))):
+                v = self.view(**none, **more)
+                self.assertEqual((v.message, len(v.columns)), (text, 0))
 
     def test_other_gold_known_for_a_part_of_the_period_says_since_when(self):
         self.lua.execute('_now = os.time{ year = 2026, month = 12, day = 28, hour = 12 }; ns.now = function() return _now end')
         v = self.view(otherFrom=self.lua.eval('_now - 4 * 86400'))
         self.assertEqual(self.parts(v)[2], ('Other since 24 Dec', '100', 'g'))
         self.assertEqual(len(self.parts(self.view(otherFrom=1, otherIn=0))), 2)
+        self.assertEqual(len(self.parts(self.view(income=1018 * G, otherIn=10 * G))), 2)             # under a hundredth of the income
+        self.assertEqual(self.parts(self.view(income=1018 * G, otherIn=11 * G))[2][1], '11')
 
-    def test_the_sales_come_first_while_the_gold_is_known_for_less_than_a_week(self):
-        first = self.lua.eval('function(sold, age) return ns.GoldPage.firstChart({ hasSales = sold, first = ns.now() - age }) end')
-        self.assertEqual([first(True, 6 * 86400), first(True, 7 * 86400), first(False, 0)], ['sales', 'gold', 'gold'])
+    def test_the_gold_has_a_chart_after_a_week_of_it(self):
+        ready = self.lua.eval('function(age) return ns.GoldPage.goldReady({ first = ns.now() - age }) end')
+        self.assertEqual([ready(7 * 86400 - 1), ready(7 * 86400)], [False, True])
 
 
 class Age(Base):
@@ -249,13 +280,14 @@ class Window(Base):
             self.ph()
         self.assertEqual(list(self.ev('UISpecialFrames').values()), ['PriceHeadWindow'])
 
-    def test_the_first_day_shows_the_gold_and_no_periods(self):
+    def test_the_first_day_has_no_periods_and_no_axis(self):
         self.ph()
         texts = self.texts()
-        for text in ("Torak's gold", '1,284', 'Your first day. Each sale and each day you play adds to this chart.', 'No auction sales yet',
+        for text in ('Income by day', 'Your first sale or expense shows here', 'No auction sales yet',
                      'Torak · Horde', 'No prices yet'):
             self.assertIn(text, texts)
         self.assertNotIn('7D', texts)
+        self.assertNotIn('Gold', texts)                             # its chart needs a week
         for text in ('WoW Forever', 'Trading', 'My gold'):          # the game is known, and four pages need no groups
             self.assertNotIn(text, texts)
         self.assertEqual([t for t in texts if t in ('Gold ledger', 'Inventory', 'Trades and expenses', 'Settings')][:4],
@@ -265,26 +297,31 @@ class Window(Base):
         self.do("""local me = PriceHeadDB.chars[ns.char()]
           me.gold = me.gold or {}; for i = 1, 40 do local ts = ns.now() - i * 86400; me.gold[ns.Gold.day(ts)] = { (1284 - i) * 10000, ts }; me.goldFrom = { (1284 - i) * 10000, ts } end""")
         self.ph()
+        self.do(self.FIND + '; click(button("Gold"))')
         self.assertIn('+30 in 30 days', self.texts())
-        self.do("""function button(w, text) for _, k in ipairs(w._kids or {}) do
-          if k._kind == "Button" and type(k.label) == "table" and k.label._text == text then return k end; local b = button(k, text); if b then return b end end end
-          click(button(PriceHeadWindow, "7D"))""")
+        self.do('click(button("7D"))')
         self.assertIn('+7 in 7 days', self.texts())
+        self.ph()
+        self.ph()
+        self.assertIn('Income by day', self.texts())                       # it opens afresh here too
 
-    def test_a_log_older_than_the_gold_shows_its_sales_and_the_choice_is_remembered(self):
+    def test_a_log_older_than_the_gold_shows_its_income_and_expenses(self):
         """0.32.0 said "No auction sales yet" to a character with hundreds of them."""
-        self.do("""for d = 20, 1, -1 do PriceHeadDB.log[#PriceHeadDB.log + 1] = ("%d|as|2589|Linen Cloth|2|10000|500|0|%s"):format(ns.now() - d * 86400, ns.char()) end
-          function button(w, text) for _, k in ipairs(w._kids or {}) do
-          if k._kind == "Button" and type(k.label) == "table" and k.label._text == text then return k end; local b = button(k, text); if b then return b end end end""")
+        self.do("""for d = 20, 1, -1 do for i, l in ipairs({ "as|2589|Linen Cloth|2|10000|500|0", "vs|2589|Linen Cloth|1|100|0|0", "rp|0||1|300|0|0" }) do
+          PriceHeadDB.log[#PriceHeadDB.log + 1] = ("%d|%s|%s"):format(ns.now() - d * 86400, l, ns.char()) end end """ + self.FIND)
         self.ph()
         texts = self.texts()
-        for text in ('Auction sales by day', '40', '7D'):
+        for text in ('Income by day', '19', '7D', 'Auction'):
             self.assertIn(text, texts)
-        self.assertNotIn('No auction sales yet', texts)
-        self.do('click(button(PriceHeadWindow, "Gold"))')
-        self.assertIn("Torak's gold", self.texts())
-        self.assertIn('Your gold is recorded from today on.', self.texts())
-        self.assertEqual(self.ev('PriceHeadDB.opt.chart'), 'gold')
+        self.assertNotIn('Gold', texts)
+        self.do('kind("Bars").plot:SetSize(900, 300); ns.Window.open("gold"); _b = kind("Bars").bars[1]; _b._h.OnEnter(_b)')
+        self.assertIn('Auction 95s · Vendor 1s', self.texts())
+        self.do('click(button("Expenses"))')
+        for text in ('Expenses by day', '60', 'Repairs'):
+            self.assertIn(text, self.texts())
+        self.assertEqual(self.ev('kind("Bars")._points[2][3]'), -99)
+        self.do('for i, k in ipairs({ "tx", "tr", "ab" }) do PriceHeadDB.log[#PriceHeadDB.log + 1] = ("%d|%s|7|X|1|900|0|0|%s"):format(ns.now(), k, ns.char()) end; ns.Window.open("gold")')
+        self.assertEqual(self.ev('kind("Bars")._points[#kind("Bars")._points][3]'), -117)      # four parts do not lie on the chart
 
     def test_a_small_screen_shrinks_it_a_usual_one_does_not(self):
         self.ph()
@@ -430,7 +467,7 @@ class Window(Base):
         self.assertEqual(self.ev('_n'), 0)
         self.tick(0.6)
         self.assertEqual(self.ev('_n'), 1)
-        self.assertIn('1,301', self.texts())
+        self.assertTrue(any(t.startswith('1,301') for t in self.texts()))
         self.tick(0.5)
         self.assertEqual(self.ev('_n'), 1)
         self.ph()

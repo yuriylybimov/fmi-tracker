@@ -294,7 +294,10 @@ class Book(unittest.TestCase):
     # ------------------------------------------------------------ the page
     def ledger(self, days=None):
         p = dict(self.ns.Book.ledger(days).items())
-        p['sales'] = [(b.day, b.copper, b.qty) for b in p['sales'].values()]
+        groups = ('ahSales', 'vendor', 'purchases', 'repairs', 'flights', 'trainers')
+        p['flow'] = [(b.day, *(b[g] or 0 for g in groups)) for b in p['flow'].values()]
+        for i, g in enumerate(groups):                                    # the bars of a chart make its number
+            self.assertEqual(sum(b[i + 1] for b in p['flow']), p[g], g)
         return p
 
     def test_the_page_counts_the_log_before_the_first_gold(self):
@@ -306,8 +309,8 @@ class Book(unittest.TestCase):
         p = self.ledger(7)
         self.assertEqual((p['ahSales'], p['auction'], p['vendor'], p['purchases'], p['sold']), (2090, 2090, 70, 300, 4))
         self.assertEqual((p['otherIn'], p['otherFrom'], p['income']), (740, at(23), 2900))      # other: only since the gold is known
-        self.assertEqual(p['sales'], [(20261218, 0, 0), (20261219, 0, 0), (20261220, 1330, 3), (20261221, 0, 0),
-                                      (20261222, 0, 0), (20261223, 0, 0), (20261224, 760, 1)])
+        self.assertEqual([b[:4] for b in p['flow']], [(20261218, 0, 0, 0), (20261219, 0, 0, 0), (20261220, 1330, 0, 0), (20261221, 0, 0, 300),
+                                                      (20261222, 0, 70, 0), (20261223, 0, 0, 0), (20261224, 760, 0, 0)])
         self.assertEqual((p['days'], p['change'], len(p['bars'])), (7, 1500, 2))                 # the balance is never made up
         whole = self.ledger()
         self.assertEqual((whole['days'], whole['sold'], whole['start']), (23, 13, at(2)))
@@ -332,8 +335,7 @@ class Book(unittest.TestCase):
         for key in ('income', 'auction', 'expenses', 'sold', 'change', 'mail'):
             self.assertEqual(p.get(key), q.get(key), key)
         self.assertNotIn('otherFrom', q)
-        self.assertEqual(q['sales'][0], (20261218, 600, 1))               # sold after the last gold before the period
-        self.assertEqual(sum(s[1] for s in q['sales']), q['ahSales'])
+        self.assertEqual(q['flow'][0][:2], (20261218, 600))               # sold after the last gold before the period
 
     def test_a_box_seen_in_part_does_not_bring_its_gold_twice(self):
         at = self.clock()
@@ -374,9 +376,9 @@ class Book(unittest.TestCase):
         at = self.clock()
         self.boot([(at(23), 5000)], [self.line(86400 * 3, 'as', 1, 100), self.line(at(20), 'as', 1, 200), self.line(at(24) + 9 * DAY, 'as', 1, 400)])
         p = self.ledger()
-        self.assertLessEqual(len(p['sales']), 1100)
-        self.assertEqual(sum(s[1] for s in p['sales']), 700)
-        self.assertEqual(p['sales'][-1], (20261224, 400, 1))
+        self.assertLessEqual(len(p['flow']), 1100)
+        self.assertEqual(p['ahSales'], 700)
+        self.assertEqual(p['flow'][-1][:2], (20261224, 400))
 
     def test_a_crowded_log_is_read_without_a_freeze(self):
         """20,000 mails, each looked at in its own second: every look was compared with all of the day before it."""

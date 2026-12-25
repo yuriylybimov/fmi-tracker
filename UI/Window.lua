@@ -2,7 +2,7 @@
 -- built when it is first opened. A page is in the menu when it is ready, in the order of the .toc. A closed window
 -- calculates nothing; an open one follows the gold, the log and what a page asks for, at most once a second. It always opens
 -- afresh (owner, 25 Dec 2026): in the middle, on the first page, with nothing searched and the usual filters. Only the size the
--- player gave it is kept, for every character (DB.opt.size), and which chart the Gold ledger shows.
+-- player gave it is kept, for every character (DB.opt.size).
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.window

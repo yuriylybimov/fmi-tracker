@@ -1,6 +1,6 @@
 -- PriceHead: what your loot is worth, in the chat (0.32.0). The game's line stays as it is; the sum and where it comes from
--- follow it in light bronze and grey: "You receive loot: [Wildvine]x2. · 3g 28s auction". Only your own loot and bonus rolls:
--- "You receive item" (mail, vendors, quests) is left alone.
+-- follow it in light bronze and grey: "You receive loot: [Wildvine]x2. · 3g 28s auction". Your own loot, bonus rolls
+-- and "You receive item" (a box opened, a quest reward), but not what you take from the mail, a vendor, a trade or the auction house.
 local _, ns = ...
 local safe = ns.safe
 local CUT = 0.05                                                      -- the auction house's cut of a sale
@@ -96,26 +96,44 @@ local function patternOf(text)
 end
 local patterns = {}
 
+-- The windows whose goods come as "You receive item" too. The game may write the line a moment after the window closed.
+local QUIET = 3                                                       -- seconds
+local open, closedAt = {}, nil
+local function window(name, shown)
+  if open[name] and not shown then closedAt = GetTime() end
+  open[name] = shown or nil
+end
+local function quiet() return next(open) ~= nil or closedAt ~= nil and GetTime() - closedAt <= QUIET end
+for name, events in pairs({ mail = { "MAIL_SHOW", "MAIL_CLOSED" }, merchant = { "MERCHANT_SHOW", "MERCHANT_CLOSED" },
+                            trade = { "TRADE_SHOW", "TRADE_CLOSED" }, ah = { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" } }) do
+  ns.On(events[1], function() window(name, true) end)
+  ns.On(events[2], function() window(name, false) end)
+end
+local TYPE = Enum and Enum.PlayerInteractionType or {}
+local KIND = { [TYPE.MailInfo or 17] = "mail", [TYPE.Merchant or 5] = "merchant", [TYPE.Auctioneer or 21] = "ah" }
+ns.On("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", function(kind) if KIND[kind] then window(KIND[kind], false) end end)      -- MAIL_CLOSED does not come any more
+ns.On("PLAYER_ENTERING_WORLD", function()                             -- none outlives a loading screen
+  for _, name in ipairs({ "mail", "merchant", "trade", "ah" }) do window(name, false) end
+end)
+
 local function read(msg)
   for _, p in ipairs(patterns) do
     local item, n = msg:match(p[1])
     if item and p[2] then item, n = n, item end
     local link = item and (item:match("|c.-|Hitem:.-|h.-|h|r") or item:match("|Hitem:.-|h.-|h"))
-    if link then return link, tonumber(n) or 1 end
+    if link then return link, tonumber(n) or 1, p.pushed end
   end
 end
 
 -- The game calls this for each chat window, and chat addons may do it once more over a finished line
-local finished
 local function priced(msg)
-  if type(msg) ~= "string" or msg == finished or not ns.Options.get("loot") then return nil end
-  local link, qty = read(msg)
-  if not link then return nil end
+  if type(msg) ~= "string" or not ns.Options.get("loot") then return nil end
+  if msg:find(ns.L.loot.tail:match("^(.-)%%s"), 1, true) then return nil end      -- it has our sum already
+  local link, qty, pushed = read(msg)
+  if not link or pushed and quiet() then return nil end
   local p = pricesOf(link)
   local more = p and tail(p, qty)
-  if not more then return nil end
-  finished = msg .. more
-  return finished
+  return more and msg .. more
 end
 
 local function filter(_, _, msg, ...)
@@ -131,8 +149,13 @@ ns.Loot = { best = best, prices = pricesOf, warbound = warbound, choose = choose
 ns.On("PLAYER_LOGIN", function()
   safe(function()
     -- the texts with a number first: "%s." alone would take "[Wildvine]x2" for the item
-    for _, name in ipairs({ "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE", "LOOT_ITEM_SELF", "LOOT_ITEM_BONUS_ROLL_SELF" }) do
-      patterns[#patterns + 1] = patternOf(_G[name])
+    for _, name in ipairs({ "LOOT_ITEM_PUSHED_SELF_MULTIPLE", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE",
+                            "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_SELF", "LOOT_ITEM_BONUS_ROLL_SELF" }) do
+      local p = patternOf(_G[name])
+      if p then
+        p.pushed = name:find("PUSHED", 1, true) ~= nil
+        patterns[#patterns + 1] = p
+      end
     end
     local add = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
     if add then add("CHAT_MSG_LOOT", filter) end

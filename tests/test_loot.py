@@ -32,6 +32,9 @@ class LootPrice(unittest.TestCase):
       LOOT_ITEM_BONUS_ROLL_SELF = "You receive bonus loot: %s."
       LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE = "You receive bonus loot: %sx%d."
       LOOT_ITEM_PUSHED_SELF = "You receive item: %s."
+      LOOT_ITEM_PUSHED_SELF_MULTIPLE = "You receive item: %sx%d."
+      LOOT_ITEM_PUSHED = "%s receives item: %s."
+      LOOT_ITEM_CREATED_SELF = "You create: %s."
     '''
 
     def setUp(self):
@@ -133,10 +136,48 @@ class LootPrice(unittest.TestCase):
         self.assertPriced(self.loot(link(8153), 2), None)
 
     def test_lines_that_are_not_your_loot_stay_as_they_were(self):
-        for msg in ('Bob receives loot: %s.' % link(8153), 'You receive item: %s.' % link(8153),
+        for msg in ('Bob receives loot: %s.' % link(8153), 'Bob receives item: %s.' % link(8153),
+                    'You create: %s.' % link(8153), 'You create: %sx2.' % link(8153),
                     self.loot(link(777)), self.loot(link(424242, 'Not loaded')), 'You receive loot: nothing.',
                     self.loot('|cffffffff|Hbattlepet:1:25:3:1:1:1:0|h[Cat]|h|r')):
             self.assertPriced(msg, None)
+
+    def item(self, what, n=None):
+        return self.loot(what, n).replace('loot', 'item')
+
+    def test_a_box_and_a_quest_reward_are_priced_like_loot(self):
+        """They come as "You receive item" with none of the windows below open."""
+        for _ in range(3):                                                  # equal things, a line each
+            self.assertPriced(self.item(link(8153)), '1g 64s auction')
+        self.assertPriced(self.item(link(8153), 2), '3g 28s auction')
+        self.assertPriced(self.item(link(12345)), '50s vendor')
+        self.opt('lootMin', '32801')
+        self.assertPriced(self.item(link(8153), 2), None)
+        self.opt('loot', 'false')
+        self.assertPriced(self.item(link(8153), 3), None)
+
+    def test_what_comes_from_a_window_is_no_loot_nor_a_moment_after_it(self):
+        for game in (18, 1):
+            for show, close in (('"MAIL_SHOW"', '"PLAYER_INTERACTION_MANAGER_FRAME_HIDE", 17'), ('"MAIL_SHOW"', '"MAIL_CLOSED"'),
+                                ('"MERCHANT_SHOW"', '"MERCHANT_CLOSED"'), ('"TRADE_SHOW"', '"TRADE_CLOSED"'),
+                                ('"AUCTION_HOUSE_SHOW"', '"AUCTION_HOUSE_CLOSED"')):
+                with self.subTest(game=game, show=show, close=close):
+                    self.boot('WOW_PROJECT_ID = %d;' % game + self.TEXTS)
+                    self.assertPriced(self.item(link(8153)), '1g 64s auction')
+                    self.lua.execute('fire(%s); _t = _t + 60' % show)
+                    self.assertPriced(self.item(link(8153)), None)
+                    self.assertPriced(self.item(link(8153), 2), None)
+                    self.assertPriced(self.loot(link(8153)), '1g 64s auction')
+                    self.lua.execute('fire(%s); _t = _t + 2' % close)
+                    self.assertPriced(self.item(link(8153)), None)          # the late line
+                    self.lua.execute('fire(%s); _t = _t + 2' % close)       # said twice: the wait is not longer
+                    self.assertPriced(self.item(link(8153)), '1g 64s auction')
+
+    def test_a_window_closed_beside_an_open_one_leaves_it_open(self):
+        self.lua.execute('fire("MAIL_SHOW"); fire("TRADE_SHOW"); fire("TRADE_CLOSED"); _t = _t + 60')
+        self.assertPriced(self.item(link(8153)), None)
+        self.lua.execute('fire("PLAYER_ENTERING_WORLD"); _t = _t + 60')     # a loading screen closes them all
+        self.assertPriced(self.item(link(8153)), '1g 64s auction')
 
     def test_switched_off_the_chat_is_the_games(self):
         self.lua.execute('SlashCmdList["PRICEHEAD"]("loot off")')
@@ -147,7 +188,9 @@ class LootPrice(unittest.TestCase):
         self.boot(self.TEXTS.replace('%s."', '%s"').replace('x%d."', 'x%d"'))
         once = self.say('You receive loot: ' + link(8153))
         self.assertIn('1g 64s|r |cff949494auction', once)
-        self.assertEqual(self.say(once), once)
+        two = self.say('You receive item: %sx2' % link(8153))
+        for line in (once, two):                                            # also when another line came between
+            self.assertEqual(self.say(line), line)
 
     def test_other_languages_may_turn_the_order_round(self):
         self.boot('LOOT_ITEM_SELF = "Beute (%1$s)"; LOOT_ITEM_SELF_MULTIPLE = "%2$d Stück von %1$s erhalten."')

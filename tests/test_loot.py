@@ -84,7 +84,7 @@ class LootPrice(unittest.TestCase):
     def assertPriced(self, msg, tail):
         if tail:
             money, source = tail.rsplit(' ', 1)
-            tail = ' |cff969696·|r |cfff0c27a%s|r |cff969696%s|r' % (money, source)
+            tail = ' |cff949494·|r |cffeda94b%s|r |cff949494%s|r' % (money, source)
         self.assertEqual(self.say(msg), msg + (tail or ''))
 
     def opt(self, key, value):
@@ -144,7 +144,7 @@ class LootPrice(unittest.TestCase):
         """Prat runs the game's filters itself, once for every chat window and sometimes over a finished line."""
         self.boot(self.TEXTS.replace('%s."', '%s"').replace('x%d."', 'x%d"'))
         once = self.say('You receive loot: ' + link(8153))
-        self.assertIn('1g 64s|r |cff969696auction', once)
+        self.assertIn('1g 64s|r |cff949494auction', once)
         self.assertEqual(self.say(once), once)
 
     def test_other_languages_may_turn_the_order_round(self):

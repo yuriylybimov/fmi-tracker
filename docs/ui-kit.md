@@ -1,8 +1,8 @@
 # PriceHead UI kit
 
-One set of elements for the addon's window, in our own dark style (owner, 24 Dec 2026): dark surfaces and a bronze accent, close to
-the site and a copy of no other addon. Screens are composed of `UI/Kit.lua` and never style a frame by hand. The approved mock-up is
-`docs/design/pricehead-window/SPEC.md` in the app's repository: a size or a colour that differs from it is a mistake here. What each
+One set of elements for the addon's window, in our own dark style (owner, 25 Dec 2026, the second look): neutral dark surfaces, a bronze
+accent, no gradients, and a copy of no other addon. Screens are composed of `UI/Kit.lua` and never style a frame by hand. The approved
+mock-up is `docs/design/pricehead-window/v2/V2.md` in the app's repository: a size or a colour that differs from it is a mistake here. What each
 element takes and gives is at the top of `UI/Kit.lua`; its colours are `COLORS` there.
 
 It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no longer restyle our windows (a known cost).
@@ -16,12 +16,14 @@ It replaces the native Blizzard look of 22 Nov, so skins such as EllesmereUI no 
 - A screen is built through `K.BuildOnce(build)`: a build that fails part-way leaves nothing on the screen, says why in chat and is tried
   again the next time the screen is opened.
 
-- **Size:** the window grows with the screen, letters and all: the smaller of 66 % of its width and 72 % of its height, at most 1.35
+- **Size:** 1300 x 752: a larger window is more room, not larger letters. On a very large screen it grows, letters and all: the smaller of 66 % of its width and 72 % of its height, at most 1.35
   times. A screen too small for that keeps the plain size, and one smaller still gets nine tenths of itself (`Window:Fit`).
-- **Bars** are at most 28 wide. With few days each keeps a wide place that answers the mouse, its bar in the middle and its day under
+- **Bars** are at most 32 wide. With few days each keeps a wide place that answers the mouse, its bar in the middle and its day under
   it; a single day stands at the axis.
 - **Money** has its two highest units, the lower one padded (`49g 00s`), so that a column lines up. Alone, as in the header, an empty lower
   unit is left out (`87g`): the third argument of `K.money`.
+- **Header:** four pills 26 high: the character and its side, the game or the realm, the age of the prices (green fresh, orange old), the gold.
+- **Menu:** a page joins it when it is ready, under the name of its group; the names show when there are two groups.
 - **The chat** takes two of the kit's colours after the game's line: a grey dot, the sum in `gold`, its source in `muted` (`L.loot.tail`).
 
 ## Media
@@ -35,7 +37,7 @@ same bytes):
   features nor letter spacing. Sum: the large sums, digits only, with no added spacing. Table: digits of one width, for the axis and the
   table. Mark: Bold, only the letters of "PriceHead". Korean and Chinese letters come from the game's fonts.
   Onest has no ▴ ▾: a sort arrow needs a texture.
-- **Textures:** TGA, 32 bit, not compressed, sides a power of two. Shapes are white and get their colour from `K.color`; `Fill8`, `Line8` and the
+- **Textures:** TGA, 32 bit, not compressed, sides a power of two. Shapes are white and get their colour from `K.color`; `Fill10`, `Line10` and the
   like are a rounded panel and its 1 px border, the number is the radius, the corners are kept by `SetTextureSliceMargins`.
 - **Coins** are the game's own (`Interface\MoneyFrame\UI-GoldIcon` and its silver and copper), as high as the digits beside them.
 - A new or changed file is seen only after the game is restarted, not after `/reload`.

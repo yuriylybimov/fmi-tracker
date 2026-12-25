@@ -2,7 +2,9 @@
 
 ## Unreleased
 - **`/ph` opens a window.** Its first page, Gold ledger, shows what this character earned and spent in 7 days, 30 days or
-  since the record began, the best seller, and the gold of every day as a chart. Drag it by its header, Escape closes it.
+  since the log began, the items sold and the best seller. The chart has two views: your gold at the end of each day, and what
+  your auction sales brought each day after the cut. The gold of past days is known only since 0.31.3, so the sales come first
+  until a week of it is recorded; the window remembers your choice. Drag it by its header, Escape closes it.
   The lines `/ph` used to print are in `/ph status`.
 - **PH Price always means the same thing**: what a unit really sells for, at 15% of the units on sale. After a search it
   used to become the single cheapest lot. A search whose rows are all loaded now gives the same price as the scan. When only
@@ -14,6 +16,7 @@
   load new files.
 - **Gold taken from the mail is saved at once.** Until now the saved amount waited for a change in the bags, so the app
   could show less gold than the character had.
+- **Mails that old versions wrote twice (before 0.28.2) are counted once** in the window. The log itself is not changed.
 - `/ph status` shows the last entries whole: the chat took parts of them for its own codes.
 
 ## 0.31.3 (24 Dec 2026)

@@ -9,6 +9,7 @@ import run_tracker as R
 ME = 'Orakh Gorehowl'
 NOON = 'os.time({ year = 2026, month = 12, day = %d, hour = 12 })'
 CONTRACT = Path(__file__).with_name('period_contract.json')
+TWICE = Path(__file__).with_name('read_twice_examples.json')       # the same file in the site's repository
 DAY = 86400
 
 
@@ -56,6 +57,22 @@ class Book(unittest.TestCase):
         p['bars'] = [tuple(b[k] for k in ('day', 'copper', 'diff')) for b in p['bars'].values()]
         p['best'] = p.get('best') and dict(p['best'].items())
         return p
+
+    def test_a_mail_an_old_addon_wrote_twice_is_read_once(self):
+        """The site's rules (tracker.drop_read_twice) on the site's examples: without them sales before 22 Dec count double."""
+        for case in json.loads(TWICE.read_text()):
+            with self.subTest(case['name']):
+                log = ['|'.join(map(str, r)) for r in case['rows']]
+                self.boot(log=log)
+                drop = set()
+                for who in {r[8] for r in case['rows']}:
+                    drop |= set(self.ns.Book.readTwice(self.db.log, who).keys())
+                self.assertEqual([i for i in range(len(log)) if i + 1 not in drop], case['kept'])
+        ts = 1796000000
+        self.boot(gold=[(ts - 50, 0)], log=[self.line(at, 'ab', a=a) for at in (ts, ts + 700) for a in (500, 700)], now=ts + 900)
+        self.assertEqual([r['total'] for r in self.rows()], [-700, -500])
+        self.assertEqual(self.period()['purchases'], 1200)
+        self.assertEqual(len(self.db.log), 4)                          # the log itself is not touched
 
     def balanced(self, p):
         self.assertEqual(p['income'] - p['expenses'] + p['moved'] + p['unexplained'], p['change'])
@@ -251,6 +268,50 @@ class Book(unittest.TestCase):
         p = self.period()
         self.assertLessEqual(len(p['bars']), 1100)
         self.assertEqual(p['bars'][-1], (20261224, 300, 0))
+
+    # ------------------------------------------------------------ the page
+    def ledger(self, days=None):
+        p = dict(self.ns.Book.ledger(days).items())
+        p['sales'] = [(b.day, b.copper, b.qty) for b in p['sales'].values()]
+        return p
+
+    def test_the_page_counts_the_log_before_the_first_gold(self):
+        """The window said "No auction sales yet" to a character with hundreds of them: the gold is known since yesterday."""
+        at = self.clock()
+        self.boot([(at(23), 5000), (at(24, 11), 6500)], [
+            self.line(at(2), 'as', 9, 9000), self.line(at(20), 'as', 2, 1000, 50), self.line(at(20, 13), 'as', 1, 400, 20),
+            self.line(at(21), 'ab', 1, 300), self.line(at(22), 'vs', 1, 70), self.line(at(24, 9), 'as', 1, 800, 40)])
+        p = self.ledger(7)
+        self.assertEqual((p['ahSales'], p['auction'], p['vendor'], p['purchases'], p['sold']), (2090, 2090, 70, 300, 4))
+        self.assertEqual((p['otherIn'], p['otherFrom'], p['income']), (740, at(23), 2900))      # other: only since the gold is known
+        self.assertEqual(p['sales'], [(20261218, 0, 0), (20261219, 0, 0), (20261220, 1330, 3), (20261221, 0, 0),
+                                      (20261222, 0, 0), (20261223, 0, 0), (20261224, 760, 1)])
+        self.assertEqual((p['days'], p['change'], len(p['bars'])), (7, 1500, 2))                 # the balance is never made up
+        whole = self.ledger()
+        self.assertEqual((whole['days'], whole['sold'], whole['start']), (23, 13, at(2)))
+
+    def test_gold_that_waited_in_the_mailbox_is_counted_once(self):
+        """Sold before the first known gold, taken after it: it came once."""
+        at = self.clock()
+        log = [self.line(at(20), 'as', 1, 1000), self.line(at(20, 12, 1), 'mb', 1, 1, 1000, 1, item=0, name=''),
+               self.line(at(24, 9), 'mb', 0, 0, 0, 1, item=0, name='')]
+        self.boot([(at(23), 5000), (at(24, 11), 6000)], log)
+        p = self.ledger(7)
+        self.assertEqual((p['ahSales'], p['auction'], p['income'], p['mail']), (1000, 1000, 1000, 0))
+        self.boot([(at(23), 5000), (at(24, 11), 5000)], log[:2])
+        p = self.ledger(7)
+        self.assertEqual((p['ahSales'], p['auction'], p['mail']), (1000, 0, 1000))
+
+    def test_a_period_with_its_gold_known_is_the_same_on_the_page(self):
+        at = self.clock()
+        self.boot([(at(10), 5000), (at(17, 23), 5500), (at(24, 11), 7000)],
+                  [self.line(at(17, 22), 'as', 1, 500), self.line(at(17, 23, 30), 'as', 1, 600), self.line(at(20), 'as', 2, 900)])
+        p, q = self.period(7), self.ledger(7)
+        for key in ('income', 'auction', 'expenses', 'sold', 'change', 'mail'):
+            self.assertEqual(p.get(key), q.get(key), key)
+        self.assertNotIn('otherFrom', q)
+        self.assertEqual(q['sales'][0], (20261218, 600, 1))               # sold after the last gold before the period
+        self.assertEqual(sum(s[1] for s in q['sales']), q['ahSales'])
 
     # ------------------------------------------------------------ the site
     def test_the_same_log_as_the_site(self):

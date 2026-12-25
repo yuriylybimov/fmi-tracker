@@ -58,7 +58,7 @@ class Money(Base):
         for copper, text in ((870037, '87g'), (870500, '87g 05s'), (800, '8s'), (45, '45c'), (0, '0c')):
             self.assertEqual(self.ev('K.money(%d, false, true)' % copper), text)
         coloured = self.ev('K.money(12843600, true)')
-        self.assertEqual(coloured, '1,284|cfff0c27ag|r 36|cffb9c0cas|r')
+        self.assertEqual(coloured, '1,284|cffeda94bg|r 36|cffaeb6c0s|r')
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')
@@ -90,8 +90,8 @@ class Window(Base):
         self.run_('UIParent._width, UIParent._height, UIParent._cx, UIParent._cy = %s, %s, %s, %s' % (w, h, w / 2, h / 2))
 
     def test_the_scale_fits_a_small_screen_and_grows_with_a_large_one(self):
-        for w, h, scale in ((1183, 768, 1), (1365, 768, 1), (1024, 768, 0.9 * 1024 / 1040), (1366, 600, 0.9 * 600 / 656),
-                            (1970, 1238, 0.66 * 1970 / 1040), (3000, 1100, 0.72 * 1100 / 656), (3000, 1600, 1.35)):
+        for w, h, scale in ((1500, 850, 1), (1365, 768, 0.9 * 768 / 752), (1024, 768, 0.9 * 1024 / 1300), (1366, 600, 0.9 * 600 / 752),
+                            (1970, 1238, 0.66 * 1970 / 1300), (3000, 1100, 0.72 * 1100 / 752), (3000, 1600, 1.35)):
             self.screen(w, h)
             self.run_('_w = K.Window(); _w:Show()')
             self.assertAlmostEqual(self.ev('_w:GetScale()'), scale)
@@ -131,11 +131,13 @@ class Window(Base):
 
     def test_the_header(self):
         self.run_('_w = K.Window(); _w:SetPrices("No prices yet")')
-        self.assertFalse(self.ev('_w.dot:IsShown()'))
-        self.assertFalse(self.ev('_w.gold:IsShown()'))
+        self.assertTrue(self.is_colour('_w.prices.fill._vertex', 'pill'))             # nothing to be fresh or old
+        self.assertFalse(self.ev('_w.gold.fill:IsShown()') or self.ev('_w.who.fill:IsShown()'))
         self.run_('_w:SetPrices("Prices 3 days ago", "old"); _w:SetGold(0)')
-        self.assertTrue(self.ev('_w.dot:IsShown()') and self.is_colour('_w.dot._vertex', 'old'))
-        self.assertTrue(self.ev('_w.gold:IsShown()'))
+        self.assertTrue(self.is_colour('_w.prices.fill._vertex', 'pillOld') and self.is_colour('_w.prices.label._color', 'old'))
+        self.assertTrue(self.ev('_w.gold.fill:IsShown()'))
+        self.run_('_w:SetPrices("Prices 5 min ago", "fresh")')
+        self.assertTrue(self.is_colour('_w.prices.fill._vertex', 'pillFresh'))
 
 
 @unittest.skipIf(R is None, 'lupa is not installed')
@@ -147,17 +149,27 @@ class Elements(Base):
         self.run_('click(_n.rows[3])')
         self.assertEqual(self.ev('_got[1]'), 'b')
         self.assertEqual([self.ev('_n.rows[%d].mark:IsShown()' % i) for i in (1, 2, 3)], [False, False, True])
-        self.assertEqual(self.ev('_n.rows[3]._points[1][3]'), -30)                    # second of the rows above
+        self.assertEqual(self.ev('_n.rows[3]._points[1][3]'), -28)                    # second of the rows above
         self.assertEqual(self.ev('_n.rows[2]._points[1][1]'), 'BOTTOMLEFT')
         self.run_('_n:SetItems({ { id = "b", label = "B" } })')
         self.assertEqual([self.ev('_n.rows[%d]:IsShown()' % i) for i in (1, 2, 3)], [True, False, False])
+
+    def test_the_names_of_the_groups_show_when_there_are_two(self):
+        """Trading joins the menu with its first page, and nothing is rebuilt for it."""
+        self.run_('_n = K.Nav(P); _n:SetItems({ { id = "a", label = "A", group = "My gold" }, { id = "s", label = "S", bottom = true } })')
+        self.assertFalse(self.ev('_n.heads[1]:IsShown()'))
+        self.assertEqual(self.ev('_n.rows[1]._points[1][3]'), 0)
+        self.run_('_n:SetItems({ { id = "a", label = "A", group = "My gold" }, { id = "i", label = "I", group = "Trading" }, '
+                  '{ id = "b", label = "B", group = "My gold" }, { id = "s", label = "S", bottom = true } })')
+        self.assertEqual([self.ev('_n.heads[%d]:GetText()' % i) for i in (1, 2)], ['My gold', 'Trading'])
+        self.assertEqual([self.ev('_n.rows[%d]._points[1][3]' % i) for i in (1, 3, 2)], [-20, -48, -112])
 
     def test_a_long_menu_scrolls_within_its_rows(self):
         self.run_('_n = K.Nav(P); local t = {}; for i = 1, 10 do t[i] = { id = i, label = "x" } end; _n:SetItems(t); '
                   '_n.scroll:SetHeight(200); _wheel = function(d) _n.scroll._h.OnMouseWheel(_n.scroll, d) end; _wheel(1)')
         self.assertEqual(self.ev('_n.scroll._scrolled'), 0)
         self.run_('for i = 1, 9 do _wheel(-1) end')
-        self.assertEqual(self.ev('_n.scroll._scrolled'), 100)
+        self.assertEqual(self.ev('_n.scroll._scrolled'), 80)
 
     def test_choice(self):
         self.run_('_c = K.Choice(P, { { id = 7, label = "7 days" }, { id = 30, label = "30 days" } }, 28); '
@@ -205,7 +217,7 @@ class Bars(Base):
 
     def test_one_day_is_not_a_wall_and_a_small_sum_is_still_seen(self):
         self.chart([0.01])
-        self.assertEqual(self.ev('_b.bars[1].fill:GetWidth()'), 28)
+        self.assertEqual(self.ev('_b.bars[1].fill:GetWidth()'), 32)
         self.assertEqual(self.ev('_b.bars[1].fill:GetHeight()'), 1)
         self.assertIsNone(self.ev('_b.bars[1].fill._slice'))                          # no corners on one pixel
 
@@ -213,8 +225,8 @@ class Bars(Base):
         self.chart([50] * 7, ', first = "18 Dec", middle = "21 Dec", last = "Today"')
         for i, day in ((1, 'first'), (4, 'middle'), (7, 'last')):
             left = self.ev('_b.bars[%d]._points[1][2] + _b.bars[%d].fill._points[1][2]' % (i, i))
-            self.assertEqual(self.ev('_b.bars[%d].fill:GetWidth()' % i), 28)
-            self.assertEqual((left + 14, self.ev('_b.bars[%d].center' % i)), (self.ev('_b.%s._points[1][4]' % day),) * 2)
+            self.assertEqual(self.ev('_b.bars[%d].fill:GetWidth()' % i), 32)
+            self.assertEqual((left + 16, self.ev('_b.bars[%d].center' % i)), (self.ev('_b.%s._points[1][4]' % day),) * 2)
         self.chart([50] * 30, ', first = "26 Nov"')
         self.assertEqual(self.ev('_b.first._points[1][1]'), 'LEFT')
 
@@ -285,8 +297,8 @@ class Media(unittest.TestCase):
     def test_every_file_the_kit_names_is_there_and_no_other(self):
         code = (ROOT / 'UI/Kit.lua').read_text(encoding='utf-8')
         named = set(re.findall(r'"([\w-]+\.ttf)"', code)) - {'2002.ttf'}
-        named |= {f'{n}.tga' for n in re.findall(r'"(Top8|Foot8|Bar|Block|Dot|Close|Sign|Gold|Silver|Copper|Fill8|Line8)\b', code)}
-        named |= {f'{kind}{r}.tga' for r in re.findall(r'panel\(\w+, (\d)', code) for kind in ('Fill', 'Line')}
+        named |= {f'{n}.tga' for n in re.findall(r'"(Top10|Foot10|Bar|Block|Close|Sign|Fill10|Line10|Fill13)\b', code)}
+        named |= {f'{kind}{r}.tga' for r in re.findall(r'panel\(\w+, (\d+)', code) for kind in ('Fill', 'Line')}
         self.assertEqual({p.name for p in (ROOT / 'Media').iterdir() if p.name[0] != '.'}, named | {'OFL.txt'})
 
     def test_textures_are_what_the_game_reads(self):

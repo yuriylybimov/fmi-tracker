@@ -53,15 +53,17 @@ L.tip = {
 
 -- 0.32.0: the price of loot after the game's own chat line: " · 3g 28s auction", the sum in the window's gold, the rest in its
 -- grey (Kit.lua, "gold" and "muted"): white would run into the white name of a common item
-L.loot = { tail = " |cff969696·|r |cfff0c27a%s|r |cff969696%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
+L.loot = { tail = " |cff949494·|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg", silver = "%ds", copper = "%dc", atLeast = "%s+",
            auction = "auction", vendor = "vendor", disenchant = "disenchant" }
 
 -- 0.32.0: the window's header
-L.window = { place = "%s · %s", forever = "WoW Forever", retail = "World of Warcraft", prices = "Prices %s", noPrices = "No prices yet" }
+L.window = { who = "%s · %s", groups = { mine = "My gold", trading = "Trading" }, forever = "WoW Forever", retail = "World of Warcraft", prices = "Prices %s", noPrices = "No prices yet" }
 
 -- 0.32.0: the window's page "Gold ledger"
 L.gold = {
-  title = "Gold ledger", days = "%d days", all = "All", whose = "%s's gold",
+  title = "Gold ledger", about = "What this character earned and spent.", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold", sales = "Sales",
+  byDay = "Auction sales by day", byWeek = "Auction sales by week", oneSold = "1 item sold", manySold = "%s items sold", noneSold = "No auction sales",
+  aDay = "%s a day", part = "%s %s", otherSince = "Other since %s",
   months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
   day = "%d %s", today = "Today", weekTo = "Week to %s", thatDay = "that day", thatWeek = "that week", same = "No change",
   income = "Income", expenses = "Expenses", sold = "Items sold", best = "Best seller",
@@ -74,9 +76,11 @@ L.gold = {
   inDays = "in %d days", since = "since %s", noChange = "No change %s",
   movedIn = "%s from your other characters", movedOut = "%s to your other characters",
   mailWaits = "%s from your sales is still in the mailbox",
+  mailCame = "Auction includes %s from earlier sales",
   mail = "Some sale gold may still be in the mailbox",
   unread = "The game has not told your gold yet",
-  firstDay = "Your first day. Each day you play adds a bar.",
+  firstDay = "Your first day. Each sale and each day you play adds to this chart.",
+  goldStarts = "Your gold is recorded from today on.",
 }
 
 -- /ph status and /ph help (0.19.3, owner 9 Dec 2026; /ph itself opens the window since 0.32.0). The state in three lines (a fourth when a switch is away from its

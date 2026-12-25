@@ -3,6 +3,9 @@
 --   ns.Book.rows()        the trades and expenses, newest first
 --   ns.Book.period(days)  the last `days` calendar days, today included; nil: since the first known gold
 --   ns.Book.since(from)   the same from any moment
+--   ns.Book.ledger(days)  what the page shows: the period, and before the first known gold what the log alone tells
+--   ns.Book.readTwice(log, char)   { [place in the log] = true } of the mails an old PriceHead wrote twice: rows() and
+--                         period() leave them out, the log itself stays as it is
 -- Both answers are this file's own tables: read them, never change them.
 local _, ns = ...
 local DB
@@ -17,11 +20,95 @@ local GROUP = { as = "ahSales", vs = "vendor", ab = "purchases", vb = "purchases
 local SALE = { as = true, vs = true }
 local PURCHASE = { ab = true, vb = true, cb = true }
 
+-- ---------------------------------------------------------------- mails written twice by an old PriceHead
+-- The site's rules (fmi/collect/tracker.py, drop_read_twice), on the same tests/read_twice_examples.json. Before 0.11.11 a
+-- sale or a purchase could be written again 1 to 10 seconds later. Until 0.28.2 a whole box could be written again when it
+-- was looked at again within a day; that is certain when a returned lot has the same age to the second in both looks (a
+-- minute or more), or two different purchases come again. Mails of one second are different mails.
+local READ_TWICE_UNTIL, READ_TWICE_MAX = 1794700800, 10                      -- 15 Nov 2026, UTC
+local OLD_DAYS_UNTIL, AGAIN_WITHIN, SAME_AGE_MIN = 1797969600, 86400, 60     -- 22 Dec 2026, 20:00 UTC
+
+-- What tells one mail from another; of a purchase only its units and copper, the name is compared apart.
+local function signature(e)
+  if e.kind == "ab" then return "ab|" .. e.qty .. "|" .. e.a end
+  local last = e.kind == "as" and e.c or e.ts - e.c
+  return table.concat({ e.kind, e.id, e.name, e.qty, e.a, e.b, last }, "|")
+end
+
+-- The mails of the look `again` that say the same as a mail of the look `first`, each of those used once.
+local function repeated(first, again, drop)
+  local used, out = {}, {}
+  for _, e in ipairs(again) do
+    if not drop[e.i] then
+      for j, o in ipairs(first) do
+        if not used[j] and e.sig == o.sig and (e.kind ~= "ab" or e.name == o.name or e.name == "" or o.name == "") then
+          used[j], out[#out + 1] = true, e
+          break
+        end
+      end
+    end
+  end
+  return out
+end
+
+local function sameBox(same)
+  local buys, seen = 0, {}
+  for _, e in ipairs(same) do
+    if e.kind == "ab" and not seen[e.sig] then seen[e.sig], buys = true, buys + 1 end
+    if (e.kind == "ae" or e.kind == "ac") and e.ts - e.c >= SAME_AGE_MIN then return true end
+  end
+  return buys > 1
+end
+
+local function readTwice(log, char)
+  local drop, mails, looks = {}, {}, {}
+  for i, line in ipairs(log) do
+    local at = type(line) == "string" and tonumber(line:match("^(%d+)|a[sbec]|"))
+    if at and at < OLD_DAYS_UNTIL then
+      local _, kind, id, name, qty, a, b, c, who, tail = line:match(LINE)
+      if kind and who == char and tail == "" then
+        mails[#mails + 1] = { i = i, ts = at, kind = kind, id = tonumber(id), name = name, qty = tonumber(qty),
+                              a = tonumber(a), b = tonumber(b), c = tonumber(c) }
+      end
+    end
+  end
+  table.sort(mails, function(x, y) if x.ts ~= y.ts then return x.ts < y.ts end return x.i < y.i end)
+  for _, e in ipairs(mails) do
+    e.sig = signature(e)
+    local look = looks[#looks]
+    if not look or look[1].ts ~= e.ts then
+      look = {}
+      looks[#looks + 1] = look
+    end
+    look[#look + 1] = e
+  end
+  local near = 1
+  for n, look in ipairs(looks) do
+    while look[1].ts - looks[near][1].ts > AGAIN_WITHIN do near = near + 1 end
+    for f = near, n - 1 do
+      local same = repeated(looks[f], look, drop)
+      if sameBox(same) then
+        for _, e in ipairs(same) do drop[e.i] = true end
+      end
+    end
+  end
+  local last = {}
+  for _, e in ipairs(mails) do
+    if e.ts < READ_TWICE_UNTIL and not drop[e.i] and (e.kind == "as" or e.kind == "ab") then
+      local key = table.concat({ e.kind, e.id, e.name, e.qty, e.a, e.b, e.c }, "|")
+      local before = last[key]
+      last[key] = e.ts
+      if before and e.ts - before >= 1 and e.ts - before <= READ_TWICE_MAX then drop[e.i] = true end
+    end
+  end
+  return drop
+end
+
 -- ---------------------------------------------------------------- the log, read once
 local book                 -- what is read of DB.log for one character; every list is oldest first
 
 local function newBook(log, char)
-  return { log = log, n = 0, char = char,
+  return { log = log, n = 0, char = char, twice = readTwice(log, char),
            trades = {}, moves = {}, deposits = {}, sales = {}, uncounted = {}, looks = {},
            ids = {},           -- name -> the only item id the log has for it; false: it has several
            nameless = {} }     -- name -> the rows that came without an id
@@ -77,7 +164,10 @@ local function read(b, line)
     else
       row = { ts = ts, kind = kind, name = name, qty = qty, total = -x }
     end
-    if row then put(b.trades, row) end
+    if row then
+      put(b.trades, row)
+      if kind == "as" then b.sold = true end
+    end
   end
 
   if kind == "as" then
@@ -99,7 +189,9 @@ local function current()
   -- Core.lua cuts a long log into a new table
   if not book or book.log ~= log or book.char ~= char or #log < book.n then book = newBook(log, char) end
   if #log > book.n then
-    for i = book.n + 1, #log do read(book, log[i]) end
+    for i = book.n + 1, #log do
+      if not book.twice[i] then read(book, log[i]) end
+    end
     book.n, book.rows = #log, nil
   end
   return book
@@ -146,9 +238,9 @@ local function mailGain(b, since, now)
   return before and after and after - before or nil
 end
 
-local function sum(list, since)
+local function sum(list, since, before)
   local total = 0
-  for i = from(list, since), #list do total = total + list[i].copper end
+  for i = from(list, since), before and from(list, before) - 1 or #list do total = total + list[i].copper end
   return total
 end
 
@@ -232,7 +324,7 @@ local function since(begins)
   if not gold[1] then return nil end
   local now, held = ns.now(), gold[#gold].copper
   local first = gold[1].ts
-  local p = { from = begins or first, now = held, ahSales = 0, vendor = 0, purchases = 0, repairs = 0, flights = 0, trainers = 0 }
+  local p = { from = begins or first, first = first, now = held, ahSales = 0, vendor = 0, purchases = 0, repairs = 0, flights = 0, trainers = 0 }
 
   -- The gold at the start is the last reading before it, and what was logged since that reading is not in it yet: such a
   -- line counts, a line of the reading's own second does not. A record that starts later starts at its first gold.
@@ -245,7 +337,7 @@ local function since(begins)
       start, counted = e.copper, e.ts + 0.5
     end
   end
-  p.change = held - start
+  p.change, p.counted = held - start, counted
 
   local b = current()
   for i = from(b.trades, counted), #b.trades do
@@ -274,10 +366,71 @@ local function since(begins)
   return p
 end
 
-local function period(days)
-  if not days then return since(nil) end
+-- Midnight of the first of the last `days` calendar days.
+local function dawn(days)
   local today = date("*t", ns.now())
-  return since(time({ year = today.year, month = today.month, day = today.day - (days - 1), hour = 0 }))
+  return time({ year = today.year, month = today.month, day = today.day - (days - 1), hour = 0 })
 end
 
-ns.Book = { rows = rows, period = period, since = since }
+local function period(days) return since(days and dawn(days)) end
+
+-- ---------------------------------------------------------------- the page
+-- What the auction sales brought each day of the player's calendar, a day without one included. A sale counted since the
+-- last gold before the period belongs to its first day, as its gold does.
+local function salesOf(b, since, begins, now)
+  local first, last = date("*t", math.max(begins, now - (MAX_BARS - 1) * 86400)), ns.Gold.day(now)
+  local bars, at = {}, from(b.trades, since)
+  for i = 0, MAX_BARS do
+    local bar = { day = ns.Gold.day(time({ year = first.year, month = first.month, day = first.day + i, hour = 12 })), copper = 0, qty = 0 }
+    local ends = time({ year = first.year, month = first.month, day = first.day + i + 1, hour = 0 })
+    while b.trades[at] and (b.trades[at].ts < ends or bar.day >= last) do
+      local r = b.trades[at]
+      if r.kind == "as" then bar.copper, bar.qty = bar.copper + r.total, bar.qty + r.qty end
+      at = at + 1
+    end
+    bars[#bars + 1] = bar
+    if bar.day >= last then break end
+  end
+  return bars
+end
+
+-- The days before the first known gold: what was sold, bought and paid is in the log, all other gold is not known.
+local function addEarlier(b, p, begins)
+  local till = p.counted
+  for i = from(b.trades, begins), from(b.trades, till) - 1 do
+    local r = b.trades[i]
+    local group, copper = GROUP[r.kind], math.abs(r.total)
+    p[group] = p[group] + copper
+    if r.kind == "vs" then p.income = p.income + copper
+    elseif r.kind == "as" then p.auction, p.income = p.auction + copper, p.income + copper
+    else p.expenses = p.expenses + copper end
+    p.otherFrom = p.first
+  end
+  local deposits = sum(b.deposits, math.max(begins, b.firstPaid or math.huge), till)
+  -- gold that waited in the box at that moment is counted when it was taken, or waits there still
+  local waited = (boxAt(b, p.first) or 0) - (boxAt(b, begins) or 0)
+  local came = math.max(deposits, 0) - waited
+  p.auction, p.income = p.auction + came, p.income + came
+  p.otherOut, p.expenses = p.otherOut + math.max(-deposits, 0), p.expenses + math.max(-deposits, 0)
+  if p.mail then p.mail = p.mail + waited end
+end
+
+-- days: calendar days with any record in the period; sales: a bar for each of them; hasSales: whether the character ever
+-- sold on the auction house; otherFrom: "other" is known only since then
+local function ledger(days)
+  local p = period(days)
+  if not p then return nil end
+  local b, begins = current(), days and dawn(days)
+  local oldest = math.min(p.first, b.trades[1] and b.trades[1].ts or p.first)
+  p.start = math.max(begins or oldest, oldest)
+  if p.since and p.start < p.counted then
+    addEarlier(b, p, p.start)
+    p.counted = p.start
+    p.sold, p.best = sold(b, p.start)
+  end
+  p.sales = salesOf(b, p.counted, p.start, ns.now())
+  p.days, p.hasSales = #p.sales, b.sold or false
+  return p
+end
+
+ns.Book = { rows = rows, period = period, since = since, ledger = ledger, readTwice = readTwice }

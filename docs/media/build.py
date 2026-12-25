@@ -102,14 +102,14 @@ def main():
     font(data, 400, 'Onest-Table', SUMS, columns=True)                               # the axis and the table
     font(data, 700, 'Onest-Mark', [ord(c) for c in 'PriceHead'])
     (MEDIA / 'OFL.txt').write_bytes(fetch('OFL.txt'))
-    for radius, size in ((8, 32), (6, 16), (5, 16), (4, 16)):
+    for radius, size in ((10, 32), (7, 16), (6, 16)):                               # window and cards, buttons, the hover card
         tga(rounded(size, radius), f'Fill{radius}')
         tga(rounded(size, radius, line=True), f'Line{radius}')
-    tga(rounded(32, 8, (True, True, False, False)), 'Top8')                         # the header of the window
-    tga(rounded(32, 8, (False, False, False, True)), 'Foot8')                       # its menu
+    tga(rounded(32, 13), 'Fill13')                                                  # a pill of the header, 26 high
+    tga(rounded(32, 10, (True, True, False, False)), 'Top10')                        # the header of the window
+    tga(rounded(32, 10, (False, False, False, True)), 'Foot10')                      # its menu
     tga(rounded(16, 4, (True, True, False, False)), 'Bar')
     tga(Image.new('RGBA', (8, 8), (255, 255, 255, 255)), 'Block')                    # a bar too small for corners
-    tga(rounded(8, 2), 'Dot')
     tga(shape(32, cross), 'Close')
     tga(Image.open(HERE / 'sign.png').convert('RGBA').resize((64, 64), Image.Resampling.LANCZOS), 'Sign')
     for path in sorted(MEDIA.iterdir()):

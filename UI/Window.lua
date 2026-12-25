@@ -1,5 +1,5 @@
 -- PriceHead: the window (0.32.0), /ph. It holds the pages: each says its name and how it is built (ns.Window.add), and is
--- built when it is first opened. A closed window calculates nothing; an open one follows the gold, at most once a second.
+-- built when it is first opened. A page is in the menu when it is ready, under the name of its group ("mine", "trading"). A closed window calculates nothing; an open one follows the gold, at most once a second.
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.window
@@ -11,10 +11,10 @@ local shown                            -- the page that is open
 local win, nav
 local changed, waited = false, 0
 
+-- the character and its side; the game, or on Retail the realm
 local function place()
-  local side = UnitFactionGroup and select(2, UnitFactionGroup("player")) or ""
-  local game = WOW_PROJECT_ID == 18 and L.forever or (GetRealmName and GetRealmName()) or L.retail
-  return side ~= "" and L.place:format(side, game) or game
+  local name, side = ns.char():match("^[^%s-]+") or "", UnitFactionGroup and select(2, UnitFactionGroup("player")) or ""
+  return side ~= "" and L.who:format(name, side) or name, WOW_PROJECT_ID == 18 and L.forever or (GetRealmName and GetRealmName()) or L.retail
 end
 
 local function refresh()
@@ -51,7 +51,7 @@ local make = K.BuildOnce(function(track)
   function win.onMoved(x, y) ns.DB().opt.win = { x = x, y = y } end
   nav = K.Nav(win.side)
   local items = {}
-  for i, page in ipairs(pages) do items[i] = { id = page.key, label = page.label, bottom = page.bottom } end
+  for i, page in ipairs(pages) do items[i] = { id = page.key, label = page.label, group = L.groups[page.group], bottom = page.bottom } end
   nav:SetItems(items)
   function nav.onSelect(key) show(key); refresh() end
   win:HookScript("OnShow", function() ns.safe(refresh) end)

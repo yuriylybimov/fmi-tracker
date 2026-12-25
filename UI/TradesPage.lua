@@ -1,5 +1,5 @@
--- PriceHead: the page "Trades and expenses" (0.32.0): the rows of ns.Book, newest first. A sale is what is left after the
--- auction house's cut, so that these sums and the Gold ledger say the same.
+-- PriceHead: the page "Trades & Expenses" (0.32.0): the rows of ns.Book, newest first. A sale is what is left after the
+-- auction house's cut, so that these sums and the Gold Ledger say the same.
 local _, ns = ...
 local K = ns.Kit
 local L = ns.L.trades

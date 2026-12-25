@@ -59,9 +59,9 @@ L.loot = { tail = " |cff949494·|r |cffeda94b%s|r |cff949494%s|r", gold = "%sg",
 -- 0.32.0: the window's header
 L.window = { who = "%s · %s", resize = "Drag to resize, double-click to reset", prices = "Prices %s", noPrices = "No prices yet" }
 
--- 0.32.0: the window's page "Gold ledger"
+-- 0.32.0: the window's page "Gold Ledger"
 L.gold = {
-  title = "Gold ledger", about = "What this character earned and spent.", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold",
+  title = "Gold Ledger", about = "What this character earned and spent.", days = "%dD", all = "All", whose = "%s's gold", gold = "Gold",
   byDay = { income = "Income by day", expenses = "Expenses by day" }, byWeek = { income = "Income by week", expenses = "Expenses by week" },
   nothing = { income = "No sales", expenses = "No expenses" }, never = "Your first sale or expense shows here",
   noneIn = { income = "No sales in %d days", expenses = "No purchases or payments in %d days" }, noneYet = { income = "No sales yet", expenses = "No purchases or payments yet" },
@@ -84,9 +84,9 @@ L.gold = {
   unread = "The game has not told your gold yet",
 }
 
--- 0.32.0: the window's page "Trades and expenses"
+-- 0.32.0: the window's page "Trades & Expenses"
 L.trades = {
-  title = "Trades and expenses", about = "Every sale, purchase and payment of this character.", hint = "Find an item",
+  title = "Trades & Expenses", about = "Every sale, purchase and payment of this character.", hint = "Find an item",
   nothing = "Nothing found", empty = "No trades yet. Your sales, purchases and payments show here.",
   all = "All", sales = "Sales", purchases = "Purchases", expenses = "Expenses",
   item = "Item", what = "What", qty = "Qty", each = "Each", total = "Total", when = "When",

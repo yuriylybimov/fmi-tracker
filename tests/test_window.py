@@ -1,4 +1,4 @@
-"""0.32.0: the window. Here: what the Gold ledger page says for a period (no frames), and how old the prices are."""
+"""0.32.0: the window. Here: what the Gold Ledger page says for a period (no frames), and how old the prices are."""
 import sys
 import unittest
 from datetime import date, timedelta
@@ -290,8 +290,8 @@ class Window(Base):
         self.assertNotIn('Gold', texts)                             # its chart needs a week
         for text in ('WoW Forever', 'Trading', 'My gold'):          # the game is known, and four pages need no groups
             self.assertNotIn(text, texts)
-        self.assertEqual([t for t in texts if t in ('Gold ledger', 'Inventory', 'Trades and expenses', 'Settings')][:4],
-                         ['Gold ledger', 'Inventory', 'Trades and expenses', 'Settings'])
+        self.assertEqual([t for t in texts if t in ('Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings')][:4],
+                         ['Gold Ledger', 'Inventory', 'Trades & Expenses', 'Settings'])
 
     def test_a_month_has_periods_and_a_click_changes_them(self):
         self.do("""local me = PriceHeadDB.chars[ns.char()]
@@ -352,7 +352,7 @@ class Window(Base):
       function kind(name) return find(PriceHeadWindow, function(k) return rawget(k, "kitKind") == name and k:IsVisible() end) end"""
 
     def test_it_opens_afresh_every_time(self):
-        """Owner, 25 Dec 2026: in the middle, on the Gold ledger, with nothing searched and the usual filters and sorting."""
+        """Owner, 25 Dec 2026: in the middle, on the Gold Ledger, with nothing searched and the usual filters and sorting."""
         self.do(self.FIND)
         self.do("""for d = 20, 1, -1 do PriceHeadDB.log[#PriceHeadDB.log + 1] = ("%d|as|2589|Linen Cloth|2|10000|500|0|%s"):format(ns.now() - d * 86400, ns.char()) end""")
         self.ph()

@@ -1,4 +1,4 @@
-"""0.32.0: the table of the kit and the page "Trades and expenses" that stands on it."""
+"""0.32.0: the table of the kit and the page "Trades & Expenses" that stands on it."""
 import sys
 import time
 import unittest

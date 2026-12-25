@@ -26,13 +26,13 @@ local get = K.BuildOnce(function(track)
   win:SetPrices("Prices 12 min ago", "fresh")
   win:SetGold(12843600)
   local nav = K.Nav(win.side)
-  nav:SetItems({ { id = "gold", label = "Gold ledger", group = "My gold" }, { id = "trades", label = "Trades and expenses", group = "My gold" },
+  nav:SetItems({ { id = "gold", label = "Gold Ledger", group = "My gold" }, { id = "trades", label = "Trades & Expenses", group = "My gold" },
                  { id = "stock", label = "Inventory", group = "Trading" }, { id = "watch", label = "Watchlist", group = "Trading" },
                  { id = "settings", label = "Settings", bottom = true } })
   nav:Select("gold")
 
   local page = win.page
-  K.Label(page, 17.5, "white", "Gold ledger", "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
+  K.Label(page, 17.5, "white", "Gold Ledger", "medium"):SetPoint("LEFT", page, "TOPLEFT", 0, -11)
   K.Label(page, 12.5, "faint", "What this character earned and spent."):SetPoint("LEFT", page, "TOPLEFT", 0, -29)
   local period = K.Choice(page, { { id = 7, label = "7D" }, { id = 30, label = "30D" }, { id = 0, label = "All" } })
   period:SetPoint("TOPRIGHT", 0, -4)

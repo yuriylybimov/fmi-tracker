@@ -1,4 +1,4 @@
--- PriceHead: the page "Gold ledger" (0.32.0). First what it says: ns.Book.ledger's numbers as words, columns and an axis,
+-- PriceHead: the page "Gold Ledger" (0.32.0). First what it says: ns.Book.ledger's numbers as words, columns and an axis,
 -- with no frames. Money here is one whole unit, gold; a sum under 1g is in silver, under 1s in copper, so that a new
 -- character does not read a row of zeros.
 local _, ns = ...

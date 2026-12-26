@@ -301,7 +301,24 @@ local function OnReplicate()
   scanState = "reading"
   ReadReplicate()
 end
-local function AskScan()
+-- 0.32.0 (owner, 26.12): a visit before the game allows the next scan says how long is left, and one line comes when it
+-- can be scanned again, wherever the character is; with the auction house open the scan simply starts
+local readyFor                                                       -- the ownScanAt a timer already waits for
+local function say(text)
+  if ns.Options.get("scanmsg") then print("|cff66ccffPriceHead|r: " .. text) end
+end
+local AskScan
+local function watchReady()
+  local asked = DB and DB.ownScanAt
+  local left = asked and 900 - (now() - asked) or 0
+  if left <= 0 or readyFor == asked then return end
+  readyFor = asked
+  C_Timer.After(left, function()
+    if DB.ownScanAt ~= asked or not scanOn() or ns.Scan.nextIn() then return end
+    if openHouse then safe(AskScan) else say("|cff40ff40you can scan now|r. Open the auction house.") end
+  end)
+end
+function AskScan()
   if not (DB and scanOn()) then return end
   -- the auctioneer's side, as AuctionDB reads it: Alliance, Horde, or Neutral for the goblin auction houses
   scanHouse = (UnitFactionGroup and UnitFactionGroup("npc")) or "Neutral"
@@ -310,9 +327,15 @@ local function AskScan()
   local opened = scanOpenAt
   C_Timer.After(WAIT_TIMEOUT, function() if scanState == "waiting" and scanOpenAt == opened then scanState = nil end end)
   if not (AH and AH.ReplicateItems) then return end
-  if ns.Scan.nextIn() then return end                                 -- the game allows one every 15 min (/ph shows when)
+  local wait = ns.Scan.nextIn()                                       -- the game allows one every 15 min
+  if wait then
+    say("next scan in " .. wait .. " min. I'll tell you when it's ready.")
+    watchReady()
+    return
+  end
   DB.ownScanAt = now()
   AH.ReplicateItems()
+  watchReady()
   -- One line at once (owner, 7.12: the game takes up to a minute to hand the lots over, and drops them when the window
   -- closes) and one when it is done or cut: no more (0.29.0)
   if ns.Options.get("scanmsg") then
@@ -360,6 +383,7 @@ ns.Options.onChange(function() if not scanOn() then ns.Scan.stop() end end)
 ns.On("ADDON_LOADED", function()
   LoadScan()
   for _ in pairs(DB.live) do liveN = liveN + 1 end
+  watchReady()
 end)
 ns.On("AUCTION_HOUSE_SHOW", function()
   openHouse = sideOf(UnitFactionGroup and UnitFactionGroup("npc"))

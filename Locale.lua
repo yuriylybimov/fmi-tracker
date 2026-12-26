@@ -121,7 +121,7 @@ L.settings = {
   tip = "Item tooltip", tipAbout = "The price is always there, add what you need",
   sells = "Sales a day and how many are listed", craftCost = "Craft cost", trade = "Your last trade",
   craft = "Profession window", craftAbout = "Craft cost and profit under the reagents",
-  scan = "Auction house scan", scanAbout = "Reads fresh prices when you open the auction house", scanSays = "Say in chat when it is done",
+  scan = "Auction house scan", scanAbout = "Reads fresh prices when you open the auction house", scanSays = "Say in chat how it goes",
   see = "What you will see", seeChat = "Chat", loot = "You receive loot: %s", lootMany = "You receive loot: %sx%d",
   binds = "Binds when equipped", waist = "Waist", mail = "Mail",
 }
@@ -157,7 +157,7 @@ L.state = {
   tooltip = "PH lines in tooltips off (/ph tooltip on)",
   craft = "craft cost in the profession window off (/ph craft on)",
   scan = "full scan off (/ph scan on)",
-  scanmsg = "scan chat line off (/ph scanmsg on)",
+  scanmsg = "scan chat lines off (/ph scanmsg on)",
   autosync = "autosync on (/ph autosync off)",
   reminder = "save reminder: %s (/ph reminder off)",
 }
@@ -174,7 +174,7 @@ L.help = {
   loot = "  /ph loot on|off: what your loot is worth, after its chat line (now: %s).",
   why = "  /ph why [itemId]: why an item has no PH lines.",
   scan = "  /ph scan on|off: the full scan when the auction house opens (now: %s).",
-  scanmsg = "  /ph scanmsg on|off: the chat line when a scan is read (now: %s).",
+  scanmsg = "  /ph scanmsg on|off: the chat lines about the scan (now: %s).",
   window = " /ph: open or close the PriceHead window.",
   status = " /ph status: how old the prices are, the last scan, how much is recorded.",
   debug = " /ph debug: the details for a bug report.",

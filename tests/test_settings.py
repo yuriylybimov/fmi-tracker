@@ -69,7 +69,7 @@ class Settings(unittest.TestCase):
         self.assertIn('[Runed Copper Belt] · x1 40s auction', self.chat()[1])
         self.do('click(_de[2])')
         self.assertNotIn('Disenchant', self.tip())
-        self.do('click(named("Check", "Say in chat when it is done"))')
+        self.do('click(named("Check", "Say in chat how it goes"))')
         self.assertIs(self.ev('ns.Options.get("scanmsg")'), False)
         self.well()
 

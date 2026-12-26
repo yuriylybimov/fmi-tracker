@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- **The auction house scan says when it can run again.** The game allows one full scan in 15 minutes. Open the auction
+  house sooner and PriceHead says how many minutes are left; when they are over it says so, wherever you are, and with
+  the auction house still open it starts the scan itself. `/ph scanmsg off` turns these lines off with the others.
 - **`/ph` opens a window.** Its first page, Gold Ledger, shows what this character earned and spent in 7 days, 30 days or
   since the log began, the items sold and the best seller. The chart shows your income by day (auction house after its cut,
   and vendors) or your expenses (purchases, repairs, flights, training); the mouse over a day says what it is made of. When the
